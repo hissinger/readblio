@@ -11,6 +11,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -29,12 +31,14 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.woody.pebbledesk.readers.BookFiles
 import com.woody.pebbledesk.readers.ReaderApps
 import java.time.LocalDate
+import kotlin.math.pow
 
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
 class HomeActivity : EinkActivity() {
@@ -1306,7 +1310,7 @@ class HomeActivity : EinkActivity() {
         gravity = Gravity.TOP
         heroField()
         val coverH = coverW * 3 / 2
-        addView(coverView(book, coverW), lp(coverW + dp(2), coverH + dp(2)))
+        addView(coverView(book, coverW, main = true), lp(coverW + dp(2), coverH + dp(2)))
         // 칸 높이는 표지 높이. 키운 글자가 다 들지 않으면 아래 줄부터 그리지 않는다.
         val infoW = mainInfoWidth(coverW)
         var infoH = coverH + dp(2)
@@ -1429,7 +1433,86 @@ class HomeActivity : EinkActivity() {
         opensBook(book)
     }
 
-    private fun coverView(book: ShelfBook, widthPx: Int): View = coverImage(BookShelf.cover(this, book, widthPx))
+    /** 홈 표지와 그 그림자([ShadowFrame]). [main] 이면 맨 앞 책의 넓은 그림자, 아니면 작은 표지(함께 읽는 책·표지·서재 모양)의 그림자 */
+    private fun coverView(book: ShelfBook, widthPx: Int, main: Boolean = false): View = ShadowFrame(this, hero, main).apply {
+        // 홈 표지 테두리는 검정(그림자와 함께 표지 윤곽을 또렷하게. 그 밖의 화면은 [coverImage] 의 회색 그대로)
+        addView(coverImage(BookShelf.cover(context, book, widthPx)).apply { setBackgroundColor(Ui.BLACK) }, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /**
+     * 표지 그림자(2026-11-29 시안 ⑥ `design-review/cover-shadow/border-shadow-6-full.png`, 끝까지 진한 회색 판, 그 바깥만 [SHADOW_BLUR_DP] 흐림): 표지를 오른쪽·아래로 비낀
+     * 자리에 뷰 밖으로 그린다(배치는 그대로). 빛이 위에서 오게 아래를 더 길게 둔다. 밖에 그리려고 [stopAt] 까지 위 묶음의 잘라 그리기를 끈다.
+     * 화면에 [SHADOW_GRAY] 로 보이게 크레마 화면 대비만큼 미리 밝힌다([Crema.contrastTone]: 페블은 #dc 를 그려 #aa 로 보인다).
+     */
+    private class ShadowFrame(context: Context, private val stopAt: View, main: Boolean) : FrameLayout(context) {
+        private val dx = context.dpf(if (main) SHADOW_X_DP else SHADOW_SMALL_X_DP)
+        private val dy = context.dpf(if (main) SHADOW_Y_DP else SHADOW_SMALL_Y_DP)
+        private val tone = Crema.contrastTone(context)
+        private val blur = context.dpf(SHADOW_BLUR_DP)
+        // 흐림의 표준편차(스키아가 반경을 바꾸는 식)와, 판 끝이 거의 진한 채 남도록 흐린 판을 바깥으로 키우는 폭(2σ), 그림 여백(흐림이 퍼지는 5σ)
+        private val sigma = 0.57735f * blur + 0.5f
+        private val grow = 2 * sigma
+        private val ext = (5 * sigma).toInt() + 1
+        private var shadow: Bitmap? = null
+
+        init { setWillNotDraw(false) }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            var p = parent
+            while (p is ViewGroup) {
+                p.clipChildren = false
+                p.clipToPadding = false
+                if (p === stopAt) break
+                p = p.parent
+            }
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            shadow = null
+        }
+
+        override fun draw(canvas: Canvas) {
+            (shadow ?: makeShadow())?.let { canvas.drawBitmap(it, -ext.toFloat(), -ext.toFloat(), null) }
+            super.draw(canvas)
+        }
+
+        /**
+         * 그림자 판 바깥으로만 [blur] 로 흐린 그림(판은 끝까지 진하게: 꽉 찬 판 위에 [grow] 만큼 키워 흐린 판을 겹친다. 판 자체를 흐리면 안쪽도
+         * 깎여 진한 곳이 몇 px 뿐이었다). 흰 바탕에서 화면에 [SHADOW_GRAY] 까지 보이게 화소마다 검정 투명도를 정한다
+         * (덮는 정도 c 면 화면 회색 D = 255 − c·(255 − 그림자), 그릴 회색 = 255·(D/255)^tone, 투명도 = 1 − 그릴 회색/255).
+         */
+        private fun makeShadow(): Bitmap? {
+            if (width <= 0 || height <= 0) return null
+            // 같은 크기 표지(함께 읽는 책·서재 칸)와 다시 그린 홈은 만들어 둔 그림을 쓴다(표지마다·홈을 그릴 때마다 큰 그림을 새로 만들지 않게)
+            val key = "$width:$height:$dx:$dy:$blur:$tone"
+            shadowCache.get(key)?.let { shadow = it; return it }
+            val bmp = Bitmap.createBitmap(width + dx.toInt() + 2 * ext + 1, height + dy.toInt() + 2 * ext + 1, Bitmap.Config.ARGB_8888)
+            val l = ext + dx
+            val t = ext + dy
+            val r = l + width
+            val b = t + height
+            val canvas = Canvas(bmp)
+            canvas.drawRect(l - grow, t - grow, r + grow, b + grow, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            })
+            canvas.drawRect(l, t, r, b, Paint().apply { color = Color.BLACK })
+            val lut = IntArray(256) { c ->
+                val shown = 255f - c / 255f * (255 - SHADOW_GRAY)
+                val drawn = 255f * (shown / 255f).pow(tone)
+                ((1f - drawn / 255f) * 255 + 0.5f).toInt().coerceIn(0, 255)
+            }
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            for (i in px.indices) px[i] = lut[px[i] ushr 24] shl 24
+            bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            shadowCache.put(key, bmp)
+            shadow = bmp
+            return bmp
+        }
+    }
 
     /** 책을 길게 누르면 올해 읽은 책과 같은 책 상세([showBookDetail]) */
     private fun showBookMenu(book: ShelfBook) = showBookDetail(BookRecord.of(this, book)) { refresh() }
@@ -1460,6 +1543,16 @@ class HomeActivity : EinkActivity() {
         private const val PROGRESS_DP = 6
         /** 맨 앞 책 제목 글자 크기(아주 굵게, 두 줄까지). 1.7.10 까지 34sp: 줄여서 그 높이를 함께 읽는 책에 준다(2026-11-11 34·32·30 비교, `design-review/title-size/`) */
         private const val MAIN_TITLE_SP = 30f
+        /** 표지 그림자가 화면에 보이는 회색(#c1 은 옅었다)과 비끼는 폭(오른쪽·아래, 맨 앞 책 / 작은 표지). 흐림 없는 같은 폭 3·2dp·5·3dp 는 페블에서 잘 안 보였고, 바깥 흐림을 더한 5·7dp·3·4dp 는 작은 표지 그림자가 표지 모양 진행 막대에 닿았고 4·6dp·2·3dp 도 컸다 */
+        private const val SHADOW_GRAY = 0xAA
+        private const val SHADOW_X_DP = 3f
+        private const val SHADOW_Y_DP = 5f
+        private const val SHADOW_SMALL_X_DP = 1.5f
+        private const val SHADOW_SMALL_Y_DP = 2.5f
+        /** 그림자 가장자리 흐림 반경(흐림 없는 판은 끝이 딱딱해 보였다. 판 밖 약 6px 에 걸쳐 16단계 회색에서도 띠 없이 옅어진다) */
+        private const val SHADOW_BLUR_DP = 1f
+        /** 만들어 둔 흐린 그림자 그림(표지 크기마다. 맨 앞 책·작은 표지·회전·홈 모양이 바뀌어도 몇 가지뿐) */
+        private val shadowCache = android.util.LruCache<String, Bitmap>(8)
         /** 맨 앞 책 읽고 있는 앱 글자(저자와 같은 크기, 굵게)와 그 아이콘 */
         private const val MAIN_APP_SP = 16f
         private const val MAIN_APP_ICON_DP = 22
@@ -1548,11 +1641,14 @@ class HomeActivity : EinkActivity() {
         private const val LIB_ROW_GAP_DP = 8
         /** 서재 가로: 표지가 이보다 작아도(아주 낮은 책 자리) 열 수는 이 칸 폭으로 센다 */
         private const val LIB_CELL_MIN_DP = 40
-        /** 서재·표지 모양: 서재 구역 제목 위 여백, 선 아래 → 첫 줄 표지, 표지 → 제목, 제목 → 진행률 줄, 진행률 막대 높이 */
+        /**
+         * 서재·표지 모양: 서재 구역 제목 위 여백, 선 아래 → 첫 줄 표지, 표지 → 제목(표지 그림자 [SHADOW_SMALL_Y_DP]·흐림이 제목에 붙지 않게.
+         * 그림자 전에는 6dp), 제목 → 진행률 줄(막대·읽는 화가 줄 칸 가운데라 줄 칸 위 여백이 있어 1dp. 4dp 에서는 막대가 제목에서 떨어져 보였다), 진행률 막대 높이
+         */
         private const val SHELF_TITLE_TOP_DP = 6
         private const val SHELF_CELL_TOP_DP = 12
-        private const val SHELF_TITLE_GAP_DP = 6
-        private const val SHELF_STATUS_GAP_DP = 4
+        private const val SHELF_TITLE_GAP_DP = 10
+        private const val SHELF_STATUS_GAP_DP = 1
         private const val SHELF_BAR_DP = 5
         /**
          * 표지 모양: 함께 읽는 책 세로 열 수(가로는 이 수부터 칸 [COVER_WIDE_CELL_DP] 가 드는 만큼), 표지 폭 상한·하한(더 작아지면 그 줄을 두지 않는다),
