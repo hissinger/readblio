@@ -1350,11 +1350,22 @@ class HomeActivity : EinkActivity() {
         bookStatus(book, withPercent = false).forEachIndexed { i, s ->
             info.addView(text(s, 15f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(if (i == 0) level.statusTopDp else 2) })
         }
+        // 읽고 있는 앱은 저자와 같은 크기에 굵게(제목 다음으로 튀지 않게, 2026-11-29 시안 ②). 줄 자리는 1.9.2 까지의 높이(20sp 글자·아이콘 26dp)
+        // 그대로 두고 그 가운데에 그린다: 자리가 낮아지면 맨 앞 책 간격 단계([MainLevel])가 바뀌어 표지·제목·저자 자리까지 움직인다(글자 크기만 바뀌게).
+        val appLabel = if (reading != null) "${reading.label}  ›" else getString(R.string.pick_reader_link)
+        // 아이콘을 그리는 앱(자리 높이와 그림이 같은 조건을 보게 한 번만 정한다)
+        val iconApp = reading?.takeIf { prefs.showIcons }
+        val appSlot = maxOf(
+            // 같은 글자로 잰다(한글은 대체 글꼴의 줄 높이를 써 라틴 글자 줄보다 높을 수 있다)
+            text(appLabel, MAIN_APP_SLOT_SP, Ui.bold).heightAt(infoW),
+            if (iconApp != null) dp(MAIN_APP_SLOT_ICON_DP) else 0,
+        )
         info.addView(
-            if (reading != null) hbox().apply {
-                if (prefs.showIcons) addView(picture(AppIcons.icon(context, reading, dp(26))), lp(dp(26), dp(26)).apply { marginEnd = dp(10) })
-                addView(text("${reading.label}  ›", 20f, Ui.bold))
-            } else text(getString(R.string.pick_reader_link), 20f, Ui.bold, Ui.LIGHT_GRAY),
+            hbox().apply {
+                minimumHeight = appSlot
+                iconApp?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
+                addView(text(appLabel, MAIN_APP_SP, Ui.bold, if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY))
+            },
             // 제목·저자 바로 아래에 붙여 한 덩어리로 읽히게 한다.
             lp(WRAP, WRAP).apply { topMargin = dp(level.appGapDp) }
         )
@@ -1449,6 +1460,12 @@ class HomeActivity : EinkActivity() {
         private const val PROGRESS_DP = 6
         /** 맨 앞 책 제목 글자 크기(아주 굵게, 두 줄까지). 1.7.10 까지 34sp: 줄여서 그 높이를 함께 읽는 책에 준다(2026-11-11 34·32·30 비교, `design-review/title-size/`) */
         private const val MAIN_TITLE_SP = 30f
+        /** 맨 앞 책 읽고 있는 앱 글자(저자와 같은 크기, 굵게)와 그 아이콘 */
+        private const val MAIN_APP_SP = 16f
+        private const val MAIN_APP_ICON_DP = 22
+        /** 앱 줄 자리 높이를 정하는 1.9.2 까지의 글자·아이콘 크기(배치가 그대로이게) */
+        private const val MAIN_APP_SLOT_SP = 20f
+        private const val MAIN_APP_SLOT_ICON_DP = 26
         /**
          * 맨 앞 책 글자 칸 간격(dp): 제목 위, 제목 → 저자, 저자 → 반납일(읽는 화), 그 아래 → 읽고 있는 앱, 앱 → 진행률,
          * 색면 위아래 여백(null 이면 [HERO_PAD_TOP_DP]·바형 [HERO_PAD_TALL_DP]).
