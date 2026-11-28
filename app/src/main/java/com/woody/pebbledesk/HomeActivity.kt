@@ -62,7 +62,7 @@ class HomeActivity : EinkActivity() {
     /** 바형 세로 화면(맨 앞 책 위를 조금 더 띄운다, [heroPad]). 가로면 책 자리가 낮아 보통 화면처럼 둔다. */
     private val tall get() = Ui.tallScreen && !wide
 
-    /** 맨 앞 책 글자 칸 간격(지금 · 앱 위 12dp · 가장 줄인 간격 = 최소. [buildHero] 가 정한다, 색면 위아래 여백 [heroPad] 도 이것으로) */
+    /** 맨 앞 책 글자 칸 간격(지금 · 가장 줄인 간격 = 최소. [buildHero] 가 정한다, 색면 위아래 여백 [heroPad] 도 이것으로) */
     private var mainLevel = MAIN_NORMAL
 
     /** 함께 읽는 책 줄의 모양(아래 글자·옆 글자·글자만, 여백·제목 줄 수·표지 폭. [buildHero] 가 정한다) */
@@ -1159,9 +1159,9 @@ class HomeActivity : EinkActivity() {
             )).let { if (it.rows == 0) it.copy(mainH = minOf(room + alsoHead(), mainCapW * 3 / 2)) else it }
         }
         var shelf = shelf()
-        // 지금 간격(앱 위 12dp 까지 줄여)으로 글자가 다 들지 않으면 가장 줄인 간격으로 다시 잰다(색면 여백도 줄어 높이가 조금 는다).
+        // 지금 간격으로 글자가 다 들지 않으면 가장 줄인 간격으로 다시 잰다(색면 여백도 줄어 높이가 조금 는다).
         // 함께 읽는 책 줄이 들지 않을 때도 가장 줄인 간격으로 재 보고, 그래도 들지 않으면 지금 간격 그대로(맨 앞 책만)
-        val mainFits = shelf.mainH >= mainNeedHeight(reading, MAIN_APP12, mainCapW)
+        val mainFits = shelf.mainH >= mainNeedHeight(reading, MAIN_NORMAL, mainCapW)
         if (!mainFits || shelf.rows == 0) {
             mainLevel = MAIN_MIN
             val tight = shelf()
@@ -1302,7 +1302,7 @@ class HomeActivity : EinkActivity() {
 
     /**
      * 맨 앞 책: 왼쪽 표지, 오른쪽 제목(두 줄까지)·저자와 읽고 있는 앱. 진행률은 글자 칸 아래 끝(표지 아래 끝)에 `55% 읽음` 과 그 오른쪽 막대 한 줄.
-     * 간격은 [mainLevel](지금 → 앱 위 12dp, 책 자리가 정하면 가장 줄인 간격). 표지가 폭에 막혀(가로 화면의 좁은 칸) 그래도 모자라면
+     * 간격은 [mainLevel](지금, 책 자리가 정하면 가장 줄인 간격). 표지가 폭에 막혀(가로 화면의 좁은 칸) 그래도 모자라면
      * 글자 칸만 표지 아래로 늘린다(맨 앞 책에 쓸 수 있는 높이 [roomH] 까지, 필요한 만큼만). 그래도(글자를 키워) 모자라면 아래 줄부터 그리지 않는다
      * (글자 · 간격을 줄이는 것은 사용자가). 다 들도록 책 자리가 함께 읽는 책을 먼저 줄인다([buildHero]).
      */
@@ -1314,17 +1314,10 @@ class HomeActivity : EinkActivity() {
         // 칸 높이는 표지 높이. 키운 글자가 다 들지 않으면 아래 줄부터 그리지 않는다.
         val infoW = mainInfoWidth(coverW)
         var infoH = coverH + dp(2)
-        // 책 자리가 정한 간격([mainLevel])부터. 가장 줄인 간격이 아니면 지금 간격 → 앱 위 12dp 로 맞춰 본다(색면 여백은 그대로).
-        val levels = if (mainLevel === MAIN_MIN) listOf(MAIN_MIN) else listOf(MAIN_NORMAL, MAIN_APP12)
-        var level = levels.first()
-        var (info, progress) = mainInfo(book, reading, infoW, level)
-        var needH = mainInfoHeight(info, progress, infoW, level)
-        for (next in levels.drop(1)) {
-            if (needH <= infoH) break
-            level = next
-            mainInfo(book, reading, infoW, level).let { info = it.first; progress = it.second }
-            needH = mainInfoHeight(info, progress, infoW, level)
-        }
+        // 책 자리가 정한 간격([mainLevel]: 지금 간격 또는 가장 줄인 간격)
+        val level = mainLevel
+        val (info, progress) = mainInfo(book, reading, infoW, level)
+        val needH = mainInfoHeight(info, progress, infoW, level)
         if (needH > infoH) infoH = minOf(needH, maxOf(infoH, roomH + dp(2)))
         // 진행률 줄은 가장 아래 줄이라 글자 줄 아래에 간격을 띄워 다 들어갈 때만 둔다(아래 줄부터 그리지 않는다)
         val column = if (progress == null || needH > infoH) info
@@ -1354,20 +1347,11 @@ class HomeActivity : EinkActivity() {
         bookStatus(book, withPercent = false).forEachIndexed { i, s ->
             info.addView(text(s, 15f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(if (i == 0) level.statusTopDp else 2) })
         }
-        // 읽고 있는 앱은 저자와 같은 크기에 굵게(제목 다음으로 튀지 않게, 2026-11-29 시안 ②). 줄 자리는 1.9.2 까지의 높이(20sp 글자·아이콘 26dp)
-        // 그대로 두고 그 가운데에 그린다: 자리가 낮아지면 맨 앞 책 간격 단계([MainLevel])가 바뀌어 표지·제목·저자 자리까지 움직인다(글자 크기만 바뀌게).
+        // 읽고 있는 앱은 저자와 같은 크기에 굵게(제목 다음으로 튀지 않게, 2026-11-29 시안 ②), 저자(반납일) 바로 아래에 붙인다
         val appLabel = if (reading != null) "${reading.label}  ›" else getString(R.string.pick_reader_link)
-        // 아이콘을 그리는 앱(자리 높이와 그림이 같은 조건을 보게 한 번만 정한다)
-        val iconApp = reading?.takeIf { prefs.showIcons }
-        val appSlot = maxOf(
-            // 같은 글자로 잰다(한글은 대체 글꼴의 줄 높이를 써 라틴 글자 줄보다 높을 수 있다)
-            text(appLabel, MAIN_APP_SLOT_SP, Ui.bold).heightAt(infoW),
-            if (iconApp != null) dp(MAIN_APP_SLOT_ICON_DP) else 0,
-        )
         info.addView(
             hbox().apply {
-                minimumHeight = appSlot
-                iconApp?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
+                reading?.takeIf { prefs.showIcons }?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
                 addView(text(appLabel, MAIN_APP_SP, Ui.bold, if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY))
             },
             // 제목·저자 바로 아래에 붙여 한 덩어리로 읽히게 한다.
@@ -1553,9 +1537,6 @@ class HomeActivity : EinkActivity() {
         /** 맨 앞 책 읽고 있는 앱 글자(저자와 같은 크기, 굵게)와 그 아이콘 */
         private const val MAIN_APP_SP = 16f
         private const val MAIN_APP_ICON_DP = 22
-        /** 앱 줄 자리 높이를 정하는 1.9.2 까지의 글자·아이콘 크기(배치가 그대로이게) */
-        private const val MAIN_APP_SLOT_SP = 20f
-        private const val MAIN_APP_SLOT_ICON_DP = 26
         /**
          * 맨 앞 책 글자 칸 간격(dp): 제목 위, 제목 → 저자, 저자 → 반납일(읽는 화), 그 아래 → 읽고 있는 앱, 앱 → 진행률,
          * 색면 위아래 여백(null 이면 [HERO_PAD_TOP_DP]·바형 [HERO_PAD_TALL_DP]).
@@ -1564,10 +1545,12 @@ class HomeActivity : EinkActivity() {
             val titleTopDp: Int, val authorTopDp: Int, val statusTopDp: Int, val appGapDp: Int, val progressGapDp: Int, val padDp: Int?,
         )
 
-        /** 지금 간격 / 앱 줄 위만 줄임 / 가장 줄인 간격(맨 앞 책의 최소, 사용자 결정 2026-11-11 시안 `design-review/home-v2/h720-min2.png` ④) */
-        private val MAIN_NORMAL = MainLevel(10, 10, 6, 26, 12, null)
-        private val MAIN_APP12 = MainLevel(10, 10, 6, 12, 12, null)
-        private val MAIN_MIN = MainLevel(4, 4, 0, 8, 6, 4)
+        /**
+         * 지금 간격 / 가장 줄인 간격(맨 앞 책의 최소, 사용자 결정 2026-11-11 시안 `design-review/home-v2/h720-min2.png` ④).
+         * 읽고 있는 앱은 저자(반납일) 바로 아래 4dp 에 붙인다(2026-11-29 사용자 결정, Inkleaf 처럼. 1.9.2 까지 26dp, 모자라면 12dp 로 줄이는 단계가 있었다. 10dp 도 떨어져 보였다)
+         */
+        private val MAIN_NORMAL = MainLevel(10, 10, 6, 4, 12, null)
+        private val MAIN_MIN = MainLevel(4, 4, 0, 4, 6, 4)
 
         /**
          * 함께 읽는 책 줄의 모양: 아래 글자([big]) / 옆 글자 / 글자만([textOnly]), 구역 제목 위 여백(컬러면 맨 앞 책 색면 아래 여백을 빼되 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]),
@@ -1593,15 +1576,15 @@ class HomeActivity : EinkActivity() {
 
         /**
          * 함께 읽는 책 모양과 맨 앞 책 간격을 고르는 순서. 처음 드는 것을 쓴다([buildHero]). 아래 글자(큰 표지)를 먼저 둔다:
-         * 맨 앞 책 간격 그대로 → 앱 위 12dp → 가장 줄인 간격(맨 앞 책의 최소), 그다음 함께 읽는 책 줄의 간격을 줄여서(16·8 → 8·6),
+         * 맨 앞 책 간격 그대로 → 가장 줄인 간격(맨 앞 책의 최소), 그다음 함께 읽는 책 줄의 간격을 줄여서(16·8 → 8·6),
          * 그래도 맨 앞 책이 최소보다 작아지면 옆 글자(작은 표지, 제목 두 줄) → 작은 표지·제목만(앱·진행률을 뺀다) → 글자만(글자가 크거나 줄 높이가 큰 글꼴을 위해.
          * 글자만으로 바로 떨어지면 표지가 빠지고 남는 높이를 맨 앞 책이 가져가 최대까지 커졌다: 손글씨 글꼴, 2026-11-14 댓글).
          * 아래 글자 모양의 제목은 늘 한 줄(칸이 좁아 두 줄도 대개 잘리고, 그 줄을 비워 두면 함께 읽는 책 아래가 빈다. 사용자 결정 2026-11-13).
          * 진행률은 한 줄, 반납일은 표지 위 딱지([taggedCover]).
          */
         private val ALSO_STEPS: List<Pair<AlsoLevel, MainLevel>> = listOf(
-            BIG to MAIN_NORMAL, BIG to MAIN_APP12, BIG to MAIN_MIN, BIG_TIGHT to MAIN_MIN, BIG_TIGHTEST to MAIN_MIN,
-            SIDE to MAIN_NORMAL, SIDE to MAIN_APP12, SIDE_TIGHT to MAIN_NORMAL, SIDE_TIGHT to MAIN_APP12, SIDE_TIGHTEST to MAIN_MIN,
+            BIG to MAIN_NORMAL, BIG to MAIN_MIN, BIG_TIGHT to MAIN_MIN, BIG_TIGHTEST to MAIN_MIN,
+            SIDE to MAIN_NORMAL, SIDE_TIGHT to MAIN_NORMAL, SIDE_TIGHTEST to MAIN_MIN,
             SIDE_TITLE to MAIN_MIN, TEXT2 to MAIN_MIN, TEXT1 to MAIN_MIN,
         )
         /** 맨 앞 책 표지 위 여백(바형은 [HERO_PAD_TALL_DP]). 컬러면 홈 색면 안에서 표지 아래 여백도 같다. */
