@@ -28,6 +28,11 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
+import android.text.style.TypefaceSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.Spanned
+import android.text.SpannableStringBuilder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -920,7 +925,7 @@ class HomeActivity : EinkActivity() {
                 fun cellWidth(cols: Int) = (hero.width - 2 * dp(Ui.MARGIN) - (cols - 1) * dp(GAP_DP)) / cols - dp(2)
                 val cellW = cellWidth(ALSO_COLS)
                 val mainMax = mainMaxW()
-                // 맨 앞 책이 먼저다: 가장 긴 글자(제목 두 줄·저자·반납일·읽고 있는 앱·진행률)가 다 드는 표지 높이(앱 줄 위 간격 그대로 / 줄여서).
+                // 맨 앞 책이 먼저다: 가장 긴 글자(제목 두 줄·저자·읽고 있는 앱·반납일·진행률)가 다 드는 표지 높이(지금 간격 / 가장 줄인 간격).
                 // 지금 책이 아니라 가장 긴 글자로 봐서 책이 바뀌어도 같은 기기에서 모양이 바뀌지 않는다. 글자 크기 설정은 그대로 넣어 잰다.
                 val mainNeed = HashMap<MainLevel, Int>()
                 fun need(level: MainLevel) = mainNeed.getOrPut(level) { mainNeedHeight(reading, level, mainMax) }
@@ -1316,14 +1321,17 @@ class HomeActivity : EinkActivity() {
         var infoH = coverH + dp(2)
         // 책 자리가 정한 간격([mainLevel]: 지금 간격 또는 가장 줄인 간격)
         val level = mainLevel
-        val (info, progress) = mainInfo(book, reading, infoW, level)
-        val needH = mainInfoHeight(info, progress, infoW, level)
+        val main = mainInfo(book, reading, infoW, level)
+        val needH = mainInfoHeight(main, infoW, level)
         if (needH > infoH) infoH = minOf(needH, maxOf(infoH, roomH + dp(2)))
-        // 진행률 줄은 가장 아래 줄이라 글자 줄 아래에 간격을 띄워 다 들어갈 때만 둔다(아래 줄부터 그리지 않는다)
-        val column = if (progress == null || needH > infoH) info
+        // 위에 제목·저자, 아래 끝에 앱·반납일 줄과 진행률 줄. 다 들지 않으면(글자를 키워) 앱 줄을 저자 아래에 붙이고 진행률 줄은 두지 않는다
+        val column = if (needH > infoH) main.top.apply { addView(main.app, lp(MATCH, WRAP).apply { topMargin = dp(level.appGapDp) }) }
         else FrameLayout(context).apply {
-            addView(info, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(progress, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            addView(main.top, FrameLayout.LayoutParams(MATCH, WRAP))
+            addView(vbox().apply {
+                addView(main.app, lp(MATCH, WRAP))
+                main.progress?.let { addView(it, lp(MATCH, WRAP).apply { topMargin = dp(level.progressGapDp) }) }
+            }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         }
         addView(column, lp(0, infoH, 1f).apply { marginStart = dp(24) })
         setOnClickListener { openBook(book) }
@@ -1333,44 +1341,50 @@ class HomeActivity : EinkActivity() {
     /** 맨 앞 책 옆 글자 칸 폭: 화면 − 좌우 여백 − 표지 − 사이 */
     private fun mainInfoWidth(coverW: Int) = hero.width - 2 * dp(Ui.MARGIN) - (coverW + dp(2)) - dp(24)
 
+    /** 맨 앞 책 글자 칸: 위 제목·저자([top]), 아래 끝 읽고 있는 앱·반납일 한 줄([app])과 진행률 줄([progress], % 를 모르면 null) */
+    private class MainText(val top: LinearLayout, val app: View, val progress: View?)
+
     /**
-     * 맨 앞 책 글자 칸(제목·저자·읽는 화·반납일·읽고 있는 앱)과 진행률 줄(% 를 모르면 null). 줄 사이 간격은 [level].
-     * 글자를 키웠을 때 긴 제목이 두 줄에서 잘리지 않게 줄인다([fitLines]).
+     * 맨 앞 책 글자 칸([MainText]). 줄 사이 간격은 [level]. 글자를 키웠을 때 긴 제목이 두 줄에서 잘리지 않게 줄인다([fitLines]).
+     * 앱 줄은 `밀리의서재 E ink · 반납 9일 남음`: 앱 이름(저자와 같은 16sp 굵게)과 그 뒤 회색 15sp 읽는 화·반납일(2026-11-29 시안 A
+     * `design-review/main-stats/app-due-inline-A.png`). 넘치면 끝을 `…`.
      */
-    private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel): Pair<LinearLayout, View?> {
-        val info = column()
-        info.addView(text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply { fitLines(MAIN_TITLE_SP, infoW) }, lp(MATCH, WRAP).apply { topMargin = dp(level.titleTopDp) })
+    private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel): MainText {
+        val top = column()
+        top.addView(text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply { fitLines(MAIN_TITLE_SP, infoW) }, lp(MATCH, WRAP).apply { topMargin = dp(level.titleTopDp) })
         if (book.author.isNotBlank()) {
-            info.addView(text(book.author, 16f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(level.authorTopDp) })
+            top.addView(text(book.author, 16f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(level.authorTopDp) })
         }
-        // 이북 앱 서재에서 읽어 온 읽는 화·반납일(읽는 책 자동 추가를 켰을 때), 한 줄씩. 진행률은 아래 끝에 막대와 함께.
-        bookStatus(book, withPercent = false).forEachIndexed { i, s ->
-            info.addView(text(s, 15f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(if (i == 0) level.statusTopDp else 2) })
+        val label = reading?.label ?: getString(R.string.pick_reader_link)
+        val status = bookStatus(book, withPercent = false)
+        val line = SpannableStringBuilder(label).apply {
+            setSpan(TypefaceSpan(Ui.bold), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (status.isNotEmpty()) {
+                val from = length
+                append(status.joinToString(" · ", prefix = "  ·  "))
+                setSpan(ForegroundColorSpan(Ui.GRAY), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(RelativeSizeSpan(MAIN_STATUS_SP / MAIN_APP_SP), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
-        // 읽고 있는 앱은 저자와 같은 크기에 굵게(제목 다음으로 튀지 않게, 2026-11-29 시안 ②), 저자(반납일) 바로 아래에 붙인다
-        val appLabel = if (reading != null) "${reading.label}  ›" else getString(R.string.pick_reader_link)
-        info.addView(
-            hbox().apply {
-                reading?.takeIf { prefs.showIcons }?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
-                addView(text(appLabel, MAIN_APP_SP, Ui.bold, if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY))
-            },
-            // 제목·저자 바로 아래에 붙여 한 덩어리로 읽히게 한다.
-            lp(WRAP, WRAP).apply { topMargin = dp(level.appGapDp) }
-        )
+        val app = hbox().apply {
+            reading?.takeIf { prefs.showIcons }?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
+            addView(text(line, MAIN_APP_SP, color = if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY), lp(0, WRAP, 1f))
+        }
         // `55% 읽음 ▬▬▬───` 한 줄: 글자 오른쪽에 칸 끝까지 막대(글자 줄 가운데 높이)
         val progress = if (!book.percentShown) null else hbox().apply {
             addView(text(getString(R.string.progress_pct, book.progress), 15f, color = Ui.GRAY))
             addView(ProgressLine(context, PROGRESS_DP).apply { percent = book.progress }, lp(0, WRAP, 1f).apply { marginStart = dp(12) })
         }
-        return info to progress
+        return MainText(top, app, progress)
     }
 
-    /** 맨 앞 책 글자 칸과 진행률 줄(간격 [level] 만큼 띄움)이 다 들려면 필요한 높이 */
-    private fun mainInfoHeight(info: View, progress: View?, infoW: Int, level: MainLevel) =
-        info.heightAt(infoW) + if (progress == null) 0 else dp(level.progressGapDp) + progress.heightAt(infoW)
+    /** 맨 앞 책 글자 칸이 다 들려면 필요한 높이: 제목·저자, 앱 줄(위 간격 [MainLevel.appGapDp]), 진행률 줄(위 간격 [MainLevel.progressGapDp]) */
+    private fun mainInfoHeight(main: MainText, infoW: Int, level: MainLevel) =
+        main.top.heightAt(infoW) + dp(level.appGapDp) + main.app.heightAt(infoW) +
+            (main.progress?.let { dp(level.progressGapDp) + it.heightAt(infoW) } ?: 0)
 
     /**
-     * 맨 앞 책의 가장 긴 글자(제목 두 줄·저자·반납일·읽고 있는 앱·진행률, 간격 [level])가 다 드는 표지 높이(px).
+     * 맨 앞 책의 가장 긴 글자(제목 두 줄·저자·읽고 있는 앱·반납일·진행률, 간격 [level])가 다 드는 표지 높이(px).
      * 글자 크기 설정을 그대로 넣어 잰다(글자를 키우면 맨 앞 책이 커지고 함께 읽는 책이 더 줄어 어느 줄도 빠지지 않게).
      * 글자 칸 폭은 표지가 가장 클 때([maxCoverW])로 잰다(가장 좁다).
      */
@@ -1381,9 +1395,8 @@ class HomeActivity : EinkActivity() {
             id = "", title = "가\n가", author = "가", updatedAt = 0, progress = 100, due = LocalDate.now().toEpochDay() + 30, app = null,
         )
         val w = mainInfoWidth(maxCoverW)
-        val (info, progress) = mainInfo(worst, reading, w, level)
         // 글자 칸 높이는 표지 높이 + 2dp(테두리)
-        mainInfoHeight(info, progress, w, level) - dp(2)
+        mainInfoHeight(mainInfo(worst, reading, w, level), w, level) - dp(2)
     }
 
     /**
@@ -1537,20 +1550,23 @@ class HomeActivity : EinkActivity() {
         /** 맨 앞 책 읽고 있는 앱 글자(저자와 같은 크기, 굵게)와 그 아이콘 */
         private const val MAIN_APP_SP = 16f
         private const val MAIN_APP_ICON_DP = 22
+        /** 앱 줄 뒤 읽는 화·반납일 글자 크기 */
+        private const val MAIN_STATUS_SP = 15f
         /**
-         * 맨 앞 책 글자 칸 간격(dp): 제목 위, 제목 → 저자, 저자 → 반납일(읽는 화), 그 아래 → 읽고 있는 앱, 앱 → 진행률,
+         * 맨 앞 책 글자 칸 간격(dp): 제목 위, 제목 → 저자, 저자 → 앱 줄(가장 가까울 때. 앱 줄은 아래 끝에 붙는다), 앱 줄 → 진행률,
          * 색면 위아래 여백(null 이면 [HERO_PAD_TOP_DP]·바형 [HERO_PAD_TALL_DP]).
          */
         private class MainLevel(
-            val titleTopDp: Int, val authorTopDp: Int, val statusTopDp: Int, val appGapDp: Int, val progressGapDp: Int, val padDp: Int?,
+            val titleTopDp: Int, val authorTopDp: Int, val appGapDp: Int, val progressGapDp: Int, val padDp: Int?,
         )
 
         /**
          * 지금 간격 / 가장 줄인 간격(맨 앞 책의 최소, 사용자 결정 2026-11-11 시안 `design-review/home-v2/h720-min2.png` ④).
-         * 읽고 있는 앱은 저자(반납일) 바로 아래 4dp 에 붙인다(2026-11-29 사용자 결정, Inkleaf 처럼. 1.9.2 까지 26dp, 모자라면 12dp 로 줄이는 단계가 있었다. 10dp 도 떨어져 보였다)
+         * 제목 → 저자 6dp(1.9.2 까지 10dp). 읽고 있는 앱·반납일은 한 줄로 진행률 바로 위(아래 끝)에 둔다(2026-11-29 사용자 결정. 1.9.2 까지 저자 아래 반납일 줄,
+         * 그 아래 26dp 띄워 앱 줄이었다). 저자 → 앱 줄 4dp 는 글자 칸이 가장 찼을 때의 간격이다.
          */
-        private val MAIN_NORMAL = MainLevel(10, 10, 6, 4, 12, null)
-        private val MAIN_MIN = MainLevel(4, 4, 0, 4, 6, 4)
+        private val MAIN_NORMAL = MainLevel(10, 6, 4, 12, null)
+        private val MAIN_MIN = MainLevel(4, 4, 4, 6, 4)
 
         /**
          * 함께 읽는 책 줄의 모양: 아래 글자([big]) / 옆 글자 / 글자만([textOnly]), 구역 제목 위 여백(컬러면 맨 앞 책 색면 아래 여백을 빼되 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]),
