@@ -107,6 +107,7 @@ class MainTimesView(
     private val valueInk = Rect().also { r -> "0123456789${read.orEmpty()}${left.orEmpty()}".let { value.getTextBounds(it, 0, it.length, r) } }
     private val labelInk = Rect().also { r -> "$readLabel$leftLabel".let { label.getTextBounds(it, 0, it.length, r) } }
     private val gap = context.dpf(LABEL_GAP_DP)
+    private val ink = Rect()
     private val valueBase get() = -valueInk.top.toFloat()
     private val labelBase get() = valueBase + valueInk.bottom + gap - labelInk.top
     /** 두 줄(숫자·이름)의 아래 끝 */
@@ -122,32 +123,48 @@ class MainTimesView(
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.ceil((blockBottom + chapterDescent).toDouble()).toInt())
 
     override fun onDraw(canvas: Canvas) {
-        value.textAlign = Paint.Align.LEFT; label.textAlign = Paint.Align.LEFT
         var used = 0f
         if (read != null) {
-            canvas.drawText(read, 0f, valueBase, value)
-            canvas.drawText(readLabel, 0f, labelBase, label)
-            used = maxOf(value.measureText(read), label.measureText(readLabel)) + context.dpf(16f)
+            val valueX = leftX(value, read)
+            val labelX = leftX(label, readLabel)
+            canvas.drawText(read, valueX, valueBase, value)
+            canvas.drawText(readLabel, labelX, labelBase, label)
+            used = maxOf(valueX + value.measureText(read), labelX + label.measureText(readLabel)) + context.dpf(16f)
         }
         val right = width.toFloat()
         chapterParts?.let { (before, num, after) -> drawChapter(canvas, before, num, after, right, right - used); return }
         if (left == null) return
-        value.textAlign = Paint.Align.RIGHT; label.textAlign = Paint.Align.RIGHT
-        canvas.drawText(left, right, valueBase, value)
-        canvas.drawText(leftLabel, right, labelBase, label)
+        canvas.drawText(left, rightX(value, left, right), valueBase, value)
+        canvas.drawText(leftLabel, rightX(label, leftLabel, right), labelBase, label)
+    }
+
+    /** [s] 를 칸 왼쪽 끝에 그릴 x: 획이 글자 시작보다 왼쪽으로 뻗으면(필기체) 그만큼 안으로(칸 밖에서 잘리지 않게) */
+    private fun leftX(paint: Paint, s: String): Float {
+        paint.getTextBounds(s, 0, s.length, ink)
+        return maxOf(0, -ink.left).toFloat()
+    }
+
+    /**
+     * [s] 를 오른쪽 끝 [right] 에 맞춰 그릴 x: 글자 폭의 끝과 획의 끝 중 더 바깥 것을 [right] 에. 기울어진 필기체는 끝 획이 글자 폭 밖으로 뻗어
+     * 글자 폭으로 맞추면 칸 밖에서 잘렸다(2026-11-29 Other Hand). 획이 글자 폭 안에 있는 글꼴(기본 글꼴)은 글자 폭으로 맞추던 그대로.
+     */
+    private fun rightX(paint: Paint, s: String, right: Float): Float {
+        paint.getTextBounds(s, 0, s.length, ink)
+        return right - maxOf(paint.measureText(s), ink.right.toFloat())
     }
 
     /** 읽는 화를 오른쪽 끝 [right] 에, 아래 끝을 [blockBottom] 에(번호는 바탕선 아래로 내려가지 않는다). 쓸 수 있는 폭은 [room] */
     private fun drawChapter(canvas: Canvas, before: String, num: String, after: String, right: Float, room: Float) {
         val base = blockBottom
-        number.textAlign = Paint.Align.LEFT; unit.textAlign = Paint.Align.LEFT
         if (chapterNum == null) {
             val text = TextUtils.ellipsize(num, value, maxOf(0f, room), TextUtils.TruncateAt.END).toString()
-            value.textAlign = Paint.Align.RIGHT
-            canvas.drawText(text, right, base, value)
+            canvas.drawText(text, rightX(value, text, right), base, value)
             return
         }
-        var x = right - unit.measureText(before) - number.measureText(num) - unit.measureText(after)
+        // 마지막 조각(번호 뒤 글자, 없으면 번호)의 끝 획이 글자 폭 밖으로 뻗으면 그만큼 안으로
+        val (lastPaint, last) = if (after.isNotEmpty()) unit to after else number to num
+        val end = rightX(lastPaint, last, right) + lastPaint.measureText(last)
+        var x = end - unit.measureText(before) - number.measureText(num) - unit.measureText(after)
         canvas.drawText(before, x, base, unit); x += unit.measureText(before)
         canvas.drawText(num, x, base, number); x += number.measureText(num)
         canvas.drawText(after, x, base, unit)
