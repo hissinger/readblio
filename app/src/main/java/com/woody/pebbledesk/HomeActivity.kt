@@ -1225,13 +1225,16 @@ class HomeActivity : EinkActivity() {
         heroHeight - dp(heroPad) - dp(2) - dp(fieldBottom) - dp(padBottom) - reserved
 
     /**
-     * 맨 앞 책 표지 위 여백(dp, 컬러면 홈 색면 안에서 표지 위아래 여백). 상단 줄 바로 아래라 좁게 두고,
+     * 맨 앞 책 표지 위 여백(dp, 컬러면 홈 색면 안에서 표지 위 여백. 아래 여백은 이것 + 그림자 몫 [fieldBottom]). 상단 줄 바로 아래라 좁게 두고,
      * 세로가 남는 바형 화면([tall])은 조금 더 띄운다.
      */
     private val heroPad get() = mainLevel.padDp ?: if (tall) HERO_PAD_TALL_DP else HERO_PAD_TOP_DP
 
-    /** 컬러면 맨 앞 책 자리를 칠하는 색면의 아래 여백(dp). 흑백이면 0. */
-    private val fieldBottom get() = if (Palette.current.color) heroPad else 0
+    /**
+     * 컬러면 맨 앞 책 자리를 칠하는 색면의 아래 여백(dp): 표지 위 여백 + [MAIN_SHADOW_REACH_DP](표지 그림자를 넣은 뒤 그림자 아래 여백이
+     * 줄어 보였다, 2026-11-29 사용자 지적). 흑백이면 0.
+     */
+    private val fieldBottom get() = if (Palette.current.color) heroPad + MAIN_SHADOW_REACH_DP else 0
 
     /**
      * 맨 앞 책 아래 구역 제목(함께 읽는 책)의 위 여백(dp): 컬러면 색면이 [fieldBottom] 만큼 내려와 있어 그만큼 줄이되(줄 높이는 같게),
@@ -1418,7 +1421,7 @@ class HomeActivity : EinkActivity() {
         // `55% 읽음 ▬▬▬───` 한 줄: 글자 오른쪽에 칸 끝까지 막대(글자 줄 가운데 높이)
         val progress = if (!book.percentShown) null else hbox().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text(getString(R.string.progress_pct, book.progress), MAIN_TEXT_SP, color = Ui.GRAY))
+            addView(text(getString(R.string.progress_pct, book.progress), MAIN_TEXT_SP, color = Ui.GRAY).apply { padInkOverflow() })
             addView(ProgressLine(context, PROGRESS_DP).apply { percent = book.progress }, lp(0, WRAP, 1f).apply { marginStart = dp(12) })
         }
         return MainText(top, categories, app, times, progress, appLabel, chapter)
@@ -1614,6 +1617,11 @@ class HomeActivity : EinkActivity() {
         private const val SHADOW_SMALL_DP = 2.5f
         /** 그림자 가장자리 흐림 반경(흐림 없는 판은 끝이 딱딱해 보였다. 판 밖 약 6px 에 걸쳐 16단계 회색에서도 띠 없이 옅어진다) */
         private const val SHADOW_BLUR_DP = 1f
+        /**
+         * 컬러 색면 아래 여백에 표지 그림자 몫으로 더하는 길이([fieldBottom]). 그림자가 흐림까지 뻗는 만큼(8dp) 다 더하면 그림자 아래가 표지 위 여백과
+         * 같지만 넓어 보여 2dp(갤럭시 A23 그림자 아래 11 → 15px, 위 26px. 2026-11-29 사용자 결정, 0·2·3·4·6·8dp 비교 `design-review/cover-shadow/galaxy-field-reach*.png`)
+         */
+        private const val MAIN_SHADOW_REACH_DP = 2
         /** 만들어 둔 흐린 그림자 그림(표지 크기마다. 맨 앞 책·작은 표지·회전·홈 모양이 바뀌어도 몇 가지뿐) */
         private val shadowCache = android.util.LruCache<String, Bitmap>(8)
         /** 맨 앞 책 제목 말고 모든 글자(저자·카테고리·앱 이름·진행률·시간 숫자) 크기(2026-11-29 사용자 결정)와 읽고 있는 앱 아이콘 */
@@ -1681,7 +1689,7 @@ class HomeActivity : EinkActivity() {
             SIDE to MAIN_NORMAL, SIDE_TIGHT to MAIN_NORMAL, SIDE_TIGHTEST to MAIN_MIN,
             SIDE_TITLE to MAIN_MIN, TEXT2 to MAIN_MIN, TEXT1 to MAIN_MIN,
         )
-        /** 맨 앞 책 표지 위 여백(바형은 [HERO_PAD_TALL_DP]). 컬러면 홈 색면 안에서 표지 아래 여백도 같다. */
+        /** 맨 앞 책 표지 위 여백(바형은 [HERO_PAD_TALL_DP]). 컬러면 홈 색면 안에서 표지 아래 여백은 이것 + 그림자 몫([fieldBottom]). */
         private const val HERO_PAD_TOP_DP = 8
         private const val HERO_PAD_TALL_DP = 14
         /** 책 자리 맨 아래(함께 읽는 책 줄 또는 맨 앞 책 아래 → 자주 쓰는 앱 구역) 여백. 1.7.10 까지는 22dp 에 표지 테두리·색면 아래 여백이 묻혀 있었다([coverWidth]). */
