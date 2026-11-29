@@ -304,6 +304,11 @@
     <string name="streak_sub">Current · best %1$d days</string>
     <string name="goal_of">/ %1$s</string>
     <string name="read_time">Time read</string>
+    <string name="time_left">Time left</string>
+    <string name="time_left_about">~%1$s</string>
+    <string name="time_left_pending">Calculating</string>
+    <string name="time_left_done">Finished</string>
+    <string name="chapter_number">Chapter %1$s</string>
     <string name="view_calendar">Calendar</string>
     <string name="view_graph">Graph</string>
     <string name="goal_line">Goal %1$s</string>

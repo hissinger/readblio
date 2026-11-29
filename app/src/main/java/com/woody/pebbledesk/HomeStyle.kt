@@ -162,14 +162,18 @@ fun Context.dueTag(book: ShelfBook, today: LocalDate = LocalDate.now()): String?
  * 반납일 딱지: 흰 바탕·둥근 모서리·가는 회색 테두리 안에 굵은 글자. 높이 [HEIGHT_DP](키운 글자만큼 높아진다), 좌우 [PAD_DP].
  * 글자는 줄 높이가 아니라 획 높이로 가운데에 둔다(한글은 받침 쪽으로 치우쳐 보인다). 위아래 기준은 딱지마다 같게 숫자와 세 낱말로 잰다.
  * 표지보다 넓으면 표지 밖으로 나간다(줄이지 않는다, 부모가 자르지 않게 둔다).
+ * [filled] 는 연한 회색 바탕에 검은 굵은 글자(테두리 없음. 검은 바탕은 너무 튀었고 보통 굵기는 기기에서 잘 안 보였다): 홈 맨 앞 책 앱 이름 줄 오른쪽 끝의 `반납 9일 남음`(14sp, 2026-11-29 사용자 결정).
  */
-class DueTagView(context: Context, private val label: String) : View(context) {
+class DueTagView(
+    context: Context, private val label: String, textSp: Float = TEXT_SP, private val heightDp: Int = HEIGHT_DP,
+    private val padDp: Int = PAD_DP, private val filled: Boolean = false,
+) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Ui.BLACK
         typeface = Ui.bold
-        textSize = context.spf(TEXT_SP)
+        textSize = context.spf(textSp)
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (filled) FILL else Color.WHITE }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = BORDER
@@ -177,18 +181,18 @@ class DueTagView(context: Context, private val label: String) : View(context) {
     }
     private val ink = Rect().also { textPaint.getTextBounds(label, 0, label.length, it) }
     private val ref = Rect().also { r ->
-        val s = "0123456789" + context.getString(R.string.due_tag_days, 0) + context.getString(R.string.due_tag_today) + context.getString(R.string.due_tag_over)
+        val s = "0123456789" + label + context.getString(R.string.due_tag_days, 0) + context.getString(R.string.due_tag_today) + context.getString(R.string.due_tag_over)
         textPaint.getTextBounds(s, 0, s.length, r)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(ink.width() + 2 * context.dp(PAD_DP), (context.dp(HEIGHT_DP) * Ui.textGrow).toInt())
+        setMeasuredDimension(ink.width() + 2 * context.dp(padDp), (context.dp(heightDp) * Ui.textGrow).toInt())
 
     override fun onDraw(canvas: Canvas) {
         val half = border.strokeWidth / 2
         val r = context.dpf(RADIUS_DP)
         canvas.drawRoundRect(half, half, width - half, height - half, r, r, fill)
-        canvas.drawRoundRect(half, half, width - half, height - half, r, r, border)
+        if (!filled) canvas.drawRoundRect(half, half, width - half, height - half, r, r, border)
         canvas.drawText(label, (width - ink.width()) / 2f - ink.left, (height - ref.height()) / 2f - ref.top, textPaint)
     }
 
@@ -200,6 +204,8 @@ class DueTagView(context: Context, private val label: String) : View(context) {
         /** 표지 가장자리(위·오른쪽)에서 띄우는 거리 */
         const val INSET_DP = 4
         private const val BORDER = 0xFF787878.toInt()
+        /** [filled] 바탕(크레마는 연한 회색을 어둡게 그려 약 #c1 로 보인다) */
+        private const val FILL = 0xFFE6E6E6.toInt()
     }
 }
 
