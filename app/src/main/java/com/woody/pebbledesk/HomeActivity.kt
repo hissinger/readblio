@@ -1641,9 +1641,10 @@ class HomeActivity : EinkActivity() {
          * 지금 간격 / 가장 줄인 간격(맨 앞 책의 최소, 사용자 결정 2026-11-11 시안 `design-review/home-v2/h720-min2.png` ④).
          * 제목 기준 글자 위 끝은 어느 간격이든 표지 위 끝 + 5dp(2026-11-29 사용자 결정, 그 전에는 글자 칸 위 10dp(가장 줄이면 4dp)로 약 14dp). 앱 줄은 카테고리(없으면 저자) 아래에
          * 같은 간격으로(2026-11-29 사용자 결정. 그 전에는 진행률 바로 위, 1.9.2 까지 저자 아래 반납일 줄·26dp 띄운 앱 줄).
+         * 제목 → 저자 · 저자 → 앱 줄은 가장 줄여도 3dp(0dp 는 iReader·세로 720dp 처럼 책 자리가 빠듯한 화면에서 페블보다 붙어 보였다, 2026-11-29 사용자 결정).
          */
         private val MAIN_NORMAL = MainLevel(5, 3, 3, 12, null)
-        private val MAIN_MIN = MainLevel(5, 0, 0, 6, 4)
+        private val MAIN_MIN = MainLevel(5, 3, 3, 6, 4)
 
         /**
          * 함께 읽는 책 줄의 모양: 아래 글자([big]) / 옆 글자 / 글자만([textOnly]), 구역 제목 위 여백(컬러면 맨 앞 책 색면 아래 여백을 빼되 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]),

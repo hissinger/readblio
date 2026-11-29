@@ -109,8 +109,8 @@ object Ui {
     const val LIGHT_GRAY = 0xFF888888.toInt()
     const val DIVIDER = 0xFFCCCCCC.toInt()
 
-    /** 좌우 여백 */
-    const val MARGIN = 40
+    /** 좌우 여백(모든 화면). 1.9.2 까지 40dp: 넓어 보여 줄였다(2026-11-29 사용자 결정, 시안 `design-review/margin/home-margins.png`) */
+    const val MARGIN = 28
 
     /** 화면 맨 아래 줄(모든 앱 · 설정 · 페이지 점 등) 높이. 누르는 자리라 48dp 아래로 줄이지 않는다. */
     const val FOOTER_DP = 56
