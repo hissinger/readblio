@@ -239,6 +239,26 @@ fun TextView.inkTopOffset(widthPx: Int): Int {
     return baseline + bounds.top
 }
 
+/**
+ * 글자의 획이 글자 칸 밖(위·아래는 글꼴이 알려 주는 줄 끝 ascent·descent, 왼쪽·오른쪽은 글자 폭)으로 뻗는 만큼 그쪽을 비운다. 글자 칸은 글꼴 여백 없이
+ * 그려(`includeFontPadding` 끔) 기울어진 필기체처럼 획이 길게 뻗는 글꼴은 칸 밖 획이 잘렸다(2026-11-29 Other Hand, 홈 맨 앞 책 `64% read` 의 d 끝 획).
+ * 획이 칸 안에 드는 글꼴(기본 글꼴)은 그대로. 폭을 글자에 맞춘 칸에 쓴다(그림자를 쓰는 글자에는 쓰지 않는다). 글자를 정한 뒤 부른다.
+ */
+fun TextView.padInkOverflow() {
+    val s = text.toString()
+    val bounds = Rect().also { paint.getTextBounds(s, 0, s.length, it) }
+    val metrics = paint.fontMetricsInt
+    val left = maxOf(0, -bounds.left)
+    val right = maxOf(0, bounds.right - Math.ceil(paint.measureText(s).toDouble()).toInt())
+    val top = maxOf(0, metrics.ascent - bounds.top)
+    val bottom = maxOf(0, bounds.bottom - metrics.descent)
+    val over = maxOf(left, right, top, bottom)
+    if (over == 0) return
+    setPadding(paddingLeft + left, paddingTop + top, paddingRight + right, paddingBottom + bottom)
+    // TextView 는 글자를 여백 안쪽으로 잘라 그린다. 그림자 반지름만큼 그 자름을 넓히므로 보이지 않는 그림자로 늘린 여백까지 그리게 한다
+    setShadowLayer(over.toFloat(), 0f, 0f, Color.TRANSPARENT)
+}
+
 fun Context.text(
     value: CharSequence,
     sp: Float,
