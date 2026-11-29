@@ -16,6 +16,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.text.BoringLayout
 import android.text.StaticLayout
 import android.text.TextUtils
 import android.util.TypedValue
@@ -178,11 +179,64 @@ fun noBreak(text: String) = keepWords(text.replace(' ', '\u00A0'))
  */
 fun TextView.fitLines(sp: Float, widthPx: Int) {
     if (widthPx <= 0) return
-    fun lineCount() = StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
-        .setBreakStrategy(breakStrategy).setHyphenationFrequency(hyphenationFrequency).setIncludePad(includeFontPadding)
-        .build().lineCount
     val min = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
-    while (textSize > min && lineCount() > maxLines) setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(min, textSize - context.dpf(1)))
+    while (textSize > min && lineCountAt(widthPx) > maxLines) setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(min, textSize - context.dpf(1)))
+}
+
+/**
+ * 폭 [widthPx] 에서 두 줄 이상이 되는 제목의 줄 사이를 글꼴의 글자 높이로 좁힌다(2026-11-29 사용자 결정,
+ * 시안 `design-review/home-stats/font-gap-compare.png`). 안드로이드 기본 줄 높이는 한글이 든 줄에서 한글 글꼴 높이(30sp 에 약 81px)로 넓어
+ * 두 줄 제목이 떠 보였다. 줄 사이(바탕선 사이)는 기준 글자의 잉크 높이 + 틈:
+ * 한글·한자·가나가 든 제목은 `한글` 높이 + 0.32em(기본 글꼴 30sp 에 약 68px), 그 밖은 `Hk` 위 끝 ~ `gy` 아래 끝 + 0.12em(Roboto 약 60px).
+ * 기기 글꼴을 바꾸면 그 글꼴의 글자 높이로 잰다(px 로 고정하면 획이 길게 뻗는 필기체에서 줄이 겹친다). 실제 제목 글자가 기준보다 뻗으면
+ * (필기체 장식) 겹치지 않게 그만큼 띄우고, 글꼴 기본 줄 높이보다 넓히지는 않는다(줄일 수 없으면 그대로). 글자 크기가 정해진 뒤([fitLines] 다음) 부른다.
+ */
+fun TextView.inkLineSpacing(widthPx: Int) {
+    if (widthPx <= 0 || maxLines < 2) return
+    val text = text.toString()
+    val layout = layoutAt(widthPx, text).setUseLineSpacingFromFallbacks(isFallbackLineSpacing).setMaxLines(maxLines).setEllipsize(ellipsize).build()
+    if (layout.lineCount < 2) return
+    val natural = layout.getLineBaseline(1) - layout.getLineBaseline(0)
+    val bounds = Rect()
+    fun ink(s: String): Rect = bounds.apply { paint.getTextBounds(s, 0, s.length, this) }
+    val cjk = text.hasCjk()
+    val reference = if (cjk) ink("한글").height() + textSize * 0.32f else -ink("Hk").top + ink("gy").bottom + textSize * 0.12f
+    val first = text.substring(layout.getLineStart(0), layout.getLineEnd(0)).trimEnd()
+    val second = text.substring(layout.getLineStart(1), layout.getLineEnd(1)).trim()
+    val actual = if (first.isEmpty() || second.isEmpty()) 0f else ink(first).bottom - ink(second).top + textSize * 0.05f
+    val want = maxOf(reference, actual)
+    if (want < natural) setLineSpacing(want - natural, 1f)
+}
+
+private val CJK_SCRIPTS = setOf(Character.UnicodeScript.HANGUL, Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
+
+/** 한글·한자·가나가 든 글자인가([inkLineSpacing]·[inkTopOffset] 의 기준 글자를 고른다) */
+private fun CharSequence.hasCjk() = codePoints().anyMatch { Character.UnicodeScript.of(it) in CJK_SCRIPTS }
+
+/** 이 글자 칸의 글자 모양·줄 나누기로 [text] 를 폭 [widthPx] 에 놓는 배치(줄 수 제한·대체 글꼴 줄 높이는 부르는 쪽이 더한다) */
+private fun TextView.layoutAt(widthPx: Int, text: CharSequence = this.text): StaticLayout.Builder =
+    StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
+        .setBreakStrategy(breakStrategy).setHyphenationFrequency(hyphenationFrequency).setIncludePad(includeFontPadding)
+
+/** 폭 [widthPx] 에서 이 글자가 차지할 줄 수(줄 수 제한 없이) */
+fun TextView.lineCountAt(widthPx: Int): Int = if (widthPx <= 0) 1 else layoutAt(widthPx).build().lineCount
+
+/**
+ * 이 글자 칸 위 끝에서 첫 줄 기준 글자(한글·한자·가나가 들면 `한`, 아니면 `H`)의 위 끝까지(px). 줄 높이는 글꼴마다 달라
+ * (한글 글꼴은 글자 위가 넓다) 글자 위 끝을 표지 위 끝에 맞출 때 쓴다(홈 맨 앞 책 제목).
+ */
+fun TextView.inkTopOffset(widthPx: Int): Int {
+    val text = text.toString()
+    if (widthPx <= 0 || text.isEmpty()) return 0
+    val ref = if (text.hasCjk()) "한" else "H"
+    val bounds = Rect().also { paint.getTextBounds(ref, 0, ref.length, it) }
+    // 한 줄에 드는 글자는 TextView 가 BoringLayout 으로 그린다. 안드로이드 12 까지는 줄 높이가 기본 글꼴 것(한글 글꼴 높이로 넓히지 않는다),
+    // 13 부터는 TextView 처럼 대체 글꼴 높이까지 넣어 잰다
+    val boring = if (Build.VERSION.SDK_INT >= 33) BoringLayout.isBoring(text, paint, textDirectionHeuristic, isFallbackLineSpacing, null)
+    else BoringLayout.isBoring(text, paint)
+    val baseline = if (boring != null && boring.width <= widthPx) -boring.ascent
+    else layoutAt(widthPx, text).setUseLineSpacingFromFallbacks(isFallbackLineSpacing).setMaxLines(maxOf(1, maxLines)).build().getLineBaseline(0)
+    return baseline + bounds.top
 }
 
 fun Context.text(

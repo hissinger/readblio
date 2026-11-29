@@ -270,15 +270,19 @@ fun Context.bookStatus(book: ShelfBook, today: LocalDate = LocalDate.now(), with
     val parts = mutableListOf<String>()
     if (book.chapter.isNotEmpty()) parts += book.chapter
     else if (withPercent && book.progress >= 0) parts += getString(R.string.progress_pct, book.progress)
-    if (withDue && book.due >= 0) {
-        val left = book.due - today.toEpochDay()
-        parts += when {
-            left > 0 -> getString(R.string.due_days, left.toInt())
-            left == 0L -> getString(R.string.due_today)
-            else -> getString(R.string.due_over)
-        }
-    }
+    if (withDue) dueText(book, today)?.let { parts += it }
     return parts
+}
+
+/** 반납일 글자 `반납 4일 남음`·`오늘 반납`·`반납 기한 지남`(모르면 null) */
+fun Context.dueText(book: ShelfBook, today: LocalDate = LocalDate.now()): String? {
+    if (book.due < 0) return null
+    val left = book.due - today.toEpochDay()
+    return when {
+        left > 0 -> getString(R.string.due_days, left.toInt())
+        left == 0L -> getString(R.string.due_today)
+        else -> getString(R.string.due_over)
+    }
 }
 
 /** [bookStatus] 가 진행률(%)을 보이는가: 진행률을 알고 읽는 화가 없을 때 */

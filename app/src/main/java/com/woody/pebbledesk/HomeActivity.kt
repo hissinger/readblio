@@ -40,6 +40,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.woody.pebbledesk.Pace.leftText
 import com.woody.pebbledesk.readers.BookFiles
 import com.woody.pebbledesk.readers.ReaderApps
 import java.time.LocalDate
@@ -140,6 +141,8 @@ class HomeActivity : EinkActivity() {
      * 둘을 따로 보아 바뀐 쪽만 다시 만든다(책 자리 높이가 정해지거나 책이 바뀌어도 자주 쓰는 앱은 그대로).
      */
     private var shownHero: List<Any?>? = null
+    /** 맨 앞 책의 카테고리·시간 글자([refresh] 가 한 번 세어 책 자리를 다시 그릴지 가르고 [mainInfo] 가 쓴다) */
+    private var mainExtras = MainExtras()
     private var shownFavs: List<Any?>? = null
 
     /** 홈 맨 바깥 뷰(흰 바탕과 배경 사진을 직접 칠한다) */
@@ -639,7 +642,10 @@ class HomeActivity : EinkActivity() {
         val status = books.map { bookStatus(it) }
         // 표지가 생겼는지(책 파일 표지는 뒤에서 꺼내 둔다: 압축 만화·만화 표지 도구를 받은 뒤. 책 목록이 그대로여도 다시 그리게)
         val covers = books.map { BookShelf.hasCover(this, it.id) }
-        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, watching, status, covers, short, homeStyle, prefs.oneBookBig, wall != null)
+        // 맨 앞 책의 카테고리·읽은 시간(다른 앱에서 읽고 오거나 상세에서 카테고리를 바꾸면 달라진다)
+        // 보이는 글자로 비교한다(몇 초 더 읽어 분이 그대로면 다시 그리지 않게). 서재 모양은 맨 앞 책 글자 칸이 없다
+        mainExtras = books.firstOrNull()?.takeIf { homeStyle != HomeStyle.LIBRARY }?.let(::mainExtras) ?: MainExtras()
+        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null)
         // 아이콘이 바뀌었을 수 있는 앱(그사이 업데이트된 앱)이 보이는 자리만 다시 그린다(다른 앱 업데이트로 홈 전체가 깜빡이지 않게).
         if (reading?.pkg in changedPkgs || heroState != shownHero) {
             shownHero = heroState
@@ -1306,7 +1312,8 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
-     * 맨 앞 책: 왼쪽 표지, 오른쪽 제목(두 줄까지)·저자와 읽고 있는 앱. 진행률은 글자 칸 아래 끝(표지 아래 끝)에 `55% 읽음` 과 그 오른쪽 막대 한 줄.
+     * 맨 앞 책: 왼쪽 표지, 오른쪽 위 묶음(제목 두 줄까지·저자·카테고리·읽고 있는 앱 | 반납일)과 아래 묶음(읽은 시간·남은 시간, 진행률 `55% 읽음` 과
+     * 그 오른쪽 막대 한 줄. 글자 칸 아래 끝 = 표지 아래 끝). 카테고리·시간은 꼭 있어야 하는 줄이 다 들고 남는 높이에만 둔다([mainInfo]).
      * 간격은 [mainLevel](지금, 책 자리가 정하면 가장 줄인 간격). 표지가 폭에 막혀(가로 화면의 좁은 칸) 그래도 모자라면
      * 글자 칸만 표지 아래로 늘린다(맨 앞 책에 쓸 수 있는 높이 [roomH] 까지, 필요한 만큼만). 그래도(글자를 키워) 모자라면 아래 줄부터 그리지 않는다
      * (글자 · 간격을 줄이는 것은 사용자가). 다 들도록 책 자리가 함께 읽는 책을 먼저 줄인다([buildHero]).
@@ -1324,14 +1331,31 @@ class HomeActivity : EinkActivity() {
         val main = mainInfo(book, reading, infoW, level)
         val needH = mainInfoHeight(main, infoW, level)
         if (needH > infoH) infoH = minOf(needH, maxOf(infoH, roomH + dp(2)))
-        // 위에 제목·저자, 아래 끝에 앱·반납일 줄과 진행률 줄. 다 들지 않으면(글자를 키워) 앱 줄을 저자 아래에 붙이고 진행률 줄은 두지 않는다
-        val column = if (needH > infoH) main.top.apply { addView(main.app, lp(MATCH, WRAP).apply { topMargin = dp(level.appGapDp) }) }
-        else FrameLayout(context).apply {
-            addView(main.top, FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(vbox().apply {
-                addView(main.app, lp(MATCH, WRAP))
-                main.progress?.let { addView(it, lp(MATCH, WRAP).apply { topMargin = dp(level.progressGapDp) }) }
-            }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        // 위 묶음(제목·저자·카테고리·앱 줄)과 아래 묶음(읽은·남은 시간·진행률 줄, 표지 아래 끝). 다 들지 않으면(글자를 키워) 위 묶음(카테고리 없이)만 둔다
+        val column = if (needH > infoH) main.top.apply {
+            main.chapter?.let { main.appLabel.appendChapter(it) }
+            addView(main.app, lp(MATCH, WRAP).apply { topMargin = dp(level.lineGapDp) })
+        }
+        else {
+            // 자리가 모자라면 카테고리 → 읽은·남은 시간 순으로 뺀다(2026-11-29 사용자 결정. 홈 배치 규칙의 예외: 안 보여도 된다).
+            // 그래서 남는 높이에 시간을 먼저 넣고, 카테고리는 시간이 들었을 때(시간 칸이 없는 책은 그대로) 남는 높이에만
+            var spare = infoH - needH
+            val times = main.times?.let { t ->
+                val need = t.heightAt(infoW) + dp(if (main.progress != null) MAIN_TIMES_GAP_DP else level.groupGapDp)
+                t.takeIf { need <= spare }?.also { spare -= need }
+            }
+            // 읽는 화 칸이 빠졌으면 화 이름은 앱 이름 뒤 회색으로(만화에서 어디까지 읽었는지는 늘 보이게)
+            if (times == null) main.chapter?.let { main.appLabel.appendChapter(it) }
+            val categories = main.categories?.takeIf { (main.times == null || times != null) && it.heightAt(infoW) + dp(level.lineGapDp) <= spare }
+            categories?.let { main.top.addView(it, lp(MATCH, WRAP).apply { topMargin = dp(level.lineGapDp) }) }
+            main.top.addView(main.app, lp(MATCH, WRAP).apply { topMargin = dp(level.lineGapDp) })
+            FrameLayout(context).apply {
+                addView(main.top, FrameLayout.LayoutParams(MATCH, WRAP))
+                addView(vbox().apply {
+                    times?.let { addView(it, lp(MATCH, WRAP)) }
+                    main.progress?.let { addView(it, lp(MATCH, WRAP).apply { if (times != null) topMargin = dp(MAIN_TIMES_GAP_DP) }) }
+                }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            }
         }
         addView(column, lp(0, infoH, 1f).apply { marginStart = dp(24) })
         setOnClickListener { openBook(book) }
@@ -1341,47 +1365,92 @@ class HomeActivity : EinkActivity() {
     /** 맨 앞 책 옆 글자 칸 폭: 화면 − 좌우 여백 − 표지 − 사이 */
     private fun mainInfoWidth(coverW: Int) = hero.width - 2 * dp(Ui.MARGIN) - (coverW + dp(2)) - dp(24)
 
-    /** 맨 앞 책 글자 칸: 위 제목·저자([top]), 아래 끝 읽고 있는 앱·반납일 한 줄([app])과 진행률 줄([progress], % 를 모르면 null) */
-    private class MainText(val top: LinearLayout, val app: View, val progress: View?)
+    /**
+     * 맨 앞 책 글자 칸: 위 묶음 제목·저자([top]) 아래에 카테고리 줄([categories], 없거나 자리가 모자라면 빠진다)과 읽고 있는 앱 | 반납일 줄([app]),
+     * 아래 묶음(표지 아래 끝)에 읽은 시간·남은 시간([times], 모르거나 자리가 모자라면 빠진다)과 진행률 줄([progress], % 를 모르면 null).
+     */
+    private class MainText(
+        val top: LinearLayout, val categories: View?, val app: View, val times: View?, val progress: View?,
+        /** 앱 이름 글자와 만화의 읽는 화(아래 묶음 칸이 빠지면 앱 이름 뒤에 붙인다) */
+        val appLabel: TextView, val chapter: String?,
+    )
 
     /**
-     * 맨 앞 책 글자 칸([MainText]). 줄 사이 간격은 [level]. 글자를 키웠을 때 긴 제목이 두 줄에서 잘리지 않게 줄인다([fitLines]).
-     * 앱 줄은 `밀리의서재 E ink · 반납 9일 남음`: 앱 이름(저자와 같은 16sp 굵게)과 그 뒤 회색 15sp 읽는 화·반납일(2026-11-29 시안 A
-     * `design-review/main-stats/app-due-inline-A.png`). 넘치면 끝을 `…`.
+     * 맨 앞 책 글자 칸([MainText], 2026-11-29 사용자와 시안으로 정함 `design-review/home-stats/final3-*.png`). 줄 사이 간격은 [level].
+     * 제목은 30sp, 30sp 로 두 줄이 되면 28sp(28sp 에서 한 줄에 들면 한 줄). 두 줄 간격은 글꼴의 글자 높이로([inkLineSpacing]), 첫 줄 기준 글자 위 끝을
+     * 표지 위 끝에서 [MainLevel.titleTopDp] 에([inkTopOffset]). 글자를 키웠을 때 긴 제목이 두 줄에서 잘리지 않게 줄인다([fitLines]).
+     * 저자·카테고리·앱 이름·숫자·진행률은 모두 16sp(작은 이름 `읽은 시간`·`남은 시간` 13sp, 반납일 딱지 14sp).
+     * 앱 줄은 앱 이름(굵게) 왼쪽, 반납일 딱지(연한 회색 바탕 검은 글자) 오른쪽 끝. 화 이름만 아는 만화의 읽는 화는 아래 묶음 오른쪽 칸에 `112화`. [extras] 가 false 면(높이를 잴 때)
+     * 카테고리·시간은 만들지 않는다.
      */
-    private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel): MainText {
+    private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel, extras: Boolean = true): MainText {
         val top = column()
-        top.addView(text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply { fitLines(MAIN_TITLE_SP, infoW) }, lp(MATCH, WRAP).apply { topMargin = dp(level.titleTopDp) })
-        if (book.author.isNotBlank()) {
-            top.addView(text(book.author, 16f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(level.authorTopDp) })
+        val title = text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply {
+            fitLines(MAIN_TITLE_SP, infoW)
+            if (lineCountAt(infoW) > 1) {
+                setSp(MAIN_TITLE_TWO_SP)
+                fitLines(MAIN_TITLE_TWO_SP, infoW)
+            }
+            inkLineSpacing(infoW)
         }
+        top.addView(title, lp(MATCH, WRAP).apply { topMargin = dp(level.titleTopDp) - title.inkTopOffset(infoW) })
+        if (book.author.isNotBlank()) {
+            top.addView(text(book.author, MAIN_TEXT_SP, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(level.authorTopDp) })
+        }
+        val names = if (extras) mainExtras.categories else emptyList()
+        val categories = if (names.isEmpty()) null else text(categoriesLine(names, Ui.GRAY), MAIN_TEXT_SP, color = Ui.GRAY)
         val label = reading?.label ?: getString(R.string.pick_reader_link)
-        val status = bookStatus(book, withPercent = false)
-        val line = SpannableStringBuilder(label).apply {
-            setSpan(TypefaceSpan(Ui.bold), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (status.isNotEmpty()) {
-                val from = length
-                append(status.joinToString(" · ", prefix = "  ·  "))
-                setSpan(ForegroundColorSpan(Ui.GRAY), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(RelativeSizeSpan(MAIN_STATUS_SP / MAIN_APP_SP), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // 반납일은 오른쪽 끝 딱지로. 읽는 화(만화 앱의 화 이름)는 아래 묶음 오른쪽 칸에(자리가 모자라 그 칸이 빠지면 앱 이름 뒤 회색으로, [mainBook])
+        val line = SpannableStringBuilder(label).apply { setSpan(TypefaceSpan(Ui.bold), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        val appLabel = text(line, MAIN_TEXT_SP, color = if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY)
+        val app = hbox().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            reading?.takeIf { prefs.showIcons }?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
+            addView(appLabel, lp(0, WRAP, 1f))
+            dueText(book)?.let {
+                addView(DueTagView(context, it, MAIN_DUE_SP, MAIN_DUE_HEIGHT_DP, MAIN_DUE_PAD_DP, filled = true), lp(WRAP, WRAP).apply { marginStart = dp(8) })
             }
         }
-        val app = hbox().apply {
-            reading?.takeIf { prefs.showIcons }?.let { addView(picture(AppIcons.icon(context, it, dp(MAIN_APP_ICON_DP))), lp(dp(MAIN_APP_ICON_DP), dp(MAIN_APP_ICON_DP)).apply { marginEnd = dp(8) }) }
-            addView(text(line, MAIN_APP_SP, color = if (reading != null) Ui.BLACK else Ui.LIGHT_GRAY), lp(0, WRAP, 1f))
-        }
+        // 읽은 시간·남은 시간(오늘 읽은 시간이 꺼져 있으면 없다), 화 이름만 아는 만화는 남은 시간 자리에 읽는 화
+        val chapter = book.chapter.ifEmpty { null }
+        val times = if (!extras || (mainExtras.read == null && chapter == null)) null
+        else MainTimesView(this, mainExtras.read, getString(R.string.read_time), mainExtras.left, getString(R.string.time_left), chapter)
         // `55% 읽음 ▬▬▬───` 한 줄: 글자 오른쪽에 칸 끝까지 막대(글자 줄 가운데 높이)
         val progress = if (!book.percentShown) null else hbox().apply {
-            addView(text(getString(R.string.progress_pct, book.progress), 15f, color = Ui.GRAY))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(getString(R.string.progress_pct, book.progress), MAIN_TEXT_SP, color = Ui.GRAY))
             addView(ProgressLine(context, PROGRESS_DP).apply { percent = book.progress }, lp(0, WRAP, 1f).apply { marginStart = dp(12) })
         }
-        return MainText(top, app, progress)
+        return MainText(top, categories, app, times, progress, appLabel, chapter)
     }
 
-    /** 맨 앞 책 글자 칸이 다 들려면 필요한 높이: 제목·저자, 앱 줄(위 간격 [MainLevel.appGapDp]), 진행률 줄(위 간격 [MainLevel.progressGapDp]) */
+    /**
+     * 맨 앞 책의 카테고리 이름([categories])과 보일 읽은 시간([read], 오늘 읽은 시간이 꺼져 있으면 null)·남은 시간([left]: `약 3시간 30분`,
+     * 아직 셀 만큼 읽지 않았으면 `계산 중`, % 를 모르거나 [read] 가 없으면 null)
+     */
+    private data class MainExtras(val categories: List<String> = emptyList(), val read: String? = null, val left: String? = null)
+
+    private fun mainExtras(book: ShelfBook): MainExtras {
+        val read = Pace.readMs(this, book)
+        // 남은 시간을 셀 만큼 아직 읽지 않았으면 `계산 중`
+        val left = if (read == null || !book.percentShown) null else Pace.estimate(read, book.progress)?.let { leftText(it) } ?: getString(R.string.time_left_pending)
+        return MainExtras(Categories.of(this, book.id).map { it.name }, read?.let { duration(it) }, left)
+    }
+
+    /** 앱 이름 뒤에 읽는 화를 회색 작은 글자로(`Mihon  ·  Ch. 112`) */
+    private fun TextView.appendChapter(chapter: String) {
+        text = SpannableStringBuilder(text).apply {
+            val from = length
+            append("  ·  ").append(chapter)
+            setSpan(ForegroundColorSpan(Ui.GRAY), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(RelativeSizeSpan(MAIN_STATUS_SP / MAIN_TEXT_SP), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** 맨 앞 책 글자 칸이 다 들려면 필요한 높이(꼭 있어야 하는 줄만): 제목·저자, 앱 줄(위 간격 [MainLevel.lineGapDp]), 진행률 줄(위 묶음과 [MainLevel.groupGapDp]) */
     private fun mainInfoHeight(main: MainText, infoW: Int, level: MainLevel) =
-        main.top.heightAt(infoW) + dp(level.appGapDp) + main.app.heightAt(infoW) +
-            (main.progress?.let { dp(level.progressGapDp) + it.heightAt(infoW) } ?: 0)
+        main.top.heightAt(infoW) + dp(level.lineGapDp) + main.app.heightAt(infoW) +
+            (main.progress?.let { dp(level.groupGapDp) + it.heightAt(infoW) } ?: 0)
 
     /**
      * 맨 앞 책의 가장 긴 글자(제목 두 줄·저자·읽고 있는 앱·반납일·진행률, 간격 [level])가 다 드는 표지 높이(px).
@@ -1396,7 +1465,7 @@ class HomeActivity : EinkActivity() {
         )
         val w = mainInfoWidth(maxCoverW)
         // 글자 칸 높이는 표지 높이 + 2dp(테두리)
-        mainInfoHeight(mainInfo(worst, reading, w, level), w, level) - dp(2)
+        mainInfoHeight(mainInfo(worst, reading, w, level, extras = false), w, level) - dp(2)
     }
 
     /**
@@ -1535,7 +1604,7 @@ class HomeActivity : EinkActivity() {
         private const val COVER_MIN_DP = 110
         /** 함께 읽는 책 줄이 없을 때(책 한 권) 맨 앞 책과 자주 쓰는 앱 사이 빈칸 */
         private const val NO_ALSO_GAP_DP = 48
-        /** 맨 앞 책 진행률 막대 높이(그 위 글자와의 간격은 [MainLevel.progressGapDp]) */
+        /** 맨 앞 책 진행률 막대 높이 */
         private const val PROGRESS_DP = 6
         /** 맨 앞 책 제목 글자 크기(아주 굵게, 두 줄까지). 1.7.10 까지 34sp: 줄여서 그 높이를 함께 읽는 책에 준다(2026-11-11 34·32·30 비교, `design-review/title-size/`) */
         private const val MAIN_TITLE_SP = 30f
@@ -1547,26 +1616,34 @@ class HomeActivity : EinkActivity() {
         private const val SHADOW_BLUR_DP = 1f
         /** 만들어 둔 흐린 그림자 그림(표지 크기마다. 맨 앞 책·작은 표지·회전·홈 모양이 바뀌어도 몇 가지뿐) */
         private val shadowCache = android.util.LruCache<String, Bitmap>(8)
-        /** 맨 앞 책 읽고 있는 앱 글자(저자와 같은 크기, 굵게)와 그 아이콘 */
-        private const val MAIN_APP_SP = 16f
+        /** 맨 앞 책 제목 말고 모든 글자(저자·카테고리·앱 이름·진행률·시간 숫자) 크기(2026-11-29 사용자 결정)와 읽고 있는 앱 아이콘 */
+        private const val MAIN_TEXT_SP = 16f
         private const val MAIN_APP_ICON_DP = 22
-        /** 앱 줄 뒤 읽는 화·반납일 글자 크기 */
+        /** 30sp 로 두 줄이 되는 제목의 크기(2026-11-29 사용자 결정, `design-review/home-stats/title2-zoom.png`) */
+        private const val MAIN_TITLE_TWO_SP = 28f
+        /** 앱 이름 뒤 읽는 화 글자 크기 */
         private const val MAIN_STATUS_SP = 15f
+        /** 앱 줄 오른쪽 끝 반납일 딱지(연한 회색 바탕 검은 굵은 글자): 글자·높이·좌우 여백 */
+        private const val MAIN_DUE_SP = 14f
+        private const val MAIN_DUE_HEIGHT_DP = 22
+        private const val MAIN_DUE_PAD_DP = 6
+        /** 읽은·남은 시간 → 진행률 줄 */
+        private const val MAIN_TIMES_GAP_DP = 8
         /**
-         * 맨 앞 책 글자 칸 간격(dp): 제목 위, 제목 → 저자, 저자 → 앱 줄(가장 가까울 때. 앱 줄은 아래 끝에 붙는다), 앱 줄 → 진행률,
-         * 색면 위아래 여백(null 이면 [HERO_PAD_TOP_DP]·바형 [HERO_PAD_TALL_DP]).
+         * 맨 앞 책 글자 칸 간격(dp): 표지 위 끝 → 제목 첫 줄 기준 글자 위 끝, 제목 → 저자, 저자 → 카테고리 → 앱 줄(같은 간격),
+         * 위 묶음과 아래 묶음 사이(가장 가까울 때. 아래 묶음은 표지 아래 끝에 붙는다), 색면 위아래 여백(null 이면 [HERO_PAD_TOP_DP]·바형 [HERO_PAD_TALL_DP]).
          */
         private class MainLevel(
-            val titleTopDp: Int, val authorTopDp: Int, val appGapDp: Int, val progressGapDp: Int, val padDp: Int?,
+            val titleTopDp: Int, val authorTopDp: Int, val lineGapDp: Int, val groupGapDp: Int, val padDp: Int?,
         )
 
         /**
          * 지금 간격 / 가장 줄인 간격(맨 앞 책의 최소, 사용자 결정 2026-11-11 시안 `design-review/home-v2/h720-min2.png` ④).
-         * 제목 → 저자 6dp(1.9.2 까지 10dp). 읽고 있는 앱·반납일은 한 줄로 진행률 바로 위(아래 끝)에 둔다(2026-11-29 사용자 결정. 1.9.2 까지 저자 아래 반납일 줄,
-         * 그 아래 26dp 띄워 앱 줄이었다). 저자 → 앱 줄 4dp 는 글자 칸이 가장 찼을 때의 간격이다.
+         * 제목 기준 글자 위 끝은 어느 간격이든 표지 위 끝 + 5dp(2026-11-29 사용자 결정, 그 전에는 글자 칸 위 10dp(가장 줄이면 4dp)로 약 14dp). 앱 줄은 카테고리(없으면 저자) 아래에
+         * 같은 간격으로(2026-11-29 사용자 결정. 그 전에는 진행률 바로 위, 1.9.2 까지 저자 아래 반납일 줄·26dp 띄운 앱 줄).
          */
-        private val MAIN_NORMAL = MainLevel(10, 6, 4, 12, null)
-        private val MAIN_MIN = MainLevel(4, 4, 4, 6, 4)
+        private val MAIN_NORMAL = MainLevel(5, 3, 3, 12, null)
+        private val MAIN_MIN = MainLevel(5, 0, 0, 6, 4)
 
         /**
          * 함께 읽는 책 줄의 모양: 아래 글자([big]) / 옆 글자 / 글자만([textOnly]), 구역 제목 위 여백(컬러면 맨 앞 책 색면 아래 여백을 빼되 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]),
