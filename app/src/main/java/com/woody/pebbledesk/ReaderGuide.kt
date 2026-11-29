@@ -42,6 +42,7 @@ import com.woody.pebbledesk.readers.ReaderApp
 import com.woody.pebbledesk.readers.Readest
 import com.woody.pebbledesk.readers.Ridi
 import com.woody.pebbledesk.readers.RidiOneStore
+import com.woody.pebbledesk.readers.RidiPaper
 import com.woody.pebbledesk.readers.Wattpad
 import com.woody.pebbledesk.readers.Woojoo
 import com.woody.pebbledesk.readers.Yes24Ebook
@@ -143,6 +144,11 @@ internal object ReaderGuide {
         App(listOf(R.string.guide_ridi, R.string.guide_ridi_onestore), listOf(Ridi, RidiOneStore), Info(
             listOf(R.string.guide_t_ridi_bottom, R.string.guide_t_ridi_menu),
             cover = yes(R.string.guide_n_ridi_cover), title = MENU, author = no(R.string.guide_r_ridi_author), progress = YES, due = NO,
+        )),
+        App(listOf(R.string.guide_ridipaper), listOf(RidiPaper), Info(
+            listOf(R.string.guide_t_ridipaper_menu, R.string.guide_t_progress_menu),
+            cover = Field(R.string.guide_added_ridipaper_recent), title = MENU, author = no(R.string.guide_r_ridipaper_author),
+            progress = READING_MENU, due = NO,
         )),
         App(listOf(R.string.guide_yes24lib_mobile, R.string.guide_yes24lib), listOf(Yes24LibraryMobile, Yes24Library), Info(
             emptyList(),

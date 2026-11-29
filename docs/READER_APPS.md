@@ -12,6 +12,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 밀리의서재 `kr.co.millie.eink` | O | ? (코드 암호화) | `BookshelfActivity` 직접 실행 (미확인) | X | 앱 전용 저장소 |
 | 알라딘 `kr.co.aladin.ebook` | O | O (알라딘 상품번호) | O | O | `Android/data` |
 | 리디 `com.initialcoms.ridi`(원스토어판 `com.ridi.books.onestore`) | O | O (리디 책 번호) | O `ridi://Library` | O | 앱 전용 저장소 |
+| 리디페이퍼 4 앱 `com.ridi.paper`(RIDIPAPER 4 기기의 리디 앱 RP400_1.0.9, 32비트 ARM 만) | `EPubReaderActivityPaper` 등 | ? | 그냥 열면 서재(`MainActivityPaper`) | ? | 앱 전용 저장소 (미확인) |
 | 교보eBook `com.kyobo.ebook.eink` | O | 기기 안 번호라 사실상 X | O `kyoboebookeink://mylibrary` | O | `Android/data` |
 | 교보eBook 휴대폰 판 `com.kyobo.ebook.common.b2c` | O(크레마 판과 같은 화면 이름) | ? | ? | ? | ? |
 | 밀리의서재 휴대폰 판 `kr.co.millie.millieshelf` | O | ? | ? | ? | 앱 전용 저장소 (미확인) |
@@ -78,6 +79,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 부커스(1.x) | 서재 | 서재·메뉴 | 서재(리스트 보기) | 서재·읽는 화면(하단 정보)·메뉴 | 서재 |
 | 부커스(2.0 부터) | 책 상세 | 메뉴 | 서재·책 상세 | 읽는 화면 | 서재 |
 | 리디·리디(원스토어) | 서재 | 메뉴 | X | 서재(목록 보기)·읽는 화면(하단 좌/우 정보)·메뉴 | X |
+| 리디페이퍼 4 앱 | 서재(최근 본 작품 줄) | 메뉴·서재(최근 본 작품 줄) | X | 서재(최근 본 작품 줄)·읽는 화면(하단 좌/우 정보)·메뉴 | X |
 | YES24 전자도서관(e-ink·휴대폰) | 서재 | 서재·메뉴 | 서재 | 읽는 화면 | 서재 |
 | my YES | X | 서재·메뉴 | 서재 | 읽는 화면 | 기간만료만 |
 | YES24 eBook | 서재 | 서재·메뉴 | 서재 | 읽는 화면(하단 정보)·메뉴 | X |
@@ -263,6 +265,17 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **진행률**: 목록 보기 서재 칸 설명 끝(`…, 소장, 48%`. 26.11 의 최근 본은 옆 `이어보기` 칸에 있어 읽지 않는다), 읽는 화면 아래 좌·우(`2%`·`15 / 640`. 둘 다 있으면 % 를 먼저), 꺼 두면 메뉴의 쪽(`14 / 626`).
 - **반납일**: 가져오지 않는다.
 - **제약**: 메뉴를 띄우기 전까지는 책이 들어오지 않는다. 원스토어판은 Play 판과 같은 코드라고 보고 읽는다 **(미확인)**. 26.10.2(2026-10-24 업데이트)도 크레마 페블에서 같게 들어왔다.
+
+### 리디페이퍼 4 앱 `com.ridi.paper`
+
+- **권한**: 공통만.
+- **할 것**: 책을 펴면 메뉴를 한 번 띄운다(내 서재 격자 칸에는 제목이 없고, 목록 칸의 제목은 글자 자체가 `유시민의 ... ` 로 잘려 있어 서재에서 누른 책을 알 수 없다).
+- **표지**: 내 서재 아래 `최근 본 작품` 줄(`recent_book_cover`)에서 잘라 온다(안드로이드 11 부터). 그 줄의 표지라 작다(갤럭시 A23 에서 133×175px). 읽는 화면은 화면 캡처를 막는다.
+- **제목**: 읽는 화면 메뉴 위 막대 `title`(전체 제목). 최근 본 작품 줄을 누르면 그 줄의 `recent_book_title` 로도.
+- **저자**: 가져오지 않는다(구매 목록 칸에 `author` 가 있지만 제목이 잘려 있어 맞출 수 없다. 최근 본 작품 줄·메뉴에는 없다).
+- **진행률**: 메뉴의 쪽(`reader_toolbar_page_text` `1` · `reader_toolbar_max_page_text` `51`, 두 요소), 아래 좌·우 정보를 켰으면 그것(`reader_left_info`·`reader_right_info`), 최근 본 작품 줄 `recent_book_progress_text`(`1%`).
+- **반납일**: 가져오지 않는다(대여 책 칸의 `remain_time` 은 목록 칸이라 제목이 잘려 있다).
+- **제약**: 휴대폰 리디(`com.initialcoms.ridi`)와 다른 패키지라 따로 받는다. 32비트 ARM 라이브러리만 있어 arm64 전용 기기·에뮬레이터에는 깔리지 않는다.
 
 ### YES24 전자도서관 `com.yes24.library.eink`(e-ink)·`com.yes24.library`(휴대폰)
 
@@ -1032,6 +1045,14 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
 - **Readblio**(`readers/PocketBook.kt`, 바탕 `ScreenReader` 그대로): 요소 이름 선언과 표지 자리(`thumbnail` 안 그림)만. 홈을 잠깐만 보고 `Last opened book` 을 누르기도 해서 표지는 바로 자르되 찍은 뒤 다시 읽어 자리가 같은 칸만(`eagerCovers`·`recheckCovers`).
   - 에뮬레이터에서 확인(`tools/emu/watch-flows/pocketbook.sh`): Books 탭 목록 보기 칸을 누르자 『은빛 마법사의 각성 (1화 ~ 2화)』가 새 책으로 들어오고 표지는 여백 없이 잘렸다. 메뉴에서 30%, 서재로 돌아오자 25%. 홈 탭 `Last opened book` 칸으로 다시 열자 맨 앞으로, `Last added books` 의 표지만 있는 칸으로 연 『표지 있는 책』은 메뉴를 띄우자 그 제목으로 들어왔다(저자 없이).
   - 이미 다른 앱(KOReader)으로 넣은 같은 제목·저자의 책(`시험 책`·`홍길동`)은 그 책으로 잡혔다(공통 규칙).
+
+### 리디페이퍼 4 앱 `com.ridi.paper` (2026-11-29, 갤럭시 A23(안드로이드 14), 사용자가 받은 `RidiPaper4_allfix.apk` RP400_1.0.9 (2024042901), minSdk 19·targetSdk 29, **지원**)
+
+- **앱**: RIDIPAPER 4 기기의 리디 앱(이름 `RIDIPAPER 4`, 아이콘은 파란 바탕 흰 `RIDI`). `allfix` 는 다른 기기에서 돌게 고친 판으로 보인다. 휴대폰 리디가 React Native 로 바뀌기 전의 안드로이드 화면이라 요소 이름이 다 있다. 네이티브 라이브러리(realm·pspdfkit 등)가 armeabi-v7a 뿐이라 arm64 전용 에뮬레이터(이 Mac 의 API 26~36 이미지 모두)에는 `INSTALL_FAILED_NO_MATCHING_ABIS` 로 깔리지 않는다. 크레마 페블·갤럭시 A23 에는 깔리고 처음 화면(`SetupWizardActivity`, `환영합니다!`)까지 뜬다.
+- **화면**(uiautomator, 갤럭시): 서재 `com.ridi.books.viewer.main.activity.MainActivityPaper`(탭 `내 서재`·`구매 목록`·`독서노트`·`서점`). 내 서재 격자 칸 `cover_frame` 에 `cover`(View)·`cover_border`·`reading_progress_text`(`1%`) 뿐(제목 없음). 아래 `recent_book_bar` 에 `recent_book_cover`·`recent_book_title`(전체 제목)·`recent_book_progress_text`·목록 단추 `open_recent_book_button`. 구매 목록 칸은 `title`(`유시민의 ... `, 글자 자체가 잘림)·`author`·`file_size`·`remain_time`(`대여 만료`)·받기 `download_icon`. 처음 열면 안내 말풍선(`anchor_arrow`) 셋이 차례로 뜬다(뒤로 가기로 닫힌다).
+- **읽는 화면**: `com.ridi.books.viewer.reader.epub.EPubReaderActivityPaper`(그 밖에 매니페스트의 `EPubReaderActivity`·`BomReaderActivity`·`PDFReaderActivity`·`ComicBookReaderActivity`·`WebtoonReaderActivity`). 가운데를 누르면 위 `reader_actionbar` 에 `title`(`유시민의 항소이유서`), 아래 `reader_toolbar` 에 `reader_toolbar_page_text` `1`·` / `·`reader_toolbar_max_page_text` `51`. 화면 캡처는 빈 그림이다. 처음 열면 `듣기(TTS) 사용하기` 안내 창.
+- **Readblio**(`readers/RidiPaper.kt`, 바탕 `ScreenReader`): 서재 칸은 최근 본 작품 줄 하나(`shelfCells`, 기본 칸 찾기는 격자까지 품은 서재 묶음을 그 줄의 칸으로 잡았다). 누른 칸은 누른 글자(`최근 본 작품`·제목·`1%`·`최근 본 작품 목록`) 가운데 방금 본 줄의 제목(`clickedCell`): 누른 순간 화면이 읽는 화면으로 넘어가는 중이라 창에서 줄을 다시 찾지 못했다(누른 요소는 `recent_book_bar_container`). 격자·목록 칸을 누르면 책 모름 → 메뉴 제목.
+  - 갤럭시 A23 에서 확인: 내 서재 격자 칸을 눌러 열고 메뉴를 띄우자 『유시민의 항소이유서』가 새 책(진행률 1%)으로 들어오고, 표지는 최근 본 작품 줄에서 잘렸다(133×175px). 최근 본 작품 줄을 누르자 누른 때 그 책으로 들어왔다. 오늘 읽은 시간은 보지 않았다 **(미확인)**. 크레마 페블에서는 깔고 띄우기만 했다.
 
 ### Fabularium `io.davidar.fabularium` (2026-11-12, 에뮬레이터 `CremaPebble_A11`(안드로이드 11), F-Droid 1.5.1 (27), minSdk 16·targetSdk 28, **지원하지 않기로 함**)
 
