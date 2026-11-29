@@ -312,6 +312,7 @@
     <string name="time_left_pending">계산 중</string>
     <string name="time_left_done">다 읽음</string>
     <string name="chapter_number">%1$s화</string>
+    <string name="chapter_reading">%1$s 읽는 중</string>
     <string name="view_calendar">달력</string>
     <string name="view_graph">그래프</string>
     <string name="goal_line">목표 %1$s</string>
