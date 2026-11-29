@@ -305,7 +305,7 @@
     <string name="goal_of">/ %1$s</string>
     <string name="read_time">Time read</string>
     <string name="time_left">Time left</string>
-    <string name="time_left_about">~%1$s</string>
+    <string name="time_left_about">About %1$s</string>
     <string name="time_left_pending">Calculating</string>
     <string name="time_left_done">Finished</string>
     <string name="chapter_number">Chapter %1$s</string>
