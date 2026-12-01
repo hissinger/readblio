@@ -1,12 +1,15 @@
 package com.woody.pebbledesk.readers
 
+import android.content.ComponentName
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import com.woody.pebbledesk.ShelfBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -17,6 +20,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class NaverSeriesTest {
     private val novel = "1달러로 산 망한 나라가 1,000조를 벌어옴"
+
+    @Test fun `홈에서 열면 보관함 최근 본 링크`() {
+        val ctx = HomeContext(RuntimeEnvironment.getApplication(), ComponentName(NaverSeries.pkg, "com.naver.series.feature.splash.SplashActivity"))
+        val r = NaverSeries.open(ctx, ShelfBook("b-1", novel, "차세나", null, 0)) as OpenResult.Start
+        assertEquals("naverbooks://mylibrary/recent", r.intent.data.toString())
+        assertEquals(NaverSeries.pkg, r.intent.`package`)
+    }
 
     @Test fun `최근 본 칸은 이어보기 단추와 같은 줄의 칸 단추`() {
         val cells = NaverSeries.recentCells(listOf(

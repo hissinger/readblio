@@ -179,7 +179,7 @@ object KakaoPage : ReaderApp(
     }
 
     /** 보관함 › 최근 본(위 탭 `recent`·`study`·`like`·`paid`·`download`·`bookmark`, 7.34.0 SchemeActivity) */
-    internal const val RECENT_LINK = "kakaopage://open/inven/recent"
+    private const val RECENT_LINK = "kakaopage://open/inven/recent"
     private const val CELL = "layoutContents"
     private const val SUBTITLE = "tvSubtitle"
     /** 보관함 칸의 `이어보기` 단추와 그 묶음 */
