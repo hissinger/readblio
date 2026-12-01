@@ -225,8 +225,19 @@ class HomeActivity : EinkActivity() {
         Device.keepBooxLauncher(this)
     }
 
+    /**
+     * 홈이 앞에서 입력을 받고 있는가(메뉴·창이 떠 있지 않다): 투명배경이미지 단추가 홈에도 뜨는 때([ScreenArtButton]).
+     * 바뀔 때마다 자동 추가 서비스에 알린다(홈은 이북 앱이 아니라 서비스가 알림을 받지 않는다).
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        focused = hasFocus
+        ReaderWatchService.refreshScreenArt()
+    }
+
     override fun onPause() {
         super.onPause()
+        if (focused) { focused = false; ReaderWatchService.refreshScreenArt() }
         handler.removeCallbacks(stalledLater)
         Update.onChange = null
     }
@@ -1578,6 +1589,10 @@ class HomeActivity : EinkActivity() {
     private fun showBookMenu(book: ShelfBook) = showBookDetail(BookRecord.of(this, book)) { refresh() }
 
     companion object {
+        /** 홈이 앞에서 입력을 받고 있다(메뉴·창이 떠 있지 않다, [onWindowFocusChanged]) */
+        @Volatile var focused = false
+            private set
+
         /** 하단 가운데 글자와 양쪽(모든 앱·설정 아이콘) 사이 최소 간격 */
         private const val FOOTER_GAP_DP = 12
         /** 하단 아이콘: 그림 크기, 그림 칸 폭(여백 쪽), 칸 안쪽에 더 둔 누르는 자리 */

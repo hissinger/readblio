@@ -136,6 +136,18 @@ class WatchCore(private val host: WatchHost, private val clock: WatchClock, priv
         return list.first { it.app === app }
     }
 
+    /** [cls] 가 [pkg] 이북 앱 자신의 화면인가(앱 안에 뜨는 광고 같은 다른 회사 화면이 아닌가. 투명배경이미지 단추 [ScreenArtButton]) */
+    fun ownsScreen(pkg: String, cls: String): Boolean = entry(pkg)?.let { cls.startsWith(it.app.classPrefix) } == true
+
+    /** [pkg] 가 자동 추가가 지켜보는 이북 앱인가(투명배경이미지 단추 [ScreenArtButton]) */
+    fun watches(pkg: String): Boolean = entries.containsKey(pkg)
+
+    /** [pkg] 의 지금 화면이 읽는 화면인가(투명배경이미지 단추 [ScreenArtButton]. 읽기만 하고 아무것도 바꾸지 않는다) */
+    fun viewerShown(pkg: String): Boolean {
+        val e = entry(pkg) ?: return false
+        return e.screen?.let { e.app.isViewer(context, it) } == true
+    }
+
     /** 서비스가 붙었다 */
     fun attach() = closeHeldViewers()
 

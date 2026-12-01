@@ -2,6 +2,7 @@ package com.woody.pebbledesk
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
@@ -55,6 +56,7 @@ class SettingsActivity : EinkActivity() {
             PAGE_TEXT -> getString(R.string.text_spacing)
             PAGE_KEYS -> getString(R.string.page_keys)
             PAGE_WALLPAPER -> getString(R.string.wallpaper)
+            PAGE_SCREEN_ART -> getString(R.string.screen_art)
             else -> getString(R.string.settings)
         }
         val titleRow = titleRow(title) { finish() }
@@ -99,6 +101,7 @@ class SettingsActivity : EinkActivity() {
             PAGE_TEXT -> renderText()
             PAGE_KEYS -> renderPageKeys()
             PAGE_WALLPAPER -> renderWallpaper()
+            PAGE_SCREEN_ART -> renderScreenArt()
             else -> {
                 render()
                 Update.onChange = { renderUpdate(); updates.onChange(); showLatest() }
@@ -130,6 +133,9 @@ class SettingsActivity : EinkActivity() {
 
         // 화면(글자 · 간격 · 색 · 앱 아이콘 · 시계)은 하위 화면에 모아 첫 화면을 짧게 둔다(줄 간격을 키워도 잘리지 않게).
         row(getString(R.string.section_display), null, next = true) { open(PAGE_DISPLAY) }
+        // 투명배경이미지: 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01 사용자 결정). 읽는 화면 단추를 켰고 그림·폴더를 다 골랐으면 `켜짐`
+        val art = ScreenArt.ready(this)
+        row(getString(R.string.screen_art), getString(if (art) R.string.on else R.string.off), on = art, next = true) { open(PAGE_SCREEN_ART) }
         // 언어는 첫 화면에 둔다(다른 언어 화면에서도 바로 찾게). 언어 이름은 바꾸지 않는다(어느 언어에서도 알아볼 수 있게).
         // 기기 언어 따르기는 지금 보이는 언어를 괄호로(`시스템(한국어)`). 바꾸면 이 화면부터 다시 만든다(onResume).
         val choices = listOf(AppLanguage.SYSTEM, AppLanguage.KOREAN, AppLanguage.ENGLISH)
@@ -520,7 +526,7 @@ class SettingsActivity : EinkActivity() {
 
     /** 사진을 줄 수 있는 앱 목록을 띄워 사용자가 앱을 고른다([PickImage.chooser]). 결과는 [onActivityResult]. */
     private fun pickWallpaper() {
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.wallpaper_choose)), PICK_WALLPAPER) }.isFailure) wallpaperFailed("no picker")
+        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.wallpaper_choose)), PICK_WALLPAPER) }.isFailure) pictureFailed("no picker")
     }
 
     /**
@@ -529,19 +535,96 @@ class SettingsActivity : EinkActivity() {
      */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_ART_OVERLAY || requestCode == PICK_ART_FOLDER) return onScreenArtResult(requestCode, resultCode, data)
         if (requestCode != PICK_WALLPAPER) return
         val uri = PickImage.uri(data)
-        if (uri == null) { PickImage.noUri(resultCode, data)?.let { wallpaperFailed(it) }; return }
+        if (uri == null) { PickImage.noUri(resultCode, data)?.let { pictureFailed(it) }; return }
         // 큰 사진은 읽고 줄이는 데 시간이 걸려 뒤에서
         Bg.run({ Wallpaper.save(this, uri) }) { result ->
             if (isFinishing || isDestroyed) return@run
             renderWallpaper()
-            result.exceptionOrNull()?.let { e -> wallpaperFailed(PickImage.failed(uri, e)) }
+            result.exceptionOrNull()?.let { e -> pictureFailed(PickImage.failed(uri, e)) }
+        }
+    }
+
+    /**
+     * 투명배경이미지 화면([ScreenArt]): 단추 보이기, 투명 그림(고르기·바꾸기), 저장할 폴더, 아래에 설명.
+     * 단추는 셋을 다 고르고 켜야 뜬다(빠진 것이 있으면 `단추 보이기` 아래에 무엇이 빠졌는지). 안드로이드 10 까지는 설명만.
+     */
+    private fun renderScreenArt() {
+        list.removeAllViews()
+        col = list
+        if (!ScreenArt.supported) {
+            col.addView(text(keepWords(getString(R.string.screen_art_unsupported)), 15f, color = Ui.GRAY, lines = 3).apply {
+                setPadding(dp(Ui.MARGIN), dp(10), dp(Ui.MARGIN), 0)
+            })
+            return
+        }
+        val hasOverlay = ScreenArt.hasOverlay(this)
+        val folder = ScreenArt.folderName(this)
+        val missing = when {
+            !hasOverlay -> getString(R.string.screen_art_need_overlay)
+            folder == null -> getString(R.string.screen_art_need_folder)
+            !ReaderWatchService.isEnabled(this) -> getString(R.string.screen_art_need_service)
+            else -> null
+        }
+        toggle(getString(R.string.screen_art_button), prefs.screenArtButton, hint = missing?.takeIf { prefs.screenArtButton }, redraw = ::renderScreenArt) {
+            prefs.screenArtButton = it
+            ReaderWatchService.refreshScreenArt()
+        }
+        row(getString(R.string.screen_art_overlay), getString(if (hasOverlay) R.string.screen_art_change else R.string.screen_art_choose), on = hasOverlay, next = true) {
+            pickArt()
+        }
+        row(getString(R.string.screen_art_folder), folder ?: getString(R.string.none), on = folder != null, next = true, last = true) { pickArtFolder() }
+        col.addView(text(keepWords(getString(R.string.screen_art_hint)), 15f, color = Ui.GRAY, lines = 8).apply {
+            setPadding(dp(Ui.MARGIN), dp(10), dp(Ui.MARGIN), 0)
+        })
+    }
+
+    private fun pickArt() {
+        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.screen_art_overlay)), PICK_ART_OVERLAY) }.isFailure) pictureFailed("no picker")
+    }
+
+    /** 저장할 폴더 고르기(시스템 문서 트리). 고른 폴더는 다시 켜도 쓸 수 있게 권한을 남긴다. */
+    private fun pickArtFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        if (runCatching { startActivityForResult(intent, PICK_ART_FOLDER) }.isFailure) folderFailed("no folder picker")
+    }
+
+    /** 투명배경이미지의 그림·폴더 고르기 결과 */
+    private fun onScreenArtResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_ART_FOLDER) {
+            val tree = data?.data ?: return
+            if (resultCode != RESULT_OK) return
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            // 새 폴더 권한을 받은 뒤에만 바꾼다(받지 못하면 쓰던 폴더를 그대로 둔다)
+            runCatching { contentResolver.takePersistableUriPermission(tree, flags) }.exceptionOrNull()?.let { e ->
+                folderFailed("${tree.authority} · ${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
+                return
+            }
+            // 전에 고른 폴더의 권한은 돌려준다(남은 권한 수에 한도가 있다)
+            prefs.screenArtFolder?.let { old -> if (old != tree.toString()) runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) } }
+            prefs.screenArtFolder = tree.toString()
+            ReaderWatchService.refreshScreenArt()
+            renderScreenArt()
+            return
+        }
+        val uri = PickImage.uri(data)
+        if (uri == null) { PickImage.noUri(resultCode, data)?.let { pictureFailed(it) }; return }
+        Bg.run({ ScreenArt.saveOverlay(this, uri) }) { result ->
+            if (isFinishing || isDestroyed) return@run
+            ReaderWatchService.refreshScreenArt()
+            renderScreenArt()
+            result.exceptionOrNull()?.let { e -> pictureFailed(PickImage.failed(uri, e)) }
         }
     }
 
     /** 사진을 열지 못했을 때: 제목 아래 회색 진단 한 줄(사진으로 받아 원인을 가린다) */
-    private fun wallpaperFailed(detail: String) = Sheet(this).header(getString(R.string.picture_failed), detail).show()
+    private fun pictureFailed(detail: String) = Sheet(this).header(getString(R.string.picture_failed), detail).show()
+
+    /** 투명배경이미지의 저장할 폴더를 고르지 못했을 때(고르기 창이 없거나 폴더 권한을 받지 못함): 제목 아래 회색 진단 한 줄 */
+    private fun folderFailed(detail: String) = Sheet(this).header(getString(R.string.folder_failed), detail).show()
 
     /** 하루 목표 직접 입력(분). 범위 밖이면 가장 가까운 값으로 */
     private fun askGoal() {
@@ -786,6 +869,9 @@ class SettingsActivity : EinkActivity() {
         private const val PAGE_KEYS = "page_keys"
         private const val PAGE_WALLPAPER = "wallpaper"
         private const val PICK_WALLPAPER = 1
+        private const val PAGE_SCREEN_ART = "screen_art"
+        private const val PICK_ART_OVERLAY = 2
+        private const val PICK_ART_FOLDER = 3
         /** 설정 줄 이름 글자(sp) */
         private const val ROW_LABEL_SP = 22f
         private const val PAGE_READING = "reading"
