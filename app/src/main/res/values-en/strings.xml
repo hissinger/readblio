@@ -557,6 +557,12 @@
     <string name="guide_n_naver_series_author">Added when opened from 보관함 최근 본 or a work page, or found in Series search</string>
     <string name="guide_n_naver_series_chapter">The episode or volume shown in the menu (1화, 1권) instead of %. Updated when you open the menu</string>
     <string name="guide_note_naver_series">One work is one book (episodes and volumes don\'t become separate books).</string>
+    <string name="guide_kakao_page">KakaoPage</string>
+    <string name="guide_t_kakao_page_open">Open comics from Library or a series page (comics opened from another screen, like a home banner, don\'t come in). Novels opened from another screen come in when you tap the middle to open the menu while reading.</string>
+    <string name="guide_n_kakao_page_cover">Cropped from Library or the series page (the clock icon at the top left is included)</string>
+    <string name="guide_n_kakao_page_author">Added when opened from Library or a series page</string>
+    <string name="guide_n_kakao_page_chapter">The episode shown in the menu (3화) instead of %. Updated when you open the menu</string>
+    <string name="guide_note_kakao_page">One series is one book (episodes don\'t become separate books). Tapping the book on Home opens the Recent screen in Library.</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>

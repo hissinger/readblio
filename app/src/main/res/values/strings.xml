@@ -561,6 +561,12 @@
     <string name="guide_n_naver_series_author">보관함 최근 본·작품 화면에서 열거나 시리즈 검색에서 찾으면 들어옵니다</string>
     <string name="guide_n_naver_series_chapter">% 대신 메뉴에 보이는 화(1화·1권)가 들어옵니다. 메뉴를 띄울 때 바뀝니다</string>
     <string name="guide_note_naver_series">작품 하나를 책 한 권으로 봅니다(화·권마다 따로 책을 만들지 않습니다).</string>
+    <string name="guide_kakao_page">카카오페이지</string>
+    <string name="guide_t_kakao_page_open">웹툰은 보관함이나 작품 화면을 거쳐 열어야 합니다(홈 배너 같은 다른 화면에서 열면 들어오지 않습니다). 웹소설은 다른 화면에서 열어도 읽다가 가운데를 눌러 메뉴를 띄우면 들어옵니다.</string>
+    <string name="guide_n_kakao_page_cover">보관함이나 작품 화면에서 잘라 옵니다(왼쪽 위 시계 아이콘이 함께 찍힙니다)</string>
+    <string name="guide_n_kakao_page_author">보관함·작품 화면에서 열면 들어옵니다</string>
+    <string name="guide_n_kakao_page_chapter">% 대신 메뉴에 보이는 화(3화)가 들어옵니다. 메뉴를 띄울 때 바뀝니다</string>
+    <string name="guide_note_kakao_page">작품 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다). 홈에서 책을 누르면 보관함의 최근 본 화면이 열립니다.</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>
