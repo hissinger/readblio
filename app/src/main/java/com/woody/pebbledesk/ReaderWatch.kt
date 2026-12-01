@@ -34,6 +34,20 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
         override fun remove(r: Runnable) = handler.removeCallbacks(r)
     }
     private val core by lazy { WatchCore(this, clock, ShelfRecorder(this), ReaderApps.ALL) }
+    /** 읽는 화면의 투명배경이미지 단추([ScreenArt]) */
+    private val artButton by lazy {
+        ScreenArtButton(
+            this,
+            frontReader = { rootInActiveWindow?.packageName?.toString()?.let(core::watches) == true },
+            frontHome = { HomeActivity.focused },
+            frontViewer = {
+                val pkg = rootInActiveWindow?.packageName?.toString()
+                // 읽는 화면 위에 그 앱 안의 다른 회사 화면(광고)이 떠 있으면 띄우지 않는다
+                pkg != null && core.viewerShown(pkg) && lastActivity[pkg]?.let { core.ownsScreen(pkg, it) } != false
+            },
+            shoot = ::shoot,
+        )
+    }
 
     override val context: Context get() = this
 
@@ -42,6 +56,10 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
         val click = if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) Click(e.source, e.text) else null
         // 알림의 요소는 그것을 쓰는 앱만 얻는다(얻을 때마다 그 앱에 묻는다)
         core.onEvent(pkg, e.eventType, e.className?.toString(), click) { e.source }
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) e.className?.toString()?.let { cls ->
+            if (isActivity(pkg, cls)) lastActivity[pkg] = cls
+        }
+        artButton.onEvent(screenChanged = e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
     }
 
     override fun onInterrupt() {}
@@ -56,6 +74,7 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
         instance = this
         WatchLog.connected(this)
         core.attach()
+        artButton.update()
         // 설정 › 업데이트로 새 판이 깔린 뒤 다시 붙은 것이면 홈을 띄운다(깔린 직후의 알림에서는 막힐 때가 있다).
         Update.reopenHomeAfterUpdate(this, fromService = true)
     }
@@ -76,6 +95,7 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
         bound = false
         instance = null
         core.detach()
+        artButton.close()
         WatchLog.add(this, WatchLog.Kind.DESTROYED)
         WatchLog.flush()
         super.onDestroy()
@@ -100,17 +120,20 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
 
     override val canScreenshot: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
-    override fun screenshot(done: (Bitmap) -> Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    override fun screenshot(done: (Bitmap) -> Unit) = shoot { it?.let(done) }
+
+    /** 화면을 한 번 찍는다(메인 스레드로, 실패하면 null). 안드로이드 10 까지는 부르지 않는다. */
+    private fun shoot(done: (Bitmap?) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return done(null)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
                 val shot = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
                     ?.copy(Bitmap.Config.ARGB_8888, false)
                 result.hardwareBuffer.close()
-                shot?.let(done)
+                done(shot)
             }
 
-            override fun onFailure(errorCode: Int) {}
+            override fun onFailure(errorCode: Int) = done(null)
         })
     }
 
@@ -127,6 +150,9 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
             ?: return true
         return cls in known
     }
+
+    /** 이북 앱마다 마지막으로 앞에 온 액티비티(그 앱 안에 뜬 광고 화면도. 투명배경이미지 단추가 본다) */
+    private val lastActivity = HashMap<String, String>()
 
     /** 이북 앱마다 (업데이트한 때, 액티비티 이름들)([isActivity]) */
     private val activities = HashMap<String, Pair<Long, Set<String>>>()
@@ -186,6 +212,11 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
          */
         fun syncFileApps() {
             instance?.core?.home()
+        }
+
+        /** 투명배경이미지 설정이 바뀌었다: 단추를 지금 설정대로 띄우거나 거둔다(서비스가 붙어 있을 때만) */
+        fun refreshScreenArt() {
+            instance?.artButton?.update()
         }
 
         /** 꺼져 있는 서비스가 편 책을 모르게 된 때([downSince], 기록이 없으면 지금). 그 뒤 시간이 꺼지기 전에 편 책에 붙지 않게([ReadingLog.days]). */

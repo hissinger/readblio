@@ -291,6 +291,16 @@ class HomePrefs(context: Context) {
         get() = sp.getBoolean("show_status_bar", false)
         set(v) = sp.edit().putBoolean("show_status_bar", v).apply()
 
+    /** 투명배경이미지 단추([ScreenArt]): 이북 앱 읽는 화면에 단추를 띄운다. 처음은 끔. */
+    var screenArtButton: Boolean
+        get() = sp.getBoolean("screen_art_button", false)
+        set(v) = sp.edit().putBoolean("screen_art_button", v).apply()
+
+    /** 투명배경이미지 그림을 저장할 폴더(사용자가 고른 문서 트리 주소, 고르지 않았으면 null) */
+    var screenArtFolder: String?
+        get() = sp.getString("screen_art_folder", null)
+        set(v) = sp.edit().putString("screen_art_folder", v).apply()
+
     /** 앞 쪽·다음 쪽 페이지 버튼의 키 코드([PageKeys]). 0 이면 정하지 않음(처음은 둘 다 없음). */
     var pageKeyPrev: Int
         get() = sp.getInt("page_key_prev", 0)
