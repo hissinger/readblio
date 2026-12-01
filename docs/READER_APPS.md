@@ -37,6 +37,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 이씨오 범용뷰어 3.0 `com.mackerly.eco.ecobookviewer3`(도서관 전자책 대출. Play 라이선스 확인이 있어 Play 스토어 없는 기기에서는 열리지 않음) | `com.mackerly.eco.viewer.ViewerActivity` | X (책 정보를 앱 안 화면끼리만 넘긴다) | 그냥 열면 내 서재(로그인한 도서관) | X | 없음(웹 뷰어 `epub.eco.co.kr` 로 그때그때 받는다) |
 | 북큐브 `com.bookcube.bookplayer`(북큐브네트웍스 전자책 서점·웹소설·웹툰. `도서관` 탭으로 공공·대학 전자도서관 대출도. 웹툰은 서점 웹 화면에서 바로 본다) | `com.bookcube.ui.Epub30ViewerActivity`·`PdfViewerActivityGL`(옛 PDF 뷰어 `PdfViewerActivity`. 메뉴는 따로 `EpubMenuActivity`·`PdfMenuActivityGL`) | ? | 그냥 열면 내서재(설정 › 앱 실행 시 메인 설정) | ? | `Android/data`(`bookimg`·`bookshelf`) |
 | PocketBook reader `com.obreey.reader`(Pocketbook International, 내 파일·PocketBook Cloud·스토어 책. 한국어 화면 없음) | `com.obreey.bookviewer.ReaderActivity`(책 종류와 상관없이 하나) | X (`LauncherBookOpenActivity` 는 PocketBook 안의 책 번호가 있어야, 파일은 `file://` 를 `StartActivity` 로) | O (그냥 열면 홈 탭) | ? | 사용자가 둔 곳(공유 저장소). 책 DB 는 안드로이드 11 부터 앱 전용 |
+| 네이버 시리즈 `com.nhn.android.nbooks`(네이버웹툰, 웹소설 NOVEL·만화 COMIX. 로그인 필요) | `com.naver.series.feature.viewer.novel.activity.NovelViewerActivity`(웹소설)·`…viewer.comic.ui.viewer.ComicViewerActivity`(만화) | ? (`ViewerSchemeProxyActivity` 가 있다, 미확인) | 그냥 열면 홈 탭 | ? | 앱 전용 저장소(받은 화, 대여 기간이 있다) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -103,6 +104,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 이씨오 범용뷰어 3.0(EPUB 책만) | 서재 | 읽는 화면(옆 메뉴 표지 단추) | 읽는 화면(옆 메뉴 표지 단추) | 읽는 화면(장 순서) | 서재 |
 | 북큐브 | 북큐브 검색(인터넷이 안 되면 서재, 딱지째) | 서재(리스트형)·메뉴 | 서재(리스트형) | 서재·읽는 화면(EPUB 하단 좌/우 정보)·메뉴 | 서재(리스트형) |
 | PocketBook | 서재(목록 보기)·홈 'Last opened book' | 서재(목록 보기)·홈 'Last opened book'·메뉴 | 서재(목록 보기)·홈 'Last opened book' | 서재·메뉴 | X |
+| 네이버 시리즈 | 시리즈 검색(인터넷이 안 되면 보관함, 딱지째) | 보관함(최근 본·다운로드)·작품 화면·메뉴 | 보관함 최근 본·작품 화면·시리즈 검색 | 메뉴(화·권) | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -167,6 +169,17 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **진행률**: 서재 칸 `tv_progress`(`25%`, 막 연 책은 빈 글자)와 메뉴의 `tv_progress`(`(30%)`)·쪽 `tv_pages`(`6 / 20`). 읽는 화면에는 글자가 없어(접근성 요소 `Reading screen` 하나) 메뉴를 띄우거나 서재로 돌아올 때 들어온다. 서재의 % 는 메뉴보다 조금 낮다(같은 쪽에서 메뉴 30%, 서재 25%): 앱이 보여 주는 대로 둔다.
 - **반납일**: 없다(Adobe DRM 대출 책의 칸은 보지 못했다, 미확인).
 - **홈에서 열기**: 앱을 연다(홈 탭의 `Last opened book` 이 맨 앞).
+
+### 네이버 시리즈 `com.nhn.android.nbooks`
+
+- **권한**: 공통.
+- **할 것**: 작품은 보관함(최근 본·다운로드)이나 작품 화면에서 연다. 그 밖의 길(홈 탭 배너·알림 등)로 연 작품은 읽다가 메뉴(가운데 누르기)를 띄우면 들어온다. 웹소설·만화 모두 처음 열 때 메뉴가 잠깐 떠서 대개는 따로 할 것이 없다.
+- **책 한 권**: 작품 하나(화·권마다 따로 만들지 않는다, Mihon·Wattpad 와 같다). 진행률 대신 메뉴 위 막대의 화(`1화`, 단행본 `1권`)를 둔다(홈에 `1화 읽는 중`). 메뉴 아래의 %(웹소설)·쪽(`0/199`, 만화)은 그 화 안의 것이라 쓰지 않는다.
+- **표지**: 책이 들어오면 시리즈 공개 검색(`series.naver.com/search/search.series?t=all&fs=default&q=<제목>`, 로그인 없이 제목만 보낸다)에서 책이 들어온 읽는 화면의 종류(결과 주소 `/novel/`·`/comic/`)이고 표지 그림의 대체 글이 제목과 같은(글자 그대로 먼저, 없으면 공백 무시) 결과의 원본(`comicthumb-phinf.pstatic.net/…?type=m480`, 약 440×620. `m260` 은 173×250, 크기를 빼면 1500×2168·2.6MB, 그 사이 크기는 없다)을 받는다. 같은 작품의 웹소설 `화산귀환 [독점]` 과 만화 `화산귀환[독점]` 은 제목이 공백 하나만 다르고 작가(`비가`)도 함께 들어 있어 종류로 가른다. 책마다 한 번, 인터넷이 안 되면 다음에 열 때 다시. 그 전·인터넷이 없을 때는 최근 본·다운로드 칸에서 잘라 온다(최근 본 칸 표지에는 `매일10시무료` 시계 딱지가 겹치기도 한다). 읽는 화면은 화면 캡처를 막는다.
+- **제목·저자**: 제목은 메뉴 위 막대 `viewer_title`(`나츠메 우인장 [단행본]` 처럼 앱이 보여 준 그대로), 보관함 최근 본 칸·다운로드 칸·작품 화면. 저자는 최근 본 칸의 `작가 차세나`, 작품 화면 머리(`… 코믹스 드라마 YUKI MIDORIKAWA`), 그래도 모르면 표지를 찾은 시리즈 검색의 작가.
+- **진행률**: 화·권(위).
+- **반납일**: 없다(받은 화 목록의 `2일 23시간 남음` 은 화마다의 무료 대여 기간이라 쓰지 않는다).
+- **홈에서 열기**: 앱을 연다.
 
 ### LibreraX `com.librerax`
 
@@ -1045,6 +1058,14 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
 - **Readblio**(`readers/PocketBook.kt`, 바탕 `ScreenReader` 그대로): 요소 이름 선언과 표지 자리(`thumbnail` 안 그림)만. 홈을 잠깐만 보고 `Last opened book` 을 누르기도 해서 표지는 바로 자르되 찍은 뒤 다시 읽어 자리가 같은 칸만(`eagerCovers`·`recheckCovers`).
   - 에뮬레이터에서 확인(`tools/emu/watch-flows/pocketbook.sh`): Books 탭 목록 보기 칸을 누르자 『은빛 마법사의 각성 (1화 ~ 2화)』가 새 책으로 들어오고 표지는 여백 없이 잘렸다. 메뉴에서 30%, 서재로 돌아오자 25%. 홈 탭 `Last opened book` 칸으로 다시 열자 맨 앞으로, `Last added books` 의 표지만 있는 칸으로 연 『표지 있는 책』은 메뉴를 띄우자 그 제목으로 들어왔다(저자 없이).
   - 이미 다른 앱(KOReader)으로 넣은 같은 제목·저자의 책(`시험 책`·`홍길동`)은 그 책으로 잡혔다(공통 규칙).
+
+### 네이버 시리즈 `com.nhn.android.nbooks` (2026-12-01, 갤럭시 A23(안드로이드 14), Play 스토어 26.112.0 (26112011), minSdk 26·targetSdk 36, **지원**)
+
+- **받기**: Play 스토어(NAVER WEBTOON, 무료·인앱 구매)로 갤럭시 A23 에 깔았다(분할 APK: base·arm64·xxhdpi·언어). 처음 화면이 `네이버로 로그인` 이라 사용자가 로그인했다. 무료 회차로 시험: 웹소설 『1달러로 산 망한 나라가 1,000조를 벌어옴』 1화, 만화 『나츠메 우인장 [단행본]』 1권(`무료로 첫권보기`).
+- **매니페스트**: 홈 `com.naver.series.feature.main.MainActivity`(아래 탭 홈·무료박스·이벤트·검색·보관함), 작품 상세 `feature.contents.home.ContentsHomeActivity`, 받은 화 목록 `locker.storage.volume.ContentFileStorageActivity`, 읽는 화면 `feature.viewer.novel.activity.NovelViewerActivity`·`feature.viewer.comic.ui.viewer.ComicViewerActivity`. 옛 EPUB 뷰어 `old.com.nhn.android.nbooks.viewer.activities.PocketViewerEpub2Activity`·`PocketViewerEpub3Activity`·`PocketViewerCardBookActivity` 가 남아 있지만 리소스에 그 화면의 요소가 없고 앱에서 여는 길을 찾지 못해 넣지 않았다(앱 홈은 NOVEL·COMIX 두 갈래뿐).
+- **화면**(uiautomator): 보관함 탭 `locker_tabs`(최근 본·대여･소장·관심·독서노트·다운로드). 최근 본은 Compose 라 요소 이름이 없고 칸이 단추 둘: 왼쪽 설명 `<제목>, 새 회차 업데이트, 매일10시무료 적용, 작가 차세나, 방금 본, 새 이야기 99+`(누르면 작품 상세), 오른쪽 `이어보기 1화, <제목>`(누르면 읽는 화면). 표지는 칸 왼쪽(갤럭시 174×253px). 다운로드는 옛 뷰: 칸 `textview_title`·`textview_volume_number`(`총 1화`)·`imageview_home_list_item_thumbnail`, 누르면 받은 화 목록(위 `toolbar_title` 작품 제목, 화 칸 `volume_title` `1화`·`remain_date` `2일 23시간 남음`). 작품 상세 머리 단추 설명 `<제목> 노블 현판 차세나`·`나츠메 우인장 [단행본] 코믹스 드라마 YUKI MIDORIKAWA` 다음에 `총 182화`·`총 33권` 글자, 화 칸 `182화 전 세계를…`·단추 `다운로드, 무료, 1권`, 아래 `이어보기`(`1화 남들이 버린…`)·`무료로 첫권보기`. 읽는 화면은 빈 그림으로 찍히고 요소가 `compose_epub_view`(웹소설)·`toonviewer_cut_view`(만화) 뿐, 가운데를 누르면 위 `viewer_title`·`viewer_display_volume`(`1화`·`1권`), 아래 웹소설 `text_seekbar_percent` `0%`, 만화 `viewer_seekbar_percent` `0/199`.
+- **Readblio**(`readers/NaverSeries.kt`, `DetailReader` 를 상속한 `NaverSeriesReader`): 위 화면들을 칸으로 읽고, 작품 상세는 1초마다 기억해 그 상세에서 연 읽는 화면을 그 작품으로. 상세도 누른 칸도 없이 서재 화면에서 열리면 책 모름(메뉴 제목을 읽으면 열린 때부터).
+  - 갤럭시 A23 에서 확인: 최근 본 웹소설 `이어보기` → 열리자 뜬 메뉴의 제목으로 새 책(`1화`), 최근 본 칸 → 작품 상세 → `이어보기` → 읽는 화면이 열린 때 상세의 작품으로, 최근 본 만화 `이어보기` → 책 모름이었다가 1.5초 뒤 메뉴 제목으로 열린 때부터 『나츠메 우인장 [단행본]』(`1권`), 다운로드 칸 → 받은 화 목록 → `1권` → 그 작품. 『나츠메 우인장 [단행본]』은 메뉴 제목으로만 들어왔는데 검색에서 작가 `YUKI MIDORIKAWA` 가 붙고 표지가 원본으로 바뀌었다. Compose 단추(최근 본·상세)를 누를 때는 누름 알림이 오지 않았다(다운로드 탭·받은 화 목록의 옛 뷰는 온다). 책별 오늘 읽은 시간은 보지 않았다 **(미확인)**. 크레마 페블에서는 시험하지 않았다 **(미확인)**.
 
 ### 리디페이퍼 4 앱 `com.ridi.paper` (2026-11-29, 갤럭시 A23(안드로이드 14), 사용자가 받은 `RidiPaper4_allfix.apk` RP400_1.0.9 (2024042901), minSdk 19·targetSdk 29, **지원**)
 

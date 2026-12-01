@@ -1420,10 +1420,9 @@ class HomeActivity : EinkActivity() {
                 addView(due, lp(WRAP, WRAP).apply { marginStart = gap })
             }
         }
-        // 읽은 시간·남은 시간(오늘 읽은 시간이 꺼져 있으면 없다)
+        // 읽은 시간·남은 시간(오늘 읽은 시간이 꺼져 있거나 화로 표시하는 책이면 없다, [mainExtras])
         val chapter = book.chapter.ifEmpty { null }
         val read = if (extras) mainExtras.read else null
-        // 화 이름만 아는 책(만화)은 남은 시간이 없어 읽은 시간 칸만
         val times = if (read == null) null else MainTimesView(this, read, getString(R.string.read_time), mainExtras.left, getString(R.string.time_left))
         val progress = when {
             // 화 이름만 아는 책(만화)은 진행률 줄 자리에 `112화 읽는 중`(굵게 회색, 왼쪽. 2026-11-29 사용자 결정: 오른쪽 아래 큰 `112화` 는 따로 놀았고,
@@ -1441,12 +1440,15 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
-     * 맨 앞 책의 보일 읽은 시간([read], 오늘 읽은 시간이 꺼져 있으면 null)·남은 시간([left]: `약 3시간 30분`,
+     * 맨 앞 책의 보일 읽은 시간([read], 오늘 읽은 시간이 꺼져 있거나 화로 표시하는 책이면 null)·남은 시간([left]: `약 3시간 30분`,
      * 아직 셀 만큼 읽지 않았으면 `계산 중`, % 를 모르거나 [read] 가 없으면 null)
      */
     private data class MainExtras(val read: String? = null, val left: String? = null)
 
     private fun mainExtras(book: ShelfBook): MainExtras {
+        // 화로 표시하는 책(만화·웹소설 `112화 읽는 중`)은 시간 칸을 두지 않는다: 읽은 시간은 작품 전체에 쌓인 시간이라 화 옆에 두면 그 화만 읽은 시간처럼 보이고,
+        // 남은 시간이 없어 왼쪽 한 칸만 따로 떠 보였다(2026-12-01 사용자 결정. 읽은 시간은 책 상세에 있다)
+        if (book.chapter.isNotEmpty()) return MainExtras()
         val read = Pace.readMs(this, book)
         // 남은 시간을 셀 만큼 아직 읽지 않았으면 `계산 중`
         val left = if (read == null || !book.percentShown) null else Pace.estimate(read, book.progress)?.let { leftText(it) } ?: getString(R.string.time_left_pending)

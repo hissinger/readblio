@@ -34,6 +34,7 @@ import com.woody.pebbledesk.readers.MillieMobile
 import com.woody.pebbledesk.readers.MoonReader
 import com.woody.pebbledesk.readers.MoonReaderPro
 import com.woody.pebbledesk.readers.MyYes
+import com.woody.pebbledesk.readers.NaverSeries
 import com.woody.pebbledesk.readers.NeoReader
 import com.woody.pebbledesk.readers.PlayBooks
 import com.woody.pebbledesk.readers.PocketBook
@@ -256,6 +257,11 @@ internal object ReaderGuide {
             listOf(R.string.guide_t_pocketbook_list, R.string.guide_t_progress_menu),
             cover = Field(R.string.guide_added_pocketbook_list), title = yes(R.string.guide_n_pocketbook_title), author = Field(R.string.guide_added_pocketbook_list),
             progress = READING_MENU, due = NO,
+        )),
+        App(listOf(R.string.guide_naver_series), listOf(NaverSeries), Info(
+            listOf(R.string.guide_t_naver_series_open),
+            cover = yes(R.string.guide_n_naver_series_cover), title = YES, author = yes(R.string.guide_n_naver_series_author),
+            progress = yes(R.string.guide_n_naver_series_chapter), due = NO, note = R.string.guide_note_naver_series,
         )),
     )
 }
