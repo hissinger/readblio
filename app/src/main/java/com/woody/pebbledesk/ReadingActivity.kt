@@ -8,6 +8,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
@@ -249,10 +250,10 @@ class ReadingActivity : EinkActivity() {
      * 가운데 글자가 숫자와 링 사이에 다 들지 않으면(기기가 밀도를 덮어써 폭이 좁은 화면·키운 글자) null: [heroCompact] 를 쓴다.
      */
     private fun hero(days: ReadingDays, today: LocalDate, goalMs: Long, todayFrac: Float, month: Pair<String, String>): LinearLayout? {
-        val number = text(ReadingLog.streak(days, today).toString(), 80f, Ui.heavy, Palette.current.goal)
+        val number = inkText(ReadingLog.streak(days, today).toString(), 80f, Ui.heavy, Palette.current.goal)
         val column = vbox().apply {
-            addView(text(getString(R.string.streak_sub, ReadingLog.longestStreak(days)), 15f, Ui.medium, Ui.GRAY))
-            addView(text(getString(R.string.streak_days), 28f, Ui.bold), lp(WRAP, WRAP).apply { topMargin = dp(4) })
+            addView(inkText(getString(R.string.streak_sub, ReadingLog.longestStreak(days)), 15f, Ui.medium, Ui.GRAY))
+            addView(inkText(getString(R.string.streak_days), 28f, Ui.bold), lp(WRAP, WRAP).apply { topMargin = dp(4) })
             addView(monthLine(month), lp(WRAP, WRAP).apply { topMargin = dp(8) })
         }
         number.measure(0, 0)
@@ -279,31 +280,42 @@ class ReadingActivity : EinkActivity() {
         val field = Palette.current.field
         field?.let { setBackgroundColor(it) }
         setPadding(dp(Ui.MARGIN), dp(12), dp(Ui.MARGIN), if (field != null) dp(FIELD_BOTTOM_DP) else 0)
-        val number = text(ReadingLog.streak(days, today).toString(), STREAK_WIDE_SP, Ui.heavy, Palette.current.goal)
+        val number = inkText(ReadingLog.streak(days, today).toString(), STREAK_WIDE_SP, Ui.heavy, Palette.current.goal)
         // 칸 높이가 정해져 있으면(글자 · 간격과 상관없이) 다 들지 않는 줄은 그리지 않는다
         val column = FitColumn(context).apply {
-            addView(text(getString(R.string.streak_sub, ReadingLog.longestStreak(days)), 15f, Ui.medium, Ui.GRAY))
+            addView(inkText(getString(R.string.streak_sub, ReadingLog.longestStreak(days)), 15f, Ui.medium, Ui.GRAY))
             addView(hbox().apply {
                 gravity = Gravity.BOTTOM
                 addView(number)
-                addView(text(getString(R.string.streak_days), 24f, Ui.bold), lp(WRAP, WRAP).apply { marginStart = dp(8); bottomMargin = dp(6) })
+                addView(inkText(getString(R.string.streak_days), 24f, Ui.bold), lp(WRAP, WRAP).apply { marginStart = dp(8); bottomMargin = dp(6) })
             }, lp(WRAP, WRAP).apply { topMargin = dp(4) })
             addView(monthLine(month), lp(WRAP, WRAP).apply { topMargin = dp(6) })
         }
         // 키운 글자로 칸을 넘으면 큰 숫자를 기준 크기로 줄여 이번 달 목표 달성 줄이 들게 한다(홈 큰 제목처럼)
         frameH?.let { h ->
             val columnW = dp(SUMMARY_DP) - dp(RING) - dp(10)
-            if (column.heightAt(columnW) > h - paddingTop - paddingBottom) number.setTextSize(TypedValue.COMPLEX_UNIT_DIP, STREAK_WIDE_SP)
+            if (column.heightAt(columnW) > h - paddingTop - paddingBottom) number.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, STREAK_WIDE_SP)
+                // 획이 뻗는 몫은 줄인 크기로 다시 잰다
+                setPadding(0, 0, 0, 0)
+                padInkOverflow()
+            }
         }
         // WRAP 이라야 기준 크기로 잴 때 글자 칸 높이가 든다(높이가 WRAP 인 가로 줄은 MATCH 자식을 높이 계산에서 뺀다). 칸 높이가 정해지면 그 안으로 줄어든다.
         addView(column, lp(0, WRAP, 1f))
         addView(todayRing(days, today, goalMs, todayFrac), lp(dp(RING), dp(RING)).apply { marginStart = dp(10) })
     }
 
+    /**
+     * 연속일 요약의 글자([text] 에 [padInkOverflow]): 기기 글꼴을 큰 고리가 있는 필기체로 바꾸면 획이 글자 칸 위·아래·옆으로 뻗어 잘렸다
+     * (2026-12-01 Bigme 에 dafont 의 Midate·Other Hand, `Current · best 15 days`·`Dec goal met 0 / 1 days`). 기본 글꼴은 그대로.
+     */
+    private fun inkText(value: String, sp: Float, face: Typeface, color: Int = Ui.BLACK) = text(value, sp, face, color).apply { padInkOverflow() }
+
     /** 이번 달 목표 달성 한 줄(`10월 목표 달성` 회색 + `11 / 15일` 굵게, [month]: 제목 to 값) */
     private fun monthLine(month: Pair<String, String>) = hbox().apply {
-        addView(text(month.first, 15f, Ui.medium, Ui.GRAY))
-        addView(text(month.second, 15f, Ui.bold), lp(WRAP, WRAP).apply { marginStart = dp(6) })
+        addView(inkText(month.first, 15f, Ui.medium, Ui.GRAY))
+        addView(inkText(month.second, 15f, Ui.bold), lp(WRAP, WRAP).apply { marginStart = dp(6) })
     }
 
     /** 오늘 링(가운데 오늘 읽은 시간과 `/ 30분`) */
