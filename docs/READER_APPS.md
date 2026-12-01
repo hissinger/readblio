@@ -38,6 +38,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 북큐브 `com.bookcube.bookplayer`(북큐브네트웍스 전자책 서점·웹소설·웹툰. `도서관` 탭으로 공공·대학 전자도서관 대출도. 웹툰은 서점 웹 화면에서 바로 본다) | `com.bookcube.ui.Epub30ViewerActivity`·`PdfViewerActivityGL`(옛 PDF 뷰어 `PdfViewerActivity`. 메뉴는 따로 `EpubMenuActivity`·`PdfMenuActivityGL`) | ? | 그냥 열면 내서재(설정 › 앱 실행 시 메인 설정) | ? | `Android/data`(`bookimg`·`bookshelf`) |
 | PocketBook reader `com.obreey.reader`(Pocketbook International, 내 파일·PocketBook Cloud·스토어 책. 한국어 화면 없음) | `com.obreey.bookviewer.ReaderActivity`(책 종류와 상관없이 하나) | X (`LauncherBookOpenActivity` 는 PocketBook 안의 책 번호가 있어야, 파일은 `file://` 를 `StartActivity` 로) | O (그냥 열면 홈 탭) | ? | 사용자가 둔 곳(공유 저장소). 책 DB 는 안드로이드 11 부터 앱 전용 |
 | 네이버 시리즈 `com.nhn.android.nbooks`(네이버웹툰, 웹소설 NOVEL·만화 COMIX. 로그인 필요) | `com.naver.series.feature.viewer.novel.activity.NovelViewerActivity`(웹소설)·`…viewer.comic.ui.viewer.ComicViewerActivity`(만화) | ? (`ViewerSchemeProxyActivity` 가 있다, 미확인) | 그냥 열면 홈 탭 | ? | 앱 전용 저장소(받은 화, 대여 기간이 있다) |
+| 카카오페이지 `com.kakao.page`(카카오엔터테인먼트, 웹툰·웹소설·책. 로그인 필요) | `com.kakaoent.presentation.viewer.image.UserComicViewerActivity`(웹툰)·`…viewer.ViewerActivity`(웹소설)·`…viewer.epub.activity.UserEpubViewer2Activity`(책, 미확인) | ? (링크 `link-page.kakao.com`·`kakaopage://open/…` 을 `SchemeActivity` 가 받는다, 작품 바로 열기는 미확인) | O `kakaopage://open/inven/recent`(보관함 › 최근 본. 그냥 열면 마지막 화면) | ? | 앱 전용 저장소(받은 화) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -105,6 +106,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 북큐브 | 북큐브 검색(인터넷이 안 되면 서재, 딱지째) | 서재(리스트형)·메뉴 | 서재(리스트형) | 서재·읽는 화면(EPUB 하단 좌/우 정보)·메뉴 | 서재(리스트형) |
 | PocketBook | 서재(목록 보기)·홈 'Last opened book' | 서재(목록 보기)·홈 'Last opened book'·메뉴 | 서재(목록 보기)·홈 'Last opened book' | 서재·메뉴 | X |
 | 네이버 시리즈 | 시리즈 검색(인터넷이 안 되면 보관함, 딱지째) | 보관함(최근 본·다운로드)·작품 화면·메뉴 | 보관함 최근 본·작품 화면·시리즈 검색 | 메뉴(화·권) | X |
+| 카카오페이지 | 보관함·작품 화면(딱지째) | 보관함·작품 화면·메뉴(웹소설) | 보관함·작품 화면 | 메뉴(화) | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -180,6 +182,17 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **진행률**: 화·권(위).
 - **반납일**: 없다(받은 화 목록의 `2일 23시간 남음` 은 화마다의 무료 대여 기간이라 쓰지 않는다).
 - **홈에서 열기**: 앱을 연다.
+
+### 카카오페이지 `com.kakao.page`
+
+- **권한**: 공통.
+- **할 것**: 웹툰은 보관함(최근 본·내 서재·좋아요·구매 작품·다운로드)이나 작품 화면을 거쳐 연다(칸의 `이어보기` 도 된다). 홈 배너·알림 같은 다른 화면에서 연 웹툰은 메뉴에 작품 제목이 없어 들어오지 않는다(책 모름, 그동안의 시간은 하루 합계에만). 웹소설은 다른 화면에서 열어도 읽다가 메뉴(가운데 누르기)를 띄우면 들어온다. Readblio 홈에서 책을 누르면 보관함의 최근 본 화면이 열린다(아래 `홈에서 열기`).
+- **책 한 권**: 작품 하나(화마다 따로 만들지 않는다, 네이버 시리즈·Mihon 과 같다). 진행률 대신 메뉴 위 막대의 화를 둔다: 웹툰은 화 이름(`3화 영웅`, 작품 제목으로 시작하는 `로열 셰프 영애님 01화` 는 앞을 떼 `01화`), 웹소설은 `<작품 제목> 1화` 의 뒤. 홈에는 `3화 읽는 중`. 화 안의 쪽은 쓰지 않는다.
+- **표지**: 보관함 칸이나 작품 화면 머리에서 잘라 온다. 둘 다 표지 왼쪽 위에 `기다무`·`3다무` 시계 딱지가 겹쳐 그대로 찍힌다(카카오페이지 웹 검색은 화면에서 그리고, 그 뒤의 검색 API `bff-page.kakao.com/api/gateway/api/v2/search/series` 는 웹페이지에서 부를 때만 답해(그 밖에는 403) 쓰지 않는다). `첫 화 보기` 탭이 있는 작품 화면은 화면 캡처를 막아 보관함 칸에서만 잘린다. 읽는 화면도 캡처를 막는다.
+- **제목·저자**: 제목은 보관함 칸 `tvTitle`·작품 화면 머리 `title`, 웹소설 메뉴. 저자는 보관함 칸 둘째 줄(`웹툰 · 액션 · 강풀` 의 셋째 칸부터)·작품 화면 머리 `author`(여럿이면 `앤트스튜디오,리샤` 그대로).
+- **진행률**: 화(위).
+- **반납일**: 없다(대여권·기다무의 남은 기간은 화마다라 쓰지 않는다).
+- **홈에서 열기**: 보관함 › 최근 본(`kakaopage://open/inven/recent`)을 연다. 웹툰은 보관함·작품 화면을 거쳐야 어떤 작품인지 알 수 있어서다. 링크는 위 탭만 고른다(`recent`·`study` 내 서재·`like`·`paid` 구매 작품·`download`·`bookmark`, 그 밖의 `open/…` 은 `최신버전 앱에서 이용하실 수 있어요` 창). 거르기(전체·웹툰·웹소설·책)는 고를 수 없어 앱이 기억한 대로다. 읽던 화면으로 바로 돌아가지는 않는다(`이어보기` 한 번 더).
 
 ### LibreraX `com.librerax`
 
@@ -1066,6 +1079,18 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
 - **화면**(uiautomator): 보관함 탭 `locker_tabs`(최근 본·대여･소장·관심·독서노트·다운로드). 최근 본은 Compose 라 요소 이름이 없고 칸이 단추 둘: 왼쪽 설명 `<제목>, 새 회차 업데이트, 매일10시무료 적용, 작가 차세나, 방금 본, 새 이야기 99+`(누르면 작품 상세), 오른쪽 `이어보기 1화, <제목>`(누르면 읽는 화면). 표지는 칸 왼쪽(갤럭시 174×253px). 다운로드는 옛 뷰: 칸 `textview_title`·`textview_volume_number`(`총 1화`)·`imageview_home_list_item_thumbnail`, 누르면 받은 화 목록(위 `toolbar_title` 작품 제목, 화 칸 `volume_title` `1화`·`remain_date` `2일 23시간 남음`). 작품 상세 머리 단추 설명 `<제목> 노블 현판 차세나`·`나츠메 우인장 [단행본] 코믹스 드라마 YUKI MIDORIKAWA` 다음에 `총 182화`·`총 33권` 글자, 화 칸 `182화 전 세계를…`·단추 `다운로드, 무료, 1권`, 아래 `이어보기`(`1화 남들이 버린…`)·`무료로 첫권보기`. 읽는 화면은 빈 그림으로 찍히고 요소가 `compose_epub_view`(웹소설)·`toonviewer_cut_view`(만화) 뿐, 가운데를 누르면 위 `viewer_title`·`viewer_display_volume`(`1화`·`1권`), 아래 웹소설 `text_seekbar_percent` `0%`, 만화 `viewer_seekbar_percent` `0/199`.
 - **Readblio**(`readers/NaverSeries.kt`, `DetailReader` 를 상속한 `NaverSeriesReader`): 위 화면들을 칸으로 읽고, 작품 상세는 1초마다 기억해 그 상세에서 연 읽는 화면을 그 작품으로. 상세도 누른 칸도 없이 서재 화면에서 열리면 책 모름(메뉴 제목을 읽으면 열린 때부터).
   - 갤럭시 A23 에서 확인: 최근 본 웹소설 `이어보기` → 열리자 뜬 메뉴의 제목으로 새 책(`1화`), 최근 본 칸 → 작품 상세 → `이어보기` → 읽는 화면이 열린 때 상세의 작품으로, 최근 본 만화 `이어보기` → 책 모름이었다가 1.5초 뒤 메뉴 제목으로 열린 때부터 『나츠메 우인장 [단행본]』(`1권`), 다운로드 칸 → 받은 화 목록 → `1권` → 그 작품. 『나츠메 우인장 [단행본]』은 메뉴 제목으로만 들어왔는데 검색에서 작가 `YUKI MIDORIKAWA` 가 붙고 표지가 원본으로 바뀌었다. Compose 단추(최근 본·상세)를 누를 때는 누름 알림이 오지 않았다(다운로드 탭·받은 화 목록의 옛 뷰는 온다). 책별 오늘 읽은 시간은 보지 않았다 **(미확인)**. 크레마 페블에서는 시험하지 않았다 **(미확인)**.
+
+### 카카오페이지 `com.kakao.page` (2026-12-01, 갤럭시 A23(안드로이드 14), Play 스토어 7.34.0.6616 (29006616), minSdk 29·targetSdk 36, **지원**)
+
+- **받기**: Play 스토어(Kakao Entertainment Corp., 무료·광고·인앱 구매)로 갤럭시 A23 에 깔았다(base 하나 121MB). 처음 권한 안내 뒤 카카오계정 로그인(사용자가 했다). 결제 없이 시험: 웹툰 『무빙』 3화(기다무)·『로열 셰프 영애님』 01화, 웹소설 『최강 패밀리가 왔다!』 1화(`뷰어로 첫 화 보기`). 사용자가 `카카오 스토리` 라고 한 것은 SNS 카카오스토리(`com.kakao.story`)가 아니라 이 앱이었다.
+- **매니페스트**: 홈·보관함 `com.kakaoent.presentation.gnb.GnbActivity`(아래 탭 홈·요일연재·알림·선물함·보관함), 작품 상세 `contentshome.ContentsHomeActivity`, 검색 `search.SearchActivity`, 읽는 화면 `viewer.ViewerActivity`(웹소설 EPUB, 메뉴는 Compose)·`viewer.image.UserComicViewerActivity`(웹툰)·`viewer.epub.activity.UserEpubViewer2Activity`·`viewer.slide.activity.UserSlideViewerActivity`·`viewer.talk.UserTalkViewerActivity`·`viewer.audio.UserAudioPlayerViewerActivity2`·`viewer.video.UserVideoViewerActivity`, 중계 `viewer.ViewerFallbackRelayActivity`, 시작 화면 `com.kakao.page.activity.SplashActivity`. 링크는 `SchemeActivity` 가 `https://link-page.kakao.com` 을 받는다(특정 작품 열기는 시험하지 않았다).
+- **화면**(uiautomator): 보관함은 옛 뷰라 요소 이름이 있다. 위 탭(최근 본·내 서재·좋아요·구매 작품·다운로드)·거르기(전체·웹툰·웹소설·책), 칸 `layoutContents`(설명 `작품, 무빙, 기다무, 웹툰, 액션, 작가 강풀, 23년 10월 03일 열람, …`)에 `ivThumbnail`(갤럭시 225×321px, 위에 딱지 `layoutBadgeInfo` ComposeView)·`tvTitle`·`tvSubtitle`(`웹툰   액션   강풀`, 공백 셋)·`tvDescription`·`ivIcon`(`이어보기`). 홈 추천 칸도 `layoutContents`·`tvTitle`·`ivThumbnail` 이지만 `tvSubtitle` 이 없다. 작품 상세 머리 `lay_summary` 에 `thumbnail`(설명 `작품 섬네일 크게보기`)·`lay_info` 안 `title`·`author`(설명 `작가 강풀`)·`category`·`genre`. 회차 칸도 `title`·`thumbnail`(설명 `섬네일 크게보기, <화>`), 아래 `lay_continue` 안 `lay_info` 에 `이어보기`·`title`(`3화 영웅`). 아래로 밀면 머리가 접혀 `lay_summary` 가 트리에서 빠진다. 웹소설 작품은 `첫 화 보기` 탭(그 화면 캡처를 막는다)이 처음이고 열자마자 그 탭으로 밀려 머리가 접힌다. 웹툰 읽는 화면: 가운데를 누르면 위 `viewer_menu_title`(화 이름만)·아래 `seekbar_current_page`/`seekbar_total_page`(그 화의 쪽). 웹소설 읽는 화면: 본문은 `WebView`, 메뉴 `viewerMenuLayout`(Compose) 의 `뒤로가기` 단추 옆 글자 `최강 패밀리가 왔다! 1화`, 아래 `페이지 위치 조절기, 총 17 페이지`. 처음 여는 화면마다 튜토리얼 창(`exit_guide` `닫기`)이 뜬다.
+- **Readblio**(`readers/KakaoPage.kt`, `DetailReader` 를 상속한 `KakaoPageReader`): 보관함 칸(`layoutContents` 이고 `tvSubtitle` 이 있는 것만)·작품 상세 머리(`lay_info` 에 `title`·`author` 가 다 있는 것)로 책을 안다. 누른 칸은 읽는 화면이 열려야 편 것으로(`openOnViewer`), 칸이 아닌 것(거르기·탭)을 누르면 앞서 누른 칸을 잊는다. 상세의 머리가 접혀도 상세 화면에 있는(상세에서 넘어오는) 동안은 그 작품(`keepsHidden`). 둘 다 없이 읽는 화면이 아닌 곳에서 열리면 책 모름(웹소설은 메뉴 제목을 읽으면 열린 때부터 그 작품. 끝이 `1화`·`외전 3화`·`프롤로그`·`에필로그` 인 것만 나눈다), 읽는 화면에서 읽는 화면으로(다음 편) 넘어가면 같은 작품.
+  - 갤럭시 A23 에서 확인: 웹소설 작품 상세(머리 접힘) → `이어보기` → 열린 때부터 『최강 패밀리가 왔다!』(작가 `고은채`, 메뉴에서 `1화`). 보관함 최근 본(웹툰 거르기) 『무빙』 `이어보기` → 그 작품(`강풀`, `3화 영웅`), 『로열 셰프 영애님』 `이어보기` → 그 작품(`앤트스튜디오,리샤`, `로열 셰프 영애님 01화` → 고친 뒤 `01화`). 세 작품 모두 보관함 칸에서 딱지째 표지가 잘렸다. 앞서 웹소설 거르기에 작품이 하나뿐일 때 아래 `보관함` 탭을 누르자 화면 전체가 그 칸으로 읽혀(아래 탭이 목록 자리에 겹친다) 다음에 연 웹툰이 그 웹소설로 들어갔다: 칸을 `layoutContents` 로만 보게 고친 뒤 같은 순서에서 탭 누름은 빈 누름, 다음 `이어보기` 는 맞는 작품. 카카오페이지를 다시 연 직후 등 `이어보기` 누름이 칸 없이 온 적이 두 번 있다(누르자마자 앱이 작은 창 `dr` 을 띄워 보관함 창을 다시 찾지 못한 것으로 보인다): `이어보기` 단추 누름은 방금 읽어 둔 보관함 칸 가운데 그 자리가 든 칸으로 보게 한 뒤 같은 순서(Readblio 홈 → 카카오페이지 → 바로 `이어보기`)에서 그 작품으로 들어왔다.
+  - 책별 읽은 시간: 보관함에서 연 『무빙』을 6분 열어 둔 뒤 Readblio 책 상세에 `6분` 이 붙었다(웹툰 읽는 화면이 사용 기록의 읽는 화면으로 잡힌다). 다른 작품(『로열 셰프 영애님』 1분 남짓)에는 붙지 않았다(하루 5분 미만은 상세에 보이지 않는다).
+  - 기기 언어를 영어로 바꾸면 카카오페이지도 영어 화면이다: 보관함 `Library`, 위 탭 `Recent`·`Bookshelf`·`Liked`·`Purchased`·`Downloaded`, 거르기 `All`·`Comic`·`Novel`·`Book`, 칸의 `이어보기` 는 `Continue`, 둘째 줄 `Novel   Romance Fantasy   고은채`(장르에 띄어쓰기가 있어도 칸 사이는 공백 셋), 상세 표지 설명 `Enlarge thubnail`(오타 그대로), 웹소설 메뉴의 뒤로가기 설명 `Go back`. 요소 이름은 같다. 처음에는 상세 표지·웹소설 메뉴 제목을 한국어 설명(`작품 섬네일 크게보기`·`뒤로가기`)으로 찾아 영어 화면에서 놓치므로, 머리 묶음 `lay_summary` 의 `thumbnail`·메뉴의 첫 단추와 같은 줄로 찾게 고쳤다. 영어 화면에서 보관함 Novel `Continue` → 『최강 패밀리가 왔다!』·`1화` 확인. 작품·화 이름은 영어 화면에서도 한국어 그대로다.
+  - 보관함 링크: 앱 코드(jadx, `presentation.navigation.PathType`·`SchemeActivity`)에서 `kakaopage://open/inven/<탭>` 을 찾았다. 갤럭시에서 홈 탭에 둔 채 `kakaopage://open/inven/recent` 를 보내자 보관함 › 최근 본이 열렸다(거르기는 마지막에 둔 `웹툰`). `kakaopage://inven`·`kakaopage://open/inven?tab=recent`·`open/storage`·`open/library` 는 업데이트 안내 창.
+  - 책(`UserEpubViewer2Activity`)·슬라이드·톡 뷰어는 무료로 열 작품을 찾지 못해 보지 않았다 **(미확인)**. 크레마 페블에서는 시험하지 않았다 **(미확인)**.
 
 ### 리디페이퍼 4 앱 `com.ridi.paper` (2026-11-29, 갤럭시 A23(안드로이드 14), 사용자가 받은 `RidiPaper4_allfix.apk` RP400_1.0.9 (2024042901), minSdk 19·targetSdk 29, **지원**)
 
