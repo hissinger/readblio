@@ -551,6 +551,12 @@
     <string name="guide_t_pocketbook_list">Keep the Books tab in list view (button next to the magnifier at the top › list icon). Grid view and the home \'Last added books\' row show no titles, so books opened there come in only when you open the menu while reading.</string>
     <string name="guide_n_pocketbook_title">For books opened from grid view or \'Last added books\', added when you open the menu</string>
     <string name="guide_added_pocketbook_list">Added once the book shows in the Books tab list view or the home \'Last opened book\'</string>
+    <string name="guide_naver_series">Naver Series</string>
+    <string name="guide_t_naver_series_open">Open works from 보관함 (최근 본 or 다운로드) or a work page. Works opened another way come in when you tap the middle to open the menu while reading.</string>
+    <string name="guide_n_naver_series_cover">From Series search; without internet, cropped from 보관함</string>
+    <string name="guide_n_naver_series_author">Added when opened from 보관함 최근 본 or a work page, or found in Series search</string>
+    <string name="guide_n_naver_series_chapter">The episode or volume shown in the menu (1화, 1권) instead of %. Updated when you open the menu</string>
+    <string name="guide_note_naver_series">One work is one book (episodes and volumes don\'t become separate books).</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>
