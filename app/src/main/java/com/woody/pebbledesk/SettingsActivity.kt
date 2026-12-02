@@ -37,7 +37,7 @@ class SettingsActivity : EinkActivity() {
     private lateinit var guide: PagedBlocks
     /**
      * 어느 화면인가: 설정(null), 독서([PAGE_READING]), 자동 추가 안내([PAGE_GUIDE]), 그 앱 하나의 안내([PAGE_GUIDE_APP]),
-     * 화면([PAGE_DISPLAY]), 글자 · 간격([PAGE_TEXT]), 페이지 버튼([PAGE_KEYS]), 배경 사진([PAGE_WALLPAPER]), 잠금 화면 그림([PAGE_LOCK_SCREEN])
+     * 화면([PAGE_DISPLAY]), 글자 · 간격([PAGE_TEXT]), 페이지 버튼([PAGE_KEYS]), 배경 사진([PAGE_WALLPAPER]), 잠금 화면([PAGE_LOCK_SCREEN])
      */
     private val page by lazy { intent.getStringExtra(EXTRA_PAGE) }
     /** 앱 안내 화면의 앱 */
@@ -133,7 +133,7 @@ class SettingsActivity : EinkActivity() {
 
         // 화면(글자 · 간격 · 색 · 앱 아이콘 · 시계)은 하위 화면에 모아 첫 화면을 짧게 둔다(줄 간격을 키워도 잘리지 않게).
         row(getString(R.string.section_display), null, next = true) { open(PAGE_DISPLAY) }
-        // 잠금 화면 그림(책 표지 · 투명배경이미지): 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01·12-02 사용자 결정).
+        // 잠금 화면(책 표지 · 투명배경이미지): 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01·12-02 사용자 결정).
         // 값은 켜진 것만(`표지 · 투명`), 둘 다 아니면 `꺼짐`. 표지는 파일을 골랐으면, 투명은 읽는 화면 단추를 켰고 그림·폴더를 다 골랐으면 켜짐
         val lockOn = listOfNotNull(
             getString(R.string.lock_screen_cover_on).takeIf { LockCover.name(this) != null },
@@ -555,7 +555,7 @@ class SettingsActivity : EinkActivity() {
     }
 
     /**
-     * 잠금 화면 그림 화면(2026-12-02 사용자 결정으로 두 기능을 한 화면에): 위에 `책 표지`([LockCover]), 아래에 `투명배경이미지`([ScreenArt]) 묶음.
+     * 잠금 화면 설정 화면(2026-12-02 사용자 결정으로 두 기능을 한 화면에. 이름은 처음 `잠금 화면 그림`, 같은 날 `잠금 화면` 으로): 위에 `책 표지`([LockCover]), 아래에 `투명배경이미지`([ScreenArt]) 묶음.
      * 가로 화면이면 두 묶음을 왼쪽·오른쪽 칸에.
      */
     private fun renderLockScreen() {
@@ -932,7 +932,7 @@ class SettingsActivity : EinkActivity() {
         private const val PICK_LOCK_COVER = 4
         /** 새로 만들 때 처음 이름(KOReader 의 기본 `cover.jpg` 와 같게) */
         private const val LOCK_COVER_NAME = "cover.jpg"
-        /** 잠금 화면 그림 묶음 설명의 최대 줄 수 */
+        /** 잠금 화면 묶음 설명의 최대 줄 수 */
         private const val HINT_LINES = 16
         /** 설정 줄 이름 글자(sp) */
         private const val ROW_LABEL_SP = 22f
