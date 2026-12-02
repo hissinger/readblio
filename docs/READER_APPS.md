@@ -611,8 +611,8 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 
 ### 밀리 탭별 (2026-10-05)
 
-- 다운로드·전체도서 탭은 `bookshelf.BookshelfActivity`, 책장 > 읽고있는 책 등은 `bookshelf.BookShelfDetailActivity`. 칸의 요소 이름은 모두 같다(`tv_book_title`, `iv_thumbnail`, `bookshelf_cell_reading`). 보기 방식(목록/격자) 설정은 없다.
-- 세 곳 모두 책 칸을 누르면 `TYPE_VIEW_CLICKED` 가 온다. 탭(`다운로드`·`책장`…)이나 책장 이름 줄을 눌러도 오므로, 책 칸이 아닌 곳은 넣으면 안 된다.
+- 다운로드·전체도서 탭은 `bookshelf.BookshelfActivity`, 책장 > 읽고있는 책 등은 `bookshelf.BookShelfDetailActivity`, 책장의 시리즈 칸(여러 권을 묶은 칸, 칸 제목은 시리즈 이름)을 누르면 권들이 보이는 `bookshelf.BookShelfSeriesActivity`(같은 격자 `bookshelf_list`, 2.14.3.0). 칸의 요소 이름은 모두 같다(`tv_book_title`, `iv_thumbnail`, `bookshelf_cell_reading`). 보기 방식(목록/격자) 설정은 없다.
+- 시리즈 권 목록까지 모두 책 칸을 누르면 `TYPE_VIEW_CLICKED` 가 온다(시리즈 칸도 시리즈 이름으로 오지만 권 목록에서 누른 권이 그 뒤라 편 책이 된다, 2026-12-03 페블). 탭(`다운로드`·`책장`…)이나 책장 이름 줄을 눌러도 오므로, 책 칸이 아닌 곳은 넣으면 안 된다.
 - 받지 않은 책 칸(전체도서 탭 등)은 누르면 받기만 하고 읽는 화면은 열리지 않는다(2026-10-17 사용자 제보: 받기만 했는데 자동 추가됨) → 누른 칸은 읽는 화면이 열릴 때 편 것으로 본다(`openOnViewer`).
 - 받지 않은 책 칸은 표지 가운데에 받기 단추 `download_start` 를, 받는 중에는 진행 원 `dowload_progressBar`(앱의 철자)·취소 `download_cancel` 을 겹쳐 그린다. 서비스가 끝난 책은 흰 막 `container_not_service`(투명도 0.7), 공개 예정은 `container_coming_soon`. 이런 칸은 표지를 자르지 않는다(칸 레이아웃 `view_bookshelf_cell`, 2026-10-21 페블).
 - 검색 탭은 같은 `BookshelfActivity` 안의 **웹 화면**. 책 상세에 제목·저자(`… 지음 / … 옮김`)·표지 그림·`내서재에 담기`·`바로 읽기` 가 글자로 보인다(요소 이름 없음). `바로 읽기` 를 누르면 글자 없는 `Button` 클릭이 오고 곧바로 `EPubViewActivity`. → 단추 줄 왼쪽에 맞춘 위의 글자가 제목·저자, 그 왼쪽 그림이 표지.
