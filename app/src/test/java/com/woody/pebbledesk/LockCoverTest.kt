@@ -57,7 +57,13 @@ class LockCoverTest {
         assertNull(LockCover.write(app))
         assertTrue(!target.exists())
 
+        // 표지 그림이 없는 책도 쓰지 않는다(빈 표지를 그리지 않는다, KOReader 와 같게)
         val first = BookShelf.add(app, "데미안", "헤르만 헤세")
+        assertNull(LockCover.write(app))
+        assertTrue(!target.exists())
+        assertNull(prefs.lockCoverWritten)
+        // 표지가 생기면 쓴다
+        BookShelf.setCover(app, first.id, jpeg())
         assertNull(LockCover.write(app))
         val picture = BitmapFactory.decodeFile(target.path)
         // 기기 화면의 실제 크기(세로) 그대로
@@ -77,6 +83,7 @@ class LockCoverTest {
 
         // 맨 앞 책이 바뀌면 다시 쓴다
         val second = BookShelf.add(app, "수레바퀴 아래서", "헤르만 헤세")
+        BookShelf.setCover(app, second.id, jpeg())
         assertNull(LockCover.write(app))
         assertTrue(target.length() > 0)
         assertTrue(prefs.lockCoverWritten!!.startsWith(second.id))
@@ -95,7 +102,7 @@ class LockCoverTest {
         org.robolectric.Robolectric.setupContentProvider(SwitchingProvider::class.java, SwitchingProvider.AUTHORITY)
         prefs.lockCoverUri = "content://${SwitchingProvider.AUTHORITY}/old.jpg"
         prefs.lockCoverName = "old.jpg"
-        BookShelf.add(app, "데미안", "헤르만 헤세")
+        BookShelf.setCover(app, BookShelf.add(app, "데미안", "헤르만 헤세").id, jpeg())
 
         // 앞 파일에는 썼지만, 그사이 고른 파일이 바뀌어 기록은 남기지 않는다
         assertNull(LockCover.write(app))
@@ -108,6 +115,12 @@ class LockCoverTest {
         assertTrue(next.length() > 0)
         assertTrue(prefs.lockCoverWritten != null)
     }
+
+    /** 표지 그림 하나(2:3, JPEG) */
+    private fun jpeg(): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+        android.graphics.Bitmap.createBitmap(200, 300, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+            .compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+    }.toByteArray()
 
     /** 열릴 때 설정의 잠금 화면 표지 파일을 [switchTo] 로 바꾸고(사용자가 그 순간 다른 파일을 고른 것처럼) [file] 을 내주는 시험용 Provider */
     class SwitchingProvider : android.content.ContentProvider() {
