@@ -378,7 +378,7 @@
     <string name="lock_cover_existing">있는 파일 고르기</string>
     <string name="lock_cover_stop">그만 쓰기</string>
     <string name="lock_cover_failed">파일에 쓰지 못했습니다</string>
-    <string name="lock_cover_hint">홈 맨 앞 책의 표지를 이 파일에 덮어씁니다. 이북 앱에서 다른 책을 열면 그 책의 표지로 바뀝니다.\n\nReadblio 는 파일에 쓰기만 하므로, 기기 설정에서 이 파일을 잠금 화면(대기 화면) 그림으로 직접 등록해야 합니다. 종료 화면에도 쓰려면 따로 등록하세요. BOOX 는 사진(Pictures) 폴더 안의 그림만 고를 수 있습니다. 잠길 때마다 파일을 다시 읽어 가는 기기는 표지가 변경됩니다. 만약 잠금 화면의 이미지를 설정할 때 따로 복사해 두는 기기라면 동작하지 않습니다.\n\n책 표지는 이북 앱 서재 화면을 캡처해 쓰기 때문에 깔끔하지 않을 수 있습니다. 이럴 때는 책 상세의 책 정보 고치기에서 표지를 바꾸면 됩니다.</string>
+    <string name="lock_cover_hint">1. 위 파일에서 표지를 쓸 그림 파일을 고릅니다.\n2. 기기 설정에서 그 파일을 잠금 화면이나 종료 화면 그림으로 고릅니다(둘 다 쓰려면 각각).\n\n맨 앞 책이 바뀌면 이 파일이 그 책 표지로 바뀝니다. 기기가 그림을 따로 복사해 두면 잠금 화면은 바뀌지 않습니다.\n\n표지가 깔끔하지 않으면 책 상세의 책 정보 고치기에서 바꾸세요.</string>
     <string name="screen_art">투명배경이미지</string>
     <string name="screen_art_button">단추 보이기</string>
     <string name="screen_art_overlay">투명 그림</string>
