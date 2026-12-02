@@ -20,7 +20,7 @@ import android.view.Display
  * 기기 설정에서 그 파일을 잠금(대기) 화면 그림으로 골라 두면, 이북 앱에서 다른 책을 열 때 잠금 화면 표지가 바뀐다. 다만 기기가 그 파일을 다시 읽어야 바뀐다:
  * BOOX C69 3.2.2 는 바뀐다는 사용자 답이 있고, Faust5 3.3.2 는 고를 때 시스템 폴더로 복사해 다시 골라야 할 것으로 본다(docs/DEVICES.md › 슬립·종료 그림).
  * 파일은 시스템 파일 고르기 창으로 받아(새로 만들기 `CREATE_DOCUMENT` · 있는 파일 `OPEN_DOCUMENT`) 그 파일 하나의 쓰기 권한만 남긴다(모든 파일 액세스는 쓰지 않는다).
- * 책이 없으면 그대로 둔다(대체 그림은 두지 않는다, 2026-12-02 사용자 결정).
+ * 책이 없거나 맨 앞 책에 표지 그림이 없으면 그대로 둔다(대체 그림·제목으로 그린 빈 표지는 쓰지 않는다, KOReader 와 같게. 2026-12-02 사용자 결정).
  */
 object LockCover {
     private val main = Handler(Looper.getMainLooper())
@@ -63,7 +63,8 @@ object LockCover {
     }
 
     /**
-     * 맨 앞 책(홈에서 숨긴 책은 빼고)의 표지를 파일에 쓴다. 지난번에 쓴 책·표지·화면 크기와 같으면 쓰지 않는다. 쓰지 못했으면 그 오류, 아니면 null.
+     * 맨 앞 책(홈에서 숨긴 책은 빼고)의 표지를 파일에 쓴다. 지난번에 쓴 책·표지·화면 크기와 같거나 표지 그림이 없으면 쓰지 않는다
+     * (표지가 없으면 남기지 않아 표지가 생기면 쓴다. 그사이 새로 만든 파일은 빈 채로 둔다, KOReader 와 같게). 쓰지 못했으면 그 오류, 아니면 null.
      * 화면 스레드에서 부르지 않는다.
      */
     @Synchronized fun write(context: Context): Throwable? {
@@ -75,7 +76,8 @@ object LockCover {
         if (stamp == prefs.lockCoverWritten) return null
         val png = prefs.lockCoverName.orEmpty().endsWith(".png", ignoreCase = true)
         val written = runCatching {
-            val picture = render(context, book, size.x, size.y)
+            val cover = BookShelf.shareCover(context, book, size.x, gray = false) ?: return null
+            val picture = render(cover, size.x, size.y)
             try {
                 val resolver = context.contentResolver
                 // `wt` 로 비우고 쓴다(앞 그림보다 작아도 끝이 남지 않게). `wt` 를 받지 않는 곳이면 `w`
@@ -96,12 +98,10 @@ object LockCover {
     }
 
     /**
-     * 화면 크기([w]×[h], 세로) 그림: 흰 바탕 가운데에 표지를 화면에 맞춰(비율이 거의 같으면 꽉 채워). 화면 대비 보정·완독 띠는 넣지 않는다(시스템이 그린다).
-     * 표지 그림이 없으면 제목으로 그린 빈 표지([BlankCover]).
+     * 화면 크기([w]×[h], 세로) 그림: 흰 바탕 가운데에 [cover] 를 화면에 맞춰(비율이 거의 같으면 꽉 채워). 화면 대비 보정·완독 띠는 넣지 않는다(시스템이 그린다).
+     * [cover] 는 정리한다.
      */
-    private fun render(context: Context, book: ShelfBook, w: Int, h: Int): Bitmap {
-        val cover = BookShelf.shareCover(context, book, w, gray = false)
-            ?: BlankCover.draw(book.title, book.author, book.app?.let { AppStore.find(context, it)?.label }, w)
+    private fun render(cover: Bitmap, w: Int, h: Int): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(out).apply {
             drawColor(Color.WHITE)
