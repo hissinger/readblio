@@ -1,9 +1,19 @@
 package com.woody.pebbledesk.readers
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.woody.pebbledesk.BookRecorder
+import com.woody.pebbledesk.OpenSteps
+import com.woody.pebbledesk.Seen
+import com.woody.pebbledesk.ShelfBook
+import com.woody.pebbledesk.Target
+import com.woody.pebbledesk.WatchLog
+import org.robolectric.RuntimeEnvironment
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,7 +25,7 @@ import org.robolectric.annotation.Config
  * 26.11 자리는 갤럭시 A23(1080×2408)에서 본 그대로(2026-11-13). 요소 나무 때문에 Robolectric
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [RidiPaperTest.Nodes::class])
 class RidiTest {
     private fun node(
         cls: String, l: Int, t: Int, r: Int, b: Int, text: String? = null, desc: String? = null, id: String? = null,
@@ -104,5 +114,107 @@ class RidiTest {
     @Test fun `서재 표시가 없는 화면(홈·검색 탭)은 읽지 않는다`() {
         val cells = Ridi.shelfCells(root(grid(45, "반딧불이의 혼례, 대여 만료", "반딧불이의 혼례")))
         assertTrue(cells.isEmpty())
+    }
+
+    private fun seal(n: AccessibilityNodeInfo) {
+        for (i in 0 until n.childCount) seal(n.getChild(i))
+        AccessibilityNodeInfo::class.java.getMethod("setSealed", Boolean::class.javaPrimitiveType).invoke(n, true)
+    }
+
+    /** 읽는 화면 메뉴: 머리 아래 제목 줄과 아래 쪽(26.11, 갤럭시 A23 2026-12-02) */
+    private fun viewer(title: String, page: String? = "1 / 24"): ViewerInfo {
+        val r = viewerRoot(title, page)
+        return Ridi.readViewer(AppWindows(r, listOf(r)))
+    }
+
+    private fun id(name: String) = "com.initialcoms.ridi:id/$name"
+
+    /** 읽는 화면: 메뉴가 떠 있으면([title]) 제목 줄과 쪽, 닫혀 있으면 아래 오른쪽 정보 [bottom] 만 */
+    private fun viewerRoot(title: String?, page: String? = "1 / 24", bottom: String? = null) = root(
+        *listOfNotNull(
+            title?.let { node("android.widget.TextView", 0, 224, 1080, 314, it, null, id("reader_title_bar")) },
+            page?.takeIf { title != null }?.let { node("android.widget.TextView", 42, 2078, 140, 2115, it, null, id("reader_toolbar_page_text")) },
+            bottom?.let { node("android.widget.TextView", 900, 2220, 1026, 2260, it, null, id("reader_right_info")) },
+        ).toTypedArray(),
+    ).also(::seal)
+
+    /** 가짜 앱 문맥: 편 책은 [book] 하나, 적힌 진행률·화는 [statuses] */
+    private class Ctx(var book: ShelfBook?) : AppContext {
+        val statuses = mutableListOf<Pair<Int, String>>()
+        var rootNow: AccessibilityNodeInfo? = null
+        override val context: Context = RuntimeEnvironment.getApplication()
+        override val app: ReaderApp get() = Ridi
+        override val recorder: BookRecorder = object : FakeRecorder() {
+            override fun recordedBook(pkg: String) = book
+            override fun status(bookId: String, progress: Int, due: Long, author: String, chapter: String) { statuses += progress to chapter }
+        }
+        override fun opened(seen: Seen, at: Long?, target: Target, coverKey: String?, steps: OpenSteps?): ShelfBook =
+            ShelfBook("id-${seen.title}", seen.title, seen.author, null, 0, chapter = seen.chapter).also { book = it }
+        override fun unknown(at: Long) {}
+        override var unknownOpenAt: Long? = null
+        override val now: Long get() = 1_000_000L
+        override var screen: String? = "com.ridi.books.viewer.reader.epub.EPubReaderActivity"
+        override var viewerOpenedAt: Long? = null
+        override var lastTransition: Long = 0
+        override val lastOpenedAt: Long? = null
+        override val root: AccessibilityNodeInfo? get() = rootNow
+        override fun windows() = AppWindows(rootNow, listOfNotNull(rootNow))
+        override val prefs: SharedPreferences get() = context.getSharedPreferences("ridi_test", Context.MODE_PRIVATE)
+        override fun log(kind: WatchLog.Kind, arg: String, detail: String) {}
+        override fun noWindow() {}
+        override val canShoot = false
+        override fun capture(spots: List<CoverSpot>, retry: Boolean) {}
+        override fun viewerAgain(ms: Long) {}
+        override fun viewerRetry() = false
+        override fun <T> inBackground(work: () -> T, done: (Result<T>) -> Unit) = error("네트워크를 쓰지 않는다")
+    }
+
+    @Test fun `메뉴가 닫힌 웹소설의 아래 % 는 작품에 적지 않는다`() {
+        val ctx = Ctx(ShelfBook("w", "이세계 착각 헌터", "", null, 0, chapter = "1화"))
+        val a = Ridi.newAdapter()
+        ctx.rootNow = viewerRoot(null, bottom = "37%")
+        a.onViewer(ctx)
+        assertTrue(ctx.statuses.isEmpty())
+        // 메뉴를 띄우면 화만
+        ctx.rootNow = viewerRoot("이세계 착각 헌터 2화")
+        a.onViewer(ctx)
+        assertEquals(listOf(-1 to "2화"), ctx.statuses)
+    }
+
+    @Test fun `메뉴가 닫힌 전자책의 아래 % 는 그대로 적는다`() {
+        val ctx = Ctx(ShelfBook("b", "정의란 무엇인가", "", null, 0))
+        ctx.rootNow = viewerRoot(null, bottom = "37%")
+        Ridi.newAdapter().onViewer(ctx)
+        assertEquals(listOf(37 to ""), ctx.statuses)
+    }
+
+    @Test fun `웹소설 한 화는 작품 한 권에 읽는 화로`() {
+        val v = viewer("이세계 착각 헌터 1화")
+        assertEquals("이세계 착각 헌터", v.title)
+        assertEquals("1화", v.chapter)
+        assertEquals(-1, v.progress)
+        assertEquals("이세계 착각 헌터", viewer("이세계 착각 헌터 2화", "1 / 20").title)
+    }
+
+    @Test fun `웹툰 제목의 콜론도 작품 제목에 남는다`() {
+        val v = viewer("록사나 : 여주인공의 오빠를 지키는 방법 112화", null)
+        assertEquals("록사나 : 여주인공의 오빠를 지키는 방법", v.title)
+        assertEquals("112화", v.chapter)
+    }
+
+    @Test fun `전자책·만화 권은 지금처럼 제목 그대로 진행률과`() {
+        val book = viewer("본격 한중일 세계사 1권", "12 / 120")
+        assertEquals("본격 한중일 세계사 1권", book.title)
+        assertEquals("", book.chapter)
+        assertEquals(10, book.progress)
+        assertEquals("정의란 무엇인가", viewer("정의란 무엇인가").title)
+    }
+
+    @Test fun `화로 끝나야 나눈다`() {
+        assertEquals("작품" to "3화", splitEpisode("작품 3화"))
+        assertNull(splitEpisode("3화"))
+        assertNull(splitEpisode("동화"))
+        assertNull(splitEpisode("작품3화"))
+        assertNull(splitEpisode("1화의 비밀"))
     }
 }

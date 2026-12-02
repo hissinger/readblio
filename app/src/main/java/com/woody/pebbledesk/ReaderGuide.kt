@@ -145,7 +145,8 @@ internal object ReaderGuide {
         )),
         App(listOf(R.string.guide_ridi, R.string.guide_ridi_onestore), listOf(Ridi, RidiOneStore), Info(
             listOf(R.string.guide_t_ridi_bottom, R.string.guide_t_ridi_menu),
-            cover = yes(R.string.guide_n_ridi_cover), title = MENU, author = no(R.string.guide_r_ridi_author), progress = YES, due = NO,
+            cover = yes(R.string.guide_n_ridi_cover), title = MENU, author = no(R.string.guide_r_ridi_author),
+            progress = yes(R.string.guide_n_ridi_episode), due = NO, note = R.string.guide_note_ridi_episode,
         )),
         App(listOf(R.string.guide_ridipaper), listOf(RidiPaper), Info(
             listOf(R.string.guide_t_ridipaper_menu, R.string.guide_t_progress_menu),

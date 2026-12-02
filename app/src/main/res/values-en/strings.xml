@@ -467,6 +467,8 @@
     <string name="guide_n_resume_cover">For resumed books, added when you return to the shelf</string>
     <string name="guide_n_aladin_title">For books opened in grid view or resumed, added when you open the menu</string>
     <string name="guide_n_ridi_cover">For books opened without the shelf, added when you return to the shelf</string>
+    <string name="guide_n_ridi_episode">For web novels and webtoons, the episode shown in the menu (1화) instead of %</string>
+    <string name="guide_note_ridi_episode">A web novel or webtoon is one book (episodes don\'t become separate books).</string>
     <string name="guide_added_ridipaper_recent">Added once the book shows in the \'Recently viewed\' bar at the bottom of My library</string>
     <string name="guide_n_yes24ebook_cover">Added once the book shows in My Library for about 2 seconds</string>
     <string name="guide_n_yes24lib_title">For books opened from a library page, added when you open the menu</string>

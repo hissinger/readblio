@@ -10,6 +10,9 @@ import android.view.accessibility.AccessibilityNodeInfo
  * 자르지 않는다. 서재는 26.10 까지 `libraryGnbMenus` 로, 26.11 부터(`모든 책장`: 최근 본·구매 목록·…) 머리 글자로 알아본다. 표지는 서재가 멈췄을 때만 자른다: 바로 자르기([eagerCovers])는 누른 순간에 찍게 되는데, 받지 않은 책의 `이어보기`·책 메뉴는
  * 서재 위에 어두운 막을 깔고 그 막이 화면 트리에 늦게 들어와 어두운 표지가 잘렸다(2026-10-21).
  * 진행률은 뷰어 설정의 '하단 좌/우 정보 표시'를 켜면 아래 좌·우(`15 / 640`, `2%`), 꺼 두면 메뉴의 쪽(`14 / 626`).
+ * 웹소설(EPub 화면)·웹툰(`WebtoonReaderActivity`)은 한 화가 한 권이라 메뉴 제목이 `작품 1화` 다(26.11, 갤럭시 A23 2026-12-02):
+ * 작품 하나를 한 책으로 두고 화를 % 대신 읽는 화([ViewerInfo.chapter])로 적는다([splitEpisode]). 화 안의 쪽·% 는 작품의 진행률이 아니라 버린다
+ * (메뉴가 닫혀 제목 없이 아래 % 만 보일 때도, 편 책이 화로 읽는 작품이면 [RidiReader]).
  * 원스토어판(`com.ridi.books.onestore`, '리디 완전판')은 패키지만 다르고 코드는 같다고 본다 **(미확인)**.
  */
 open class RidiSpec(pkg: String) : ReaderApp(
@@ -19,6 +22,7 @@ open class RidiSpec(pkg: String) : ReaderApp(
         "com.ridi.books.viewer.reader.epub.EPubReaderActivity",
         "com.ridi.books.viewer.reader.pagebased.pdf.PDFReaderActivity",
         "com.ridi.books.viewer.reader.pagebased.comic.ComicBookReaderActivity",
+        "com.ridi.books.viewer.reader.pagebased.comic.webtoon.WebtoonReaderActivity",
     ),
     titles = emptyList(), thumbs = emptyList(), coverOverlays = listOf(DOWNLOAD), authors = emptyList(), progress = null, due = null,
     viewerProgress = listOf("reader_right_info", "reader_left_info", "reader_toolbar_page_text"), viewerTitle = "reader_title_bar",
@@ -27,6 +31,15 @@ open class RidiSpec(pkg: String) : ReaderApp(
 
     /** 26.10 부터 제목은 머리 아래 줄(`reader_title_bar`)에 있고 머리의 `title` 은 비어 있다(EPub·만화 모두). 그 전 판은 `title`. */
     override val viewerTitleIds get() = listOfNotNull(viewerTitle, "title")
+
+    override fun newAdapter(): ReaderAdapter = RidiReader(this)
+
+    /** 웹소설·웹툰 한 화(`이세계 착각 헌터 1화`)는 작품 제목과 읽는 화로 나눈다. 전자책·만화 권(`… 1권`)은 그대로 */
+    override fun readViewer(windows: AppWindows): ViewerInfo {
+        val shown = super.readViewer(windows)
+        val (work, episode) = shown.title?.let(::splitEpisode) ?: return shown
+        return ViewerInfo(work, shown.author, -1, chapter = episode)
+    }
 
     /**
      * 요소 이름이 없는 서재: 설명이 그 안의 글자(제목)로 시작하고 표지 모양 그림이 든 묶음이 책 칸이다.
@@ -95,6 +108,27 @@ open class RidiSpec(pkg: String) : ReaderApp(
         return Cell(t, "", percent(body.removePrefix(head)), -1, thumb ?: return null, cell.bounds())
     }
 }
+
+/**
+ * 메뉴가 닫힌 읽는 화면은 제목 없이 아래 좌·우 정보(`2%`)만 보인다. 편 책이 화로 읽는 작품(웹소설·웹툰)이면 그 % 는 화 안의 것이라 적지 않는다
+ * (작품에 남으면 나간 책 목록에서 읽는 화 대신 보인다). 그 밖은 바탕 그대로
+ */
+private class RidiReader(app: RidiSpec) : ScreenReader(app) {
+    override fun onViewer(ctx: AppContext) {
+        val shown = readShown(ctx) ?: return
+        if (shown.title == null && ctx.recorder.recordedBook(ctx.pkg)?.chapter?.isNotEmpty() == true) return
+        logShown(ctx, shown)
+        retryProgress(ctx, shown.progress)
+        recordShown(ctx, shown)
+    }
+}
+
+/** 메뉴 제목 `작품 제목 12화` → 작품 제목·`12화`. 화로 끝나지 않으면 null */
+internal fun splitEpisode(text: String): Pair<String, String>? =
+    EPISODE.matchEntire(text.trim())?.let { it.groupValues[1].trim() to it.groupValues[2] }
+
+/** 웹소설·웹툰 한 화의 메뉴 제목: 작품 제목, 빈칸, `<번호>화` */
+private val EPISODE = Regex("(.*\\S)\\s+(\\d+화)")
 
 /** 서재 표시 요소(내 서재 머리). 이름에 `패키지:id/` 가 없어 이름으로 찾기가 안 되어 훑으면서 본다. */
 private const val SHELF_MARKER = "libraryGnbMenus"
