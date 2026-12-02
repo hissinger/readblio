@@ -366,7 +366,7 @@
     <string name="wallpaper_remove">Remove picture</string>
     <string name="wallpaper_strength">Strength</string>
     <string name="wallpaper_hint">The picture fills the whole Home background, blended with white. Pick a strength that keeps the text easy to read.</string>
-    <string name="lock_screen_pictures">Lock screen pictures</string>
+    <string name="lock_screen_pictures">Lock screen</string>
     <string name="lock_screen_cover_on">Cover</string>
     <string name="lock_screen_art_on">Overlay</string>
     <string name="lock_cover_section">Book cover</string>
