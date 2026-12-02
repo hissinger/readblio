@@ -301,6 +301,20 @@ class HomePrefs(context: Context) {
         get() = sp.getString("screen_art_folder", null)
         set(v) = sp.edit().putString("screen_art_folder", v).apply()
 
+    /** 잠금 화면 표지([LockCover])를 쓸 그림 파일(시스템 파일 고르기로 받은 문서 주소, 고르지 않았으면 null)과 그 이름 */
+    var lockCoverUri: String?
+        get() = sp.getString("lock_cover_uri", null)
+        set(v) = sp.edit().putString("lock_cover_uri", v).apply()
+
+    var lockCoverName: String?
+        get() = sp.getString("lock_cover_name", null)
+        set(v) = sp.edit().putString("lock_cover_name", v).apply()
+
+    /** 잠금 화면 표지에 마지막으로 쓴 책·표지·화면 크기(같으면 다시 쓰지 않는다) */
+    var lockCoverWritten: String?
+        get() = sp.getString("lock_cover_written", null)
+        set(v) = sp.edit().putString("lock_cover_written", v).apply()
+
     /** 앞 쪽·다음 쪽 페이지 버튼의 키 코드([PageKeys]). 0 이면 정하지 않음(처음은 둘 다 없음). */
     var pageKeyPrev: Int
         get() = sp.getInt("page_key_prev", 0)

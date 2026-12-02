@@ -1061,12 +1061,17 @@ object BookShelf {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) throw IOException("not an image")
         writeAtomically(coverFile(context, id)) { it.writeBytes(bytes) }
+        LockCover.changed(context)
     }
 
     private fun dropFiles(context: Context, id: String) {
         coverFile(context, id).delete()
         dir(context).listFiles { f -> f.name.startsWith("${id}_") }?.forEach { it.delete() }
+        LockCover.changed(context)
     }
+
+    /** 표지 그림 파일이 바뀌었는지 볼 값(수정 시각·크기, 없으면 0@0). 잠금 화면 표지([LockCover])가 다시 쓸지 정한다 */
+    fun coverStamp(context: Context, id: String): String = coverFile(context, id).let { "${it.lastModified()}@${it.length()}" }
 
     @Synchronized fun moveToFront(context: Context, id: String) {
         val books = list(context)
@@ -1219,6 +1224,7 @@ object BookShelf {
             }
         }
         cached = books
+        LockCover.changed(context)
     }
 
     /** 예전(한 권만 저장하던) now_reading/ 을 목록의 첫 책으로 옮긴다. 그때의 읽고 있는 앱을 그 책의 앱으로. */

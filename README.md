@@ -21,6 +21,7 @@ Formerly Pebble Desk (up to 1.8.1).
 - **Made for E Ink**: black and white, no animation, pages instead of scrolling, and only what changed is redrawn. To turn pages with hardware buttons (volume keys, page buttons), press the buttons you want in Settings.
 - **Display**: text size 70–150% and line spacing 80–150%, six color themes for color E Ink, icon packs (such as Arcticons) with per-app icons, landscape and tall (bar-shaped) screens.
 - **Home background picture**: put your own picture behind Home and adjust how strong it shows (gray on black-and-white themes).
+- **Lock screen cover**: keeps writing the cover of the book you're reading to a picture file you choose. Set that file as your device's lock screen picture and the lock screen changes when you switch books (on devices that read the file again).
 - **Devices**: designed for the Crema Pebble; other Android E Ink devices (BOOX, Meebook and others) are scaled to the same width.
 - **Stays on the device**: your log is never sent anywhere. Updates install from inside the app.
 
