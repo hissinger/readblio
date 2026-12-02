@@ -601,6 +601,20 @@ jadx --no-res -d src/framework fs/system/system/framework/framework.jar
 - **앱 안내**(1.7.8): BOOX(`com.onyx` 런처)면 ⑭ 시작하기 자동 추가 단계·홈 `꺼져 있습니다` 창·설정 › 독서 › 읽는 책 자동 추가 창에 위 설정 안내와 `E-Ink 센터 열기`(DESIGN.md › BOOX 백그라운드 강제 종료). 버튼은 SystemUI `EACActionReceiver`(권한 없이 등록)에 `com.onyx.SHOW_EAC_SETTINGS_VIEW_REQUEST` + extra `args_component`(이 앱 화면, `ComponentName.flattenToString`)를 보내 `EInkCenterUI.showEinkCenterEditMainView` 로 그 앱의 E-Ink 센터 편집 화면을 연다(`Device.openBooxOptimization`). 실기기에서 열리는지 **(미확인)**. 에뮬레이터(빈 `com.onyx` 앱을 깔아 BOOX 로 보이게)에서는 안내가 보이고 버튼을 눌러도 오류가 없는 것까지 봤다.
 - **4.0 계열은 다르다**: Palma 4.0.2 에는 시간을 고르는 `백그라운드에서 활성화 상태` 가 없고(런처 최적화의 체크 `백그라운드 실행 허용합니다` 만), 강제 종료는 얼리기 대상 앱의 30초뿐이었다. 그런 펌웨어에서는 이 안내의 메뉴가 없을 수 있다. Leaf2 4.0·Poke6 3.5.4·Palma2 4.2·Tab Ultra C Pro 4.2.1 펌웨어는 이 점을 맞춰 보지 않았다.
 
+### 슬립·종료 그림 (2026-12-02, Faust5 3.3.2 펌웨어로 확인)
+
+KOReader 의 Cover image 플러그인을 BOOX 에서 쓰는 방법(책 표지를 `Pictures/cover.png` 에 덮어쓰고 그 파일을 대기 화면으로 고르기)이 실제로 되는지 보려고 펌웨어를 풀었다. 펌웨어는 `Faust5` `2024-10-30_19-58_3.3.2-mc_66eb9c9c4`(안드로이드 11)이다.
+
+- **고른 그림은 시스템 쪽 폴더로 복사된다**: BOOX 런처(`com.onyx`)의 기종 설정 `res/raw/faust5.json`(다른 기종도 같은 모양)에 다음 값이 있다.
+  - 대기 화면: `screensaverConfig {targetDir: "/data/local/assets/images", targetName: "standby-", targetFormat: ".png", initialNum: 1, totalNum: 5, rotateDegrees: 270}`
+  - 종료 화면: `shutdownImageConfig {targetDir: "/data/local/assets/images", targetName: "shutdown"}`
+  - 충전 중 종료 화면: `chargerShutdownImageConfig {targetDir: "/onyxconfig", targetName: "charger_shutdown"}`
+- **복사는 고를 때 한 번만 한다**: 대기 화면으로 고르면(`SetAsScreensaverWithIndexAction` → `ScreenSaverRequest`) 원본을 읽어 화면 크기에 맞추고 270° 돌린다. 그것을 `standby-N.png` 로 저장한 뒤 `update_standby_pic` 를 방송한다. 원본 경로를 기억하거나 감시하는 코드(FileObserver 등)는 찾지 못했다. 그래서 이 판에서는 `Pictures/cover.png` 를 덮어써도 대기 화면이 바뀌지 않을 것으로 보이고, 다시 골라야 한다 **(추정)**.
+  - 웹의 말도 엇갈린다. svartling.net 은 BOOX 는 저절로 바뀐다고 했고, wallpaperScreensaver.koplugin README 는 펌웨어에 따라 다시 골라야 할 수 있다고 했다. 4.x 펌웨어는 맞춰 보지 않았다.
+- **다른 앱이 직접 쓸 수 있는지**: `init.rc` 가 `/data/local/assets` 를 `0777 system system` 으로 만든다. `images` 폴더는 런처가 실행 중에 만들고, 그 폴더의 SELinux 라벨은 vendor 정책에 있는데 vendor 이미지는 보지 않았다. 일반 앱이 쓸 수 있는지는 **(미확인)**. 기본 그림은 `/system/media/standby-1~5.png`·`shutdown-default.png` 에 있다.
+- **실기기 답(2026-12-02, r/OnyxBooxC69 댓글)**: C69(`C69_M_STAR`, 안드로이드 11, 펌웨어 `2023-07-20_17-44_3.2.2-bridge`, Onyx 가 다른 회사에 만들어 준 OEM 기기) 사용자 한 명은 KOReader 에서 다른 책을 열면 잠금 화면이 저절로 바뀐다고 했다. 종료 화면은 시험하지 않았다고 했다. 같은 글의 작성자는 잠금 화면과 종료 화면을 따로 정해야 한다고 했는데, 처음 한 번씩만 정하면 된다는 뜻인지 책마다 다시 정해야 한다는 뜻인지는 **(미확인)**. 위 3.3.2 코드 분석(고를 때 한 번 복사)과 맞지 않는다. C69 3.2.2 는 다른 방식일 수 있는데, C69 펌웨어는 업데이트 서버(C69·C69_M_STAR 로 물으면 빈 답)에도 `BooxKeys.csv` 에도 없어 맞춰 보지 못했다.
+- **고르는 화면**: 런처의 `ScreenMainActivity`(대기 화면 앱)는 exported 가 아니다. `android.intent.action.SET_WALLPAPER` 를 받는 `WallpaperActivity` 는 바탕화면용이다.
+
 ## 리디페이퍼 4 (RIDIPAPER 4)
 
 리디의 7인치 리더(2022-04 출시). 사용자가 Pebble Desk 1.5.12 를 기본 홈으로 하지 않고 쓰는 중이다(2026-10-23 기기 정보 사진).

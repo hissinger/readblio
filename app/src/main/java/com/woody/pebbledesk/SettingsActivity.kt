@@ -37,7 +37,7 @@ class SettingsActivity : EinkActivity() {
     private lateinit var guide: PagedBlocks
     /**
      * 어느 화면인가: 설정(null), 독서([PAGE_READING]), 자동 추가 안내([PAGE_GUIDE]), 그 앱 하나의 안내([PAGE_GUIDE_APP]),
-     * 화면([PAGE_DISPLAY]), 글자 · 간격([PAGE_TEXT]), 페이지 버튼([PAGE_KEYS]), 배경 사진([PAGE_WALLPAPER])
+     * 화면([PAGE_DISPLAY]), 글자 · 간격([PAGE_TEXT]), 페이지 버튼([PAGE_KEYS]), 배경 사진([PAGE_WALLPAPER]), 잠금 화면 그림([PAGE_LOCK_SCREEN])
      */
     private val page by lazy { intent.getStringExtra(EXTRA_PAGE) }
     /** 앱 안내 화면의 앱 */
@@ -56,7 +56,7 @@ class SettingsActivity : EinkActivity() {
             PAGE_TEXT -> getString(R.string.text_spacing)
             PAGE_KEYS -> getString(R.string.page_keys)
             PAGE_WALLPAPER -> getString(R.string.wallpaper)
-            PAGE_SCREEN_ART -> getString(R.string.screen_art)
+            PAGE_LOCK_SCREEN -> getString(R.string.lock_screen_pictures)
             else -> getString(R.string.settings)
         }
         val titleRow = titleRow(title) { finish() }
@@ -101,7 +101,7 @@ class SettingsActivity : EinkActivity() {
             PAGE_TEXT -> renderText()
             PAGE_KEYS -> renderPageKeys()
             PAGE_WALLPAPER -> renderWallpaper()
-            PAGE_SCREEN_ART -> renderScreenArt()
+            PAGE_LOCK_SCREEN -> renderLockScreen()
             else -> {
                 render()
                 Update.onChange = { renderUpdate(); updates.onChange(); showLatest() }
@@ -133,9 +133,15 @@ class SettingsActivity : EinkActivity() {
 
         // 화면(글자 · 간격 · 색 · 앱 아이콘 · 시계)은 하위 화면에 모아 첫 화면을 짧게 둔다(줄 간격을 키워도 잘리지 않게).
         row(getString(R.string.section_display), null, next = true) { open(PAGE_DISPLAY) }
-        // 투명배경이미지: 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01 사용자 결정). 읽는 화면 단추를 켰고 그림·폴더를 다 골랐으면 `켜짐`
-        val art = ScreenArt.ready(this)
-        row(getString(R.string.screen_art), getString(if (art) R.string.on else R.string.off), on = art, next = true) { open(PAGE_SCREEN_ART) }
+        // 잠금 화면 그림(책 표지 · 투명배경이미지): 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01·12-02 사용자 결정).
+        // 값은 켜진 것만(`표지 · 투명`), 둘 다 아니면 `꺼짐`. 표지는 파일을 골랐으면, 투명은 읽는 화면 단추를 켰고 그림·폴더를 다 골랐으면 켜짐
+        val lockOn = listOfNotNull(
+            getString(R.string.lock_screen_cover_on).takeIf { LockCover.name(this) != null },
+            getString(R.string.lock_screen_art_on).takeIf { ScreenArt.ready(this) },
+        )
+        row(getString(R.string.lock_screen_pictures), lockOn.joinToString(" · ").ifEmpty { getString(R.string.off) }, on = lockOn.isNotEmpty(), next = true) {
+            open(PAGE_LOCK_SCREEN)
+        }
         // 언어는 첫 화면에 둔다(다른 언어 화면에서도 바로 찾게). 언어 이름은 바꾸지 않는다(어느 언어에서도 알아볼 수 있게).
         // 기기 언어 따르기는 지금 보이는 언어를 괄호로(`시스템(한국어)`). 바꾸면 이 화면부터 다시 만든다(onResume).
         val choices = listOf(AppLanguage.SYSTEM, AppLanguage.KOREAN, AppLanguage.ENGLISH)
@@ -536,6 +542,7 @@ class SettingsActivity : EinkActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PICK_ART_OVERLAY || requestCode == PICK_ART_FOLDER) return onScreenArtResult(requestCode, resultCode, data)
+        if (requestCode == PICK_LOCK_COVER) return onLockCoverResult(resultCode, data)
         if (requestCode != PICK_WALLPAPER) return
         val uri = PickImage.uri(data)
         if (uri == null) { PickImage.noUri(resultCode, data)?.let { pictureFailed(it) }; return }
@@ -548,18 +555,43 @@ class SettingsActivity : EinkActivity() {
     }
 
     /**
-     * 투명배경이미지 화면([ScreenArt]): 단추 보이기, 투명 그림(고르기·바꾸기), 저장할 폴더, 아래에 설명.
+     * 잠금 화면 그림 화면(2026-12-02 사용자 결정으로 두 기능을 한 화면에): 위에 `책 표지`([LockCover]), 아래에 `투명배경이미지`([ScreenArt]) 묶음.
+     * 가로 화면이면 두 묶음을 왼쪽·오른쪽 칸에.
+     */
+    private fun renderLockScreen() {
+        list.removeAllViews()
+        val right = splitColumns()
+        renderLockCover()
+        col = right
+        renderScreenArt()
+    }
+
+    /**
+     * 책 표지 묶음([LockCover]): 파일(새로 만들기 · 있는 파일 고르기), 고른 뒤에는 그만 쓰기, 아래에 설명.
+     * 파일 이름은 KOReader 처럼 사용자가 정한다(확장자가 `.png` 면 PNG, 그 밖은 JPEG 으로 쓴다).
+     */
+    private fun renderLockCover() {
+        section(getString(R.string.lock_cover_section))
+        col.addView(hline(1))
+        val name = LockCover.name(this)
+        row(getString(R.string.lock_cover_file), name ?: getString(R.string.none), on = name != null, next = true, last = name == null) {
+            Sheet(this).header(getString(R.string.lock_cover_file))
+                .item(getString(R.string.lock_cover_new)) { pickLockCover(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/jpeg").putExtra(Intent.EXTRA_TITLE, LOCK_COVER_NAME)) }
+                .item(getString(R.string.lock_cover_existing)) { pickLockCover(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")) }
+                .show()
+        }
+        if (name != null) row(getString(R.string.lock_cover_stop), null, last = true) { LockCover.clear(this); renderLockScreen() }
+        hint(R.string.lock_cover_hint)
+    }
+
+    /**
+     * 투명배경이미지 묶음([ScreenArt]): 단추 보이기, 투명 그림(고르기·바꾸기), 저장할 폴더, 아래에 설명.
      * 단추는 셋을 다 고르고 켜야 뜬다(빠진 것이 있으면 `단추 보이기` 아래에 무엇이 빠졌는지). 안드로이드 10 까지는 설명만.
      */
     private fun renderScreenArt() {
-        list.removeAllViews()
-        col = list
-        if (!ScreenArt.supported) {
-            col.addView(text(keepWords(getString(R.string.screen_art_unsupported)), 15f, color = Ui.GRAY, lines = 3).apply {
-                setPadding(dp(Ui.MARGIN), dp(10), dp(Ui.MARGIN), 0)
-            })
-            return
-        }
+        section(getString(R.string.screen_art))
+        col.addView(hline(1))
+        if (!ScreenArt.supported) return hint(R.string.screen_art_unsupported)
         val hasOverlay = ScreenArt.hasOverlay(this)
         val folder = ScreenArt.folderName(this)
         val missing = when {
@@ -568,7 +600,7 @@ class SettingsActivity : EinkActivity() {
             !ReaderWatchService.isEnabled(this) -> getString(R.string.screen_art_need_service)
             else -> null
         }
-        toggle(getString(R.string.screen_art_button), prefs.screenArtButton, hint = missing?.takeIf { prefs.screenArtButton }, redraw = ::renderScreenArt) {
+        toggle(getString(R.string.screen_art_button), prefs.screenArtButton, hint = missing?.takeIf { prefs.screenArtButton }, redraw = ::renderLockScreen) {
             prefs.screenArtButton = it
             ReaderWatchService.refreshScreenArt()
         }
@@ -576,8 +608,13 @@ class SettingsActivity : EinkActivity() {
             pickArt()
         }
         row(getString(R.string.screen_art_folder), folder ?: getString(R.string.none), on = folder != null, next = true, last = true) { pickArtFolder() }
-        col.addView(text(keepWords(getString(R.string.screen_art_hint)), 15f, color = Ui.GRAY, lines = 8).apply {
-            setPadding(dp(Ui.MARGIN), dp(10), dp(Ui.MARGIN), 0)
+        hint(R.string.screen_art_hint)
+    }
+
+    /** 묶음 아래 회색 설명(영어·가로 화면의 반 폭·큰 글자에서도 끝까지 보이게 줄 수를 넉넉히) */
+    private fun hint(res: Int) {
+        col.addView(text(keepWords(getString(res)), 15f, color = Ui.GRAY, lines = HINT_LINES).apply {
+            setPadding(dp(Ui.MARGIN), dp(10), dp(Ui.MARGIN), dp(8))
         })
     }
 
@@ -607,7 +644,7 @@ class SettingsActivity : EinkActivity() {
             prefs.screenArtFolder?.let { old -> if (old != tree.toString()) runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) } }
             prefs.screenArtFolder = tree.toString()
             ReaderWatchService.refreshScreenArt()
-            renderScreenArt()
+            renderLockScreen()
             return
         }
         val uri = PickImage.uri(data)
@@ -615,10 +652,30 @@ class SettingsActivity : EinkActivity() {
         Bg.run({ ScreenArt.saveOverlay(this, uri) }) { result ->
             if (isFinishing || isDestroyed) return@run
             ReaderWatchService.refreshScreenArt()
-            renderScreenArt()
+            renderLockScreen()
             result.exceptionOrNull()?.let { e -> pictureFailed(PickImage.failed(uri, e)) }
         }
     }
+
+    /** 시스템 파일 고르기 창(새 파일 만들기·있는 파일). 고른 파일은 다시 켜도 쓸 수 있게 권한을 남긴다([LockCover.choose]). */
+    private fun pickLockCover(intent: Intent) {
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        if (runCatching { startActivityForResult(intent, PICK_LOCK_COVER) }.isFailure) lockCoverFailed("no file picker")
+    }
+
+    /** 고른 파일을 받아 바로 맨 앞 책 표지를 쓴다(큰 표지를 줄여 쓰므로 뒤에서). 권한을 받지 못하거나 쓰지 못하면 진단 한 줄 */
+    private fun onLockCoverResult(resultCode: Int, data: Intent?) {
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        Bg.run({ LockCover.choose(this, uri) }) { result ->
+            if (isFinishing || isDestroyed) return@run
+            renderLockScreen()
+            result.exceptionOrNull()?.let { e -> lockCoverFailed("${uri.authority} · ${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}") }
+        }
+    }
+
+    private fun lockCoverFailed(detail: String) = Sheet(this).header(getString(R.string.lock_cover_failed), detail).show()
 
     /** 사진을 열지 못했을 때: 제목 아래 회색 진단 한 줄(사진으로 받아 원인을 가린다) */
     private fun pictureFailed(detail: String) = Sheet(this).header(getString(R.string.picture_failed), detail).show()
@@ -869,9 +926,14 @@ class SettingsActivity : EinkActivity() {
         private const val PAGE_KEYS = "page_keys"
         private const val PAGE_WALLPAPER = "wallpaper"
         private const val PICK_WALLPAPER = 1
-        private const val PAGE_SCREEN_ART = "screen_art"
+        private const val PAGE_LOCK_SCREEN = "lock_screen"
         private const val PICK_ART_OVERLAY = 2
         private const val PICK_ART_FOLDER = 3
+        private const val PICK_LOCK_COVER = 4
+        /** 새로 만들 때 처음 이름(KOReader 의 기본 `cover.jpg` 와 같게) */
+        private const val LOCK_COVER_NAME = "cover.jpg"
+        /** 잠금 화면 그림 묶음 설명의 최대 줄 수 */
+        private const val HINT_LINES = 16
         /** 설정 줄 이름 글자(sp) */
         private const val ROW_LABEL_SP = 22f
         private const val PAGE_READING = "reading"
