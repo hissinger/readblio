@@ -14,6 +14,7 @@ import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -348,6 +349,9 @@ class ReadingActivity : EinkActivity() {
         }
     }
 
+    /** 달력·그래프가 보여 주는 4주의 첫날(넘긴 곳). 날을 고쳐 다시 그려도 그 4주에 머문다. */
+    private var calStart: LocalDate? = null
+
     /** 이번 주의 첫날(설정의 한 주 시작 요일). 달력·이번 주 합계·이번 주 책별이 모두 따른다. */
     private fun startOfWeek(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(prefs.firstDayOfWeek))
 
@@ -369,6 +373,10 @@ class ReadingActivity : EinkActivity() {
         val cal = RingCalendar(context, latest, today, since, WEEKS, progress, grow)
         // 그래프는 달력 자리에 겹쳐 두고 달력 높이를 그대로 쓴다(달력은 숨길 때 INVISIBLE 로 자리를 지킨다).
         val graph = ReadingGraph(context, latest, today, since, WEEKS, goalMs, { days.total(it) }, { progress(it) >= 1f }, grow)
+        // 날(링·막대)을 누르면 그날 책별 시간(지난날은 고치기·책 추가, [showReadingDay]). 고치면 화면을 다시 그린다(넘겨 둔 4주는 그대로).
+        val onDay = { day: LocalDate -> showReadingDay(day) { render() } }
+        cal.onDay = onDay
+        graph.onDay = onDay
         val toggle = text("", 13f, Ui.bold)
         fun showView() {
             val graphOn = prefs.readingGraph
@@ -396,6 +404,7 @@ class ReadingActivity : EinkActivity() {
         val shortFmt = DateTimeFormatter.ofPattern("M/d", locale)
         val shortYearFmt = DateTimeFormatter.ofPattern("yyyy/M/d", locale)
         fun show(start: LocalDate) {
+            calStart = start
             cal.start = start
             graph.start = start
             val end = start.plusDays(WEEKS * 7L - 1)
@@ -411,7 +420,8 @@ class ReadingActivity : EinkActivity() {
             prev.setOnClickListener { if (canPrev) show(start.minusWeeks(WEEKS.toLong())) }
             next.setOnClickListener { if (canNext) show(start.plusWeeks(WEEKS.toLong())) }
         }
-        show(latest)
+        // 다시 그릴 때(날을 고친 뒤) 넘겨 둔 4주를 그대로. 그 범위가 기록 시작 전·이번 주 뒤면 최근 4주.
+        show(calStart?.takeIf { it >= since.minusWeeks(WEEKS.toLong()) && it <= latest && it.dayOfWeek == latest.dayOfWeek } ?: latest)
         // 가로는 제목 줄 높이도 기준 크기 글자로 고정한다(키운 글자에 달력이 밀려 내려가지 않게)
         val headerH = if (fill) Ui.atBaseText { arrow("‹").run { measure(0, 0); measuredHeight } } + dp(6) else WRAP
         addView(hbox().apply {
@@ -655,6 +665,24 @@ private class RingCalendar(
     private val todayPaint = context.calPaint(11f, Ui.bold, Color.WHITE)
     private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
 
+    /** 기록이 있는 날(기록 시작일~오늘)의 링을 누르면 부를 일 */
+    var onDay: ((LocalDate) -> Unit)? = null
+    private val taps = DayTaps(this, { onDay }, { x, y -> dayAt(x, y) }) { it in since..today }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = taps.onTouch(event) || super.onTouchEvent(event)
+
+    override fun performClick(): Boolean = super.performClick()
+
+    /** [x],[y] 자리의 날(요일 줄·칸 밖이면 null). 칸 나누기는 [onDraw] 와 같다. */
+    private fun dayAt(x: Float, y: Float): LocalDate? {
+        val cw = (width - 2 * margin) / 7
+        val slotH = maxOf(rowH, (height - weekdayH) / weeks)
+        val col = ((x - margin) / cw).toInt()
+        val row = ((y - weekdayH) / slotH).toInt()
+        if (x < margin || y < weekdayH || col !in 0..6 || row !in 0 until weeks) return null
+        return start.plusDays(row * 7L + col)
+    }
+
     /** 높이가 정해져 오면(가로 화면에서 남는 높이를 채울 때) 그 높이, 아니면 [ringCalendarHeight] */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), calendarHeight(context, weeks, heightMeasureSpec))
@@ -759,6 +787,21 @@ private class ReadingGraph(
     /** `목표 30분` 뒤의 흰 바탕 */
     private val labelBg = Paint().apply { color = Color.WHITE }
 
+    /** 기록이 있는 날(기록 시작일~오늘)의 막대 자리를 누르면 부를 일 */
+    var onDay: ((LocalDate) -> Unit)? = null
+    private val taps = DayTaps(this, { onDay }, { x, _ -> dayAt(x) }) { it in since..today }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = taps.onTouch(event) || super.onTouchEvent(event)
+
+    override fun performClick(): Boolean = super.performClick()
+
+    /** [x] 자리의 날(막대 칸, [onDraw] 와 같은 나누기. 칸 밖이면 null) */
+    private fun dayAt(x: Float): LocalDate? {
+        val n = weeks * 7
+        val i = ((x - margin) / ((width - 2 * margin) / n)).toInt()
+        return if (x < margin || i !in 0 until n) null else start.plusDays(i.toLong())
+    }
+
     private fun Canvas.centerText(s: String, cx: Float, cy: Float, p: Paint) = drawText(s, cx, cy - (p.ascent() + p.descent()) / 2, p)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -830,5 +873,34 @@ private class ReadingGraph(
             canvas.drawRect(margin, base + goalLabelPaint.ascent() - pad, margin + goalLabelPaint.measureText(label) + 2 * pad, base + goalLabelPaint.descent(), labelBg)
             canvas.drawText(label, margin + pad, base, goalLabelPaint)
         }
+    }
+}
+
+/**
+ * 달력·그래프의 날 누르기: 손을 뗀 자리가 누른 자리 가까이(밀기가 아니면)이고 그 날이 [allowed] 면 [onDay].
+ * 부를 일이 없으면 터치를 받지 않는다(그리기만 하는 뷰 그대로).
+ */
+private class DayTaps(
+    private val view: View,
+    private val onDay: () -> ((LocalDate) -> Unit)?,
+    private val dayAt: (Float, Float) -> LocalDate?,
+    private val allowed: (LocalDate) -> Boolean,
+) {
+    private var downX = 0f
+    private var downY = 0f
+    private val slop = android.view.ViewConfiguration.get(view.context).scaledTouchSlop
+
+    fun onTouch(e: MotionEvent): Boolean {
+        val tap = onDay() ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_UP -> {
+                if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) return true
+                val day = dayAt(downX, downY)?.takeIf(allowed) ?: return true
+                view.performClick()
+                tap(day)
+            }
+        }
+        return true
     }
 }
