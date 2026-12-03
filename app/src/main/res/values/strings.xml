@@ -376,6 +376,7 @@
     <string name="lock_cover_file">파일</string>
     <string name="lock_cover_new">새 파일 만들기</string>
     <string name="lock_cover_existing">있는 파일 고르기</string>
+    <string name="lock_cover_info">제목 · 진행률</string>
     <string name="lock_cover_stop">그만 쓰기</string>
     <string name="lock_cover_failed">파일에 쓰지 못했습니다</string>
     <string name="lock_cover_hint">1. 위 파일에서 표지를 쓸 그림 파일을 고릅니다.\n2. 기기 설정에서 그 파일을 잠금 화면이나 종료 화면 그림으로 고릅니다(둘 다 쓰려면 각각).\n\n맨 앞 책이 바뀌면 이 파일이 그 책 표지로 바뀝니다. 기기가 그림을 따로 복사해 두면 잠금 화면은 바뀌지 않습니다.\n\n표지가 깔끔하지 않으면 책 상세의 책 정보 고치기에서 바꾸세요.</string>

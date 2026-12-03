@@ -373,6 +373,7 @@
     <string name="lock_cover_file">File</string>
     <string name="lock_cover_new">Create a new file</string>
     <string name="lock_cover_existing">Choose an existing file</string>
+    <string name="lock_cover_info">Title · progress</string>
     <string name="lock_cover_stop">Stop using</string>
     <string name="lock_cover_failed">Couldn\'t write to the file</string>
     <string name="lock_cover_hint">1. Under File, choose a picture file for the cover.\n2. In your device settings, set that file as the lock screen or power-off picture (each one separately).\n\nWhen the first book on Home changes, this file gets that book\'s cover. If your device keeps its own copy of the picture, the lock screen won\'t change.\n\nIf a cover looks rough, change it from Edit book info on the book\'s details.</string>

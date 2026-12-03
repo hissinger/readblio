@@ -155,6 +155,7 @@ class SettingsActivity : EinkActivity() {
             choose(getString(R.string.language), choices.map(::languageName), choices.indexOf(prefs.language)) {
                 if (choices[it] != prefs.language) {
                     prefs.language = choices[it]
+                    LockCover.changed(this) // 잠금 화면 표지의 제목 · 진행률 글자도 새 언어로
                     recreate()
                 }
             }
@@ -580,7 +581,15 @@ class SettingsActivity : EinkActivity() {
                 .item(getString(R.string.lock_cover_existing)) { pickLockCover(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")) }
                 .show()
         }
-        if (name != null) row(getString(R.string.lock_cover_stop), null, last = true) { LockCover.clear(this); renderLockScreen() }
+        if (name != null) {
+            val info = prefs.lockCoverInfo
+            row(getString(R.string.lock_cover_info), getString(if (info) R.string.on else R.string.off), on = info) {
+                prefs.lockCoverInfo = !info
+                LockCover.changed(this)
+                renderLockScreen()
+            }
+            row(getString(R.string.lock_cover_stop), null, last = true) { LockCover.clear(this); renderLockScreen() }
+        }
         hint(R.string.lock_cover_hint)
     }
 
