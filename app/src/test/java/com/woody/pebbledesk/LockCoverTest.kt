@@ -25,6 +25,7 @@ class LockCoverTest {
         HomePrefs(app).lockCoverUri = null
         HomePrefs(app).lockCoverName = null
         HomePrefs(app).lockCoverWritten = null
+        HomePrefs(app).lockCoverInfo = false
         target.delete()
         // 시험용 Provider 의 파일·정적 값(테스트가 실패해도 다음 테스트로 넘어가지 않게)
         File(app.cacheDir, "next.jpg").delete()
@@ -87,6 +88,59 @@ class LockCoverTest {
         assertNull(LockCover.write(app))
         assertTrue(target.length() > 0)
         assertTrue(prefs.lockCoverWritten!!.startsWith(second.id))
+    }
+
+    /** 표지 아래 글자: 앱의 다른 화면과 같게 읽는 화를 알면 % 대신 화만(막대 없이), 진행률만 알면 막대와 `42%`, 둘 다 모르면 그 줄 없이 */
+    @Test fun infoFollowsAppStatusRule() {
+        fun book(progress: Int, chapter: String) = ShelfBook("b", "데미안", "헤르만 헤세", null, 0L, progress = progress, chapter = chapter)
+        fun lang(locale: java.util.Locale) = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration).apply { setLocale(locale) })
+        val ko = lang(java.util.Locale.KOREAN)
+        LockCover.infoOf(ko, book(42, "")).let {
+            assertEquals(42, it.percent)
+            assertEquals("42%", it.status)
+        }
+        LockCover.infoOf(ko, book(-1, "Ch. 485")).let {
+            assertEquals(-1, it.percent)
+            assertEquals("485화 읽는 중", it.status)
+        }
+        assertEquals("On Chapter 485", LockCover.infoOf(lang(java.util.Locale.ENGLISH), book(-1, "Ch. 485")).status)
+        // 화와 진행률을 둘 다 알면 화만(홈과 같게)
+        LockCover.infoOf(ko, book(17, "Ch. 485")).let {
+            assertEquals(-1, it.percent)
+            assertEquals("485화 읽는 중", it.status)
+        }
+        LockCover.infoOf(ko, book(-1, "")).let {
+            assertEquals(-1, it.percent)
+            assertNull(it.status)
+            assertEquals("데미안", it.title)
+            assertEquals("헤르만 헤세", it.author)
+        }
+    }
+
+    /** 제목·진행률을 켜면 진행률만 바뀌어도 다시 쓴다(끄면 표지가 그대로면 쓰지 않는다) */
+    @Test fun infoRewritesWhenProgressChanges() {
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("sdcard")
+        val prefs = HomePrefs(app)
+        prefs.lockCoverUri = Uri.fromFile(target).toString()
+        prefs.lockCoverName = "cover.jpg"
+        val book = BookShelf.add(app, "데미안", "헤르만 헤세")
+        BookShelf.setCover(app, book.id, jpeg())
+        assertNull(LockCover.write(app))
+
+        // 꺼져 있으면 진행률이 바뀌어도 쓰지 않는다
+        BookShelf.updateStatus(app, book.id, 17, -1)
+        target.delete()
+        assertNull(LockCover.write(app))
+        assertTrue(!target.exists())
+
+        // 켜면 쓰고, 진행률이 바뀌면 다시 쓴다
+        prefs.lockCoverInfo = true
+        assertNull(LockCover.write(app))
+        assertTrue(target.length() > 0)
+        target.delete()
+        BookShelf.updateStatus(app, book.id, 18, -1)
+        assertNull(LockCover.write(app))
+        assertTrue(target.length() > 0)
     }
 
     /**

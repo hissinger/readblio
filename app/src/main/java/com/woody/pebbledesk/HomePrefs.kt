@@ -313,6 +313,11 @@ class HomePrefs(context: Context) {
         get() = sp.getString("lock_cover_name", null)
         set(v) = sp.edit().putString("lock_cover_name", v).apply()
 
+    /** 잠금 화면 표지 아래에 제목·저자·진행률을 그린다(설정 › 잠금 화면 › 제목 · 진행률, 처음은 꺼짐) */
+    var lockCoverInfo: Boolean
+        get() = sp.getBoolean("lock_cover_info", false)
+        set(v) = sp.edit().putBoolean("lock_cover_info", v).apply()
+
     /** 잠금 화면 표지에 마지막으로 쓴 책·표지·화면 크기(같으면 다시 쓰지 않는다) */
     var lockCoverWritten: String?
         get() = sp.getString("lock_cover_written", null)

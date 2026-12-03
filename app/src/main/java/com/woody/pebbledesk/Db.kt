@@ -38,12 +38,15 @@ import java.time.LocalDate
  *   셀 때 뺀다(하루 합계·연속일·목표 달성에서도, [ReadingLog.days]). 버전 8에서 더했다.
  * - `shelf.home_hidden`·`past.home_hidden`: 홈에서 숨긴 책(1, 아니면 0. [ShelfBook.homeHidden]). 읽고 있는 책 목록에는 남고 홈에만 보이지 않는다.
  *   나간 책에도 남겨 빼고 다시 펴 되살아나도 숨긴 그대로. 버전 9에서 더했다.
+ * - `reading_edit`: 사용자가 고친 그날 읽은 시간(독서 기록 달력의 날 메뉴, [ReadingLog.setEdit]). `book_id` 가 있으면 그날 그 책(모든 앱 합쳐) 시간을 `ms` 로,
+ *   `book_id` 가 "" 이면 그날 `pkg` 앱의 어떤 책인지 모르는 시간을 `ms` 로 본다. `reading_day` 는 그대로 두고 셀 때 덮어(`원래대로` 는 줄을 지운다),
+ *   원래 시간이 없던 책(종이책)의 시간도 여기에만 있다. 버전 11에서 더했다.
  * 처음 열 때 1.2.1 까지의 JSON 파일을 옮기고 `<이름>.migrated` 로 바꿔 둔다([importFiles]).
  * 낮은 버전으로 되돌리기(새 판 DB 위에 옛 판을 까는 것)는 지원하지 않는다. 안드로이드가 낮은 판 덮어 설치를 막고, 억지로 깔면 DB 를 열지 못한다.
  */
 object Db {
     private const val NAME = "pebble.db"
-    private const val VERSION = 10
+    private const val VERSION = 11
 
     @Volatile private var db: SQLiteDatabase? = null
 
@@ -101,6 +104,7 @@ object Db {
         addTimeDropped(db)
         addHomeHidden(db)
         multiCategory(db)
+        createReadingEdit(db)
     }
 
     /** [oldVersion] 의 DB 를 지금 버전으로(SQLiteOpenHelper 가 한 트랜잭션으로 돌린다. 마이그레이션 테스트도 쓴다) */
@@ -151,7 +155,13 @@ object Db {
         if (oldVersion < 9) addHomeHidden(db)
         // 책 하나에 카테고리 여러 개
         if (oldVersion < 10) multiCategory(db)
+        // 사용자가 고친 읽은 시간
+        if (oldVersion < 11) createReadingEdit(db)
     }
+
+    /** 버전 11: 사용자가 고친 그날 읽은 시간(책마다, 책을 모르면 앱마다. [ReadingLog.setEdit]) */
+    private fun createReadingEdit(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE reading_edit (day INTEGER NOT NULL, book_id TEXT NOT NULL, pkg TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL, PRIMARY KEY (day, book_id, pkg))")
 
     /** 버전 10: 책 하나에 카테고리 여러 개(키가 책 id 하나에서 책·카테고리 둘로 바뀌어 표를 새로 만들어 옮긴다. 붙인 것은 그대로) */
     private fun multiCategory(db: SQLiteDatabase) {
