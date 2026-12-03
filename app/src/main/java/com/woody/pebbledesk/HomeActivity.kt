@@ -915,11 +915,7 @@ class HomeActivity : EinkActivity() {
         // 책 자리가 아주 낮아도 기본 모양으로 바꾸지 않는다(고른 모양 안에서 줄인다. 기본 모양이 더 높이가 든다, 이슈 #29)
         if (style != HomeStyle.BASIC && books.isNotEmpty() && !(style == HomeStyle.COVER && books.size == 1 && prefs.oneBookBig)) {
             if (heroHeight <= 0) return
-            hero.addView(when {
-                !wide -> bookWidgets(books, reading, style)
-                style == HomeStyle.LIBRARY -> libraryShelf(books)
-                else -> coverShelf(books, reading)
-            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            hero.addView(bookWidgets(books, reading, style), FrameLayout.LayoutParams(MATCH, MATCH))
             return
         }
         // 함께 읽는 책(맨 앞 책 다음)을 [perPage] 권씩 쪽으로. 책이 바뀌었으면(누른 책이 맨 앞으로 올라감 등) 1쪽부터.
@@ -935,7 +931,8 @@ class HomeActivity : EinkActivity() {
             books.isEmpty() -> skeleton(soloCoverWidth())
             // 한 권이면 크게(처음). `그대로`면 아래처럼 두 권 이상일 때와 같은 크기로 재고 함께 읽는 책 자리는 비운다(쪽이 없어 그 줄을 그리지 않는다)
             books.size == 1 && prefs.oneBookBig -> mainBook(books.first(), reading, soloCoverWidth(), mainRoom())
-            !wide -> bookWidgets(books, reading, HomeStyle.BASIC)
+            @Suppress("KotlinConstantConditions") true -> bookWidgets(books, reading, HomeStyle.BASIC)
+            // 1.9.3 까지의 기본 모양(단계 `ALSO_STEPS`). 위젯 구조로 옮겨 쓰지 않는다(PR-6 에서 지운다)
             else -> {
                 /**
                  * [measureOnly] 면 표지 그림 대신 같은 크기의 빈 칸(높이만 잴 때. 표지는 폭마다 줄인 파일을 남긴다).
@@ -1239,7 +1236,8 @@ class HomeActivity : EinkActivity() {
      * 자주 쓰는 앱 제목 위 여백은 [FAV_TITLE_TOP_TRIM_DP] 만 남긴다(키운 글자가 위로 자랄 자리. 그 여백도 위젯 사이 간격에 든다).
      */
     private fun bookWidgets(books: List<ShelfBook>, reading: AppEntry?, style: HomeStyle): View {
-        val trim = dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
+        // 세로만: 자주 쓰는 앱 제목 위 여백을 줄여 그만큼 책 자리를 키운다(가로는 자주 쓰는 앱이 오른쪽 칸이라 책 자리와 상관없다)
+        val trim = if (wide) 0 else dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
         heroHeight += trim
         trimWanted = trim
         val inner = hero.width - 2 * dp(Ui.MARGIN)
