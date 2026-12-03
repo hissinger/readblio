@@ -27,7 +27,7 @@ class DbMigrationTest {
         rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata' ORDER BY name") { it.getString(0) }
             .associateWith { columns(it) }
 
-    @Test fun `v1~v9 에서 올린 표가 새로 설치한 표와 같다(Libby 읽는 화면 viewer_mark, 네오리더 책 파일 book_file, 읽는 화 chapter, 고친 시작일 began, 카테고리·지운 회차 round_drop, 읽은 시간까지 지운 책 time_dropped, 홈에서 숨긴 책 home_hidden 포함)`() {
+    @Test fun `v1~v10 에서 올린 표가 새로 설치한 표와 같다(Libby 읽는 화면 viewer_mark, 네오리더 책 파일 book_file, 읽는 화 chapter, 고친 시작일 began, 카테고리·지운 회차 round_drop, 읽은 시간까지 지운 책 time_dropped, 홈에서 숨긴 책 home_hidden, 고친 읽은 시간 reading_edit 포함)`() {
         val fresh = SQLiteDatabase.create(null).apply { Db.create(this) }.schema()
         assertEquals(listOf("at", "pkg", "shown"), fresh["viewer_mark"])
         assertEquals(fresh, v1().apply { Db.upgrade(this, 1) }.schema())
@@ -39,6 +39,8 @@ class DbMigrationTest {
         assertEquals(fresh, SQLiteDatabase.create(null).apply { OldSchemas.v7(this); Db.upgrade(this, 7) }.schema())
         assertEquals(fresh, SQLiteDatabase.create(null).apply { OldSchemas.v8(this); Db.upgrade(this, 8) }.schema())
         assertEquals(fresh, SQLiteDatabase.create(null).apply { OldSchemas.v9(this); Db.upgrade(this, 9) }.schema())
+        assertEquals(fresh, SQLiteDatabase.create(null).apply { OldSchemas.v10(this); Db.upgrade(this, 10) }.schema())
+        assertEquals(listOf("day", "book_id", "pkg", "ms"), fresh["reading_edit"])
         assertEquals(listOf("time_dropped", "home_hidden"), fresh["past"]?.takeLast(2))
         assertEquals(listOf("chapter", "home_hidden"), fresh["shelf"]?.takeLast(2))
         assertEquals(listOf("id", "uid", "name", "pos", "excluded"), fresh["category"])

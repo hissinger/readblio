@@ -754,4 +754,23 @@
     <string name="bulk_forget_more">%1$s +%2$d</string>
     <string name="bulk_forget_action">Delete %1$d books</string>
     <string name="bulk_forget_time_sub">All years · streaks and goals may change · can\'t be undone</string>
+    <string name="day_fmt">EEE, MMM d</string>
+    <string name="day_today">Today · %1$s</string>
+    <string name="day_no_record">No reading</string>
+    <string name="day_edit_hint">Tap a row to change its time</string>
+    <string name="day_today_note">You can change today\'s time tomorrow</string>
+    <string name="day_unknown_book">Unknown book</string>
+    <string name="day_edited">Edited · was %1$s</string>
+    <string name="day_manual">Added by you</string>
+    <string name="day_add_book">+ Add a book</string>
+    <string name="day_original">%1$s · was %2$s</string>
+    <string name="day_delete">Delete</string>
+    <string name="day_restore">Restore</string>
+    <string name="day_hours">h</string>
+    <string name="day_minutes">min</string>
+    <string name="day_pick_book">Choose a book</string>
+    <string name="day_pick_sub">Read on %1$s</string>
+    <string name="day_manual_book">Added by you</string>
+    <string name="day_new_book">+ New book (title and author)</string>
+    <string name="day_new_book_desc">Paper books too. It is also added to the books you are reading.</string>
 </resources>

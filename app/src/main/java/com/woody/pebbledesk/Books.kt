@@ -756,7 +756,7 @@ object BookShelf {
     /** `책 추가` 로 직접 넣은 책의 id 머리([manual]) */
     const val MANUAL_PREFIX = "m-"
     /** 책 id(`book_id`)가 든 표: 책 id 를 바꾸면 모두 함께 바꾼다([migrateIds]) */
-    private val BOOK_ID_TABLES = listOf("finish", "review", "round_start", "round_began", "round_drop", "reading_day", "book_open", "book_file")
+    private val BOOK_ID_TABLES = listOf("finish", "review", "round_start", "round_began", "round_drop", "reading_day", "reading_edit", "book_open", "book_file")
     private fun newId() = ID_PREFIX + UUID.randomUUID()
 
     private fun readIndex(context: Context): List<ShelfBook> =

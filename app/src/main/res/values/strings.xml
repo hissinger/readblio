@@ -755,4 +755,23 @@
     <string name="bulk_forget_more">%1$s 외 %2$d권</string>
     <string name="bulk_forget_action">%1$d권 지우기</string>
     <string name="bulk_forget_time_sub">모든 해의 시간 · 연속일·목표가 바뀝니다 · 되돌릴 수 없습니다</string>
+    <string name="day_fmt">M월 d일 (E)</string>
+    <string name="day_today">오늘 · %1$s</string>
+    <string name="day_no_record">기록 없음</string>
+    <string name="day_edit_hint">눌러서 시간을 고치세요</string>
+    <string name="day_today_note">오늘 시간은 내일 고칠 수 있습니다</string>
+    <string name="day_unknown_book">책 모름</string>
+    <string name="day_edited">고침 · 원래 %1$s</string>
+    <string name="day_manual">직접 넣음</string>
+    <string name="day_add_book">+ 책 추가</string>
+    <string name="day_original">%1$s · 원래 %2$s</string>
+    <string name="day_delete">삭제</string>
+    <string name="day_restore">원래대로</string>
+    <string name="day_hours">시간</string>
+    <string name="day_minutes">분</string>
+    <string name="day_pick_book">책 고르기</string>
+    <string name="day_pick_sub">%1$s에 읽은 책</string>
+    <string name="day_manual_book">직접 추가한 책</string>
+    <string name="day_new_book">+ 새 책 (제목·저자만)</string>
+    <string name="day_new_book_desc">종이책도 넣을 수 있습니다. 넣으면 읽고 있는 책에도 들어갑니다.</string>
 </resources>
