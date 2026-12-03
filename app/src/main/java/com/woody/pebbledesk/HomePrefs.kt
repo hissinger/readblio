@@ -10,6 +10,9 @@ import java.time.LocalDate
 class HomePrefs(context: Context) {
     private val sp = Storage.of(context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** 시험용: 홈 위젯마다 테두리를 그린다(디버그 빌드만, adb 로 `debug_widget_borders` 를 넣어 켠다. 설정 화면에는 없다) */
+    val debugWidgetBorders: Boolean get() = sp.getBoolean("debug_widget_borders", false)
+
     /** 예전(책 한 권만 저장하던) 버전의 읽고 있는 앱. 그 책을 새 목록으로 옮길 때만 읽는다. */
     val legacyReadingApp: String? get() = sp.getString("default_app", null)
 

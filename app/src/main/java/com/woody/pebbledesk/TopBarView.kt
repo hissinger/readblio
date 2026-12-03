@@ -138,7 +138,7 @@ class Radios(val wifiOn: Boolean, val wifiLinked: Boolean, val btOn: Boolean, va
  *              10월 3일 토요일 · 100% · 와이파이 · BT · 조명 · ⑮
  * 안드로이드 상단바 대신 쓰므로 시계·배터리·와이파이 등을 직접 그린다.
  */
-class TopBarView(context: Context, private val fixedFrame: Boolean = true) : View(context) {
+class TopBarView(context: Context) : View(context) {
     private val logo: Drawable? = Crema.logo(context)
     private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Ui.regular
@@ -206,8 +206,21 @@ class TopBarView(context: Context, private val fixedFrame: Boolean = true) : Vie
     private var now = Date()
 
     private val padTop = context.dp(20)
-    /** 아래 여백: 맨 앞 책(컬러면 색면)과 붙어 보이지 않게. 세로가 남는 바형 화면은 더 띄운다. */
-    private val padBottom = context.dp(if (Ui.tallScreen) 18 else 14)
+    /** 아래 여백: 맨 앞 책(컬러면 색면)과 붙어 보이지 않게. 세로가 남는 바형 화면은 더 띄운다. [compactBottom] 이면 [MIN_PAD_DP]. */
+    private var padBottom = 0
+
+    /**
+     * 아래 여백을 [MIN_PAD_DP] 로 줄이고 그만큼 낮게: 홈 서재 모양(바로 아래 `읽고 있는 책` 제목 위 여백과 겹쳐 비어 보였다,
+     * 2026-12-03 사용자 결정. 기본·표지 모양은 그대로, 줄이면 맨 앞 책 표지가 상단에 붙어 답답해 보였다).
+     */
+    var compactBottom = false
+        set(v) {
+            if (field == v) return
+            field = v
+            fitHeight()
+            requestLayout()
+            invalidate()
+        }
     private val lineGap = context.dp(16)
     private val logoHeight = context.dp(32)
     /** 상태 줄 아이콘·원문자는 상태 글자처럼 글자 배율을 따른다 */
@@ -220,19 +233,25 @@ class TopBarView(context: Context, private val fixedFrame: Boolean = true) : Vie
      * 높이는 글자 100%·기기 글꼴 100% 일 때로 고정한다(홈 틀이 글자 설정에 따라 움직이지 않게).
      * 키운 글자는 위 여백·아래 여백을 먼저, 그다음 시계와 상태 줄 사이를 [MIN_PAD_DP] 까지 줄여 받고(시계와 상태 줄이 붙어 보이지 않게),
      * 그래도 들지 않으면 상태 줄을 그리지 않는다(반쯤 잘린 줄을 보이지 않게).
-     * [fixedFrame] 이 false 면(기기가 앱의 밀도를 덮어써 화면이 작아짐) 고정하지 않고 글자 크기대로 높이를 잡는다(글자를 줄여 홈을 맞출 수 있게).
+     * 기기가 앱의 밀도를 덮어써도 고정한다(홈 위젯 높이는 글자 크기로 바뀌지 않는다, 2026-12-03 사용자 결정. 1.9.3 까지는 그때 글자 크기대로).
      */
-    private val fixedHeight: Int
+    private var fixedHeight = 0
     private var drawPadTop = padTop
     private var drawLineGap = lineGap
     private var showStatus = true
 
     init {
+        fitHeight()
+    }
+
+    private fun fitHeight() {
+        padBottom = context.dp(if (compactBottom) MIN_PAD_DP else if (Ui.tallScreen) 18 else 14)
+        drawPadTop = padTop
+        drawLineGap = lineGap
+        showStatus = true
         val baseStatus = Paint(statusPaint).apply { textSize = context.dpf(STATUS_SP) }
         val textOf = { clock: Int, paint: Paint -> clock + capHeight(paint) + paint.fontMetricsInt.descent }
-        fixedHeight = padTop + lineGap + padBottom +
-            if (fixedFrame) textOf(capHeight(Paint(clockPaint).apply { textSize = context.dpf(CLOCK_SP) }), baseStatus)
-            else textOf(clockCap, statusPaint)
+        fixedHeight = padTop + lineGap + padBottom + textOf(capHeight(Paint(clockPaint).apply { textSize = context.dpf(CLOCK_SP) }), baseStatus)
         val room = fixedHeight - textOf(clockCap, statusPaint)
         val full = padTop + lineGap + padBottom
         val min = context.dp(MIN_PAD_DP)

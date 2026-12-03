@@ -13,7 +13,7 @@ import org.junit.Test
  * 화면들: 책 자리는 맨 앞 책 표지 위 ~ 자주 쓰는 앱 구역 제목 글자 위.
  */
 class HomeLayoutTest {
-    private val gap = 16
+    private val gap = 10
     /** 표지 아래 글자 칸: ③ 제목 + 앱 이름 + 진행률, ② 제목 + 진행률, ① 진행률 막대 */
     private val texts = listOf(66, 46, 16)
     private val inner = 572 - 2 * Ui.MARGIN
@@ -24,9 +24,9 @@ class HomeLayoutTest {
         Input(room, gap, m, Shelf(headerH = 37, innerW = inner, colGap = 12, texts = texts, startText = startText, cols = 3, moreCols = 4, moreMinCellW = 108, capW = 156, minW = 40)),
     )
 
-    /** 서재: ②, 3열, 줄은 넓이 합이 가장 큰 것 */
+    /** 서재: ②, 4열(칸 118dp), 줄은 표지를 줄이지 않는 만큼 */
     private fun library(room: Int) = HomeLayout.split(
-        Input(room, gap, null, Shelf(headerH = 37, innerW = inner, colGap = 12, texts = texts, startText = 1, cols = 3, rowGap = 8, maxRows = 5, capW = 156, minW = 40)),
+        Input(room, gap, null, Shelf(headerH = 37, innerW = inner, colGap = 12, texts = texts, startText = 1, cols = 4, rowGap = 8, maxRows = 5, capW = 156, minW = 40)),
     )
 
     /** 표지: ①, 4열, 줄은 넓이 합이 가장 큰 것, 두 표지 높이는 1 : 0.714 */
@@ -43,19 +43,28 @@ class HomeLayoutTest {
         assertEquals(0, p.text)
         assertEquals(4, p.cols)
         assertEquals(1, p.rows)
-        assertTrue("맨 앞 책 $p", p.mainW in 118..122)
-        assertTrue("함께 읽는 책 $p", p.coverW in 58..61)
+        assertTrue("맨 앞 책 $p", p.mainW in 118..126)
+        assertTrue("함께 읽는 책 $p", p.coverW in 58..63)
         assertEquals(gap, p.gapAbove)
         assertEquals(gap, p.gapBelow)
     }
 
-    @Test fun `기본 - 바형처럼 넉넉하면 두 표지가 상한, 남는 높이는 두 간격에 반씩`() {
+    @Test fun `기본 - 바형처럼 넉넉하면 두 표지가 상한, 간격은 그대로 남는 높이는 책 목록 안에`() {
         val p = basic(800, main.copy(capW = 230))
         assertEquals(230, p.mainW)
         assertEquals(3, p.cols)
         assertEquals(156, p.coverW)
-        assertTrue("$p", kotlin.math.abs(p.gapAbove - p.gapBelow) <= 1)
-        assertTrue(p.gapAbove > gap)
+        assertEquals(gap, p.gapAbove)
+        assertEquals(gap, p.gapBelow)
+        assertTrue(p.spare > 0)
+    }
+
+    @Test fun `간격은 어떤 높이에서도 늘 같고 위젯이 책 자리를 꽉 채운다`() {
+        for (room in 300..1400 step 7) for (p in listOf(basic(room), library(room), cover(room))) if (p.rows > 0) {
+            assertEquals("room $room $p", gap, p.gapBelow)
+            if (p.mainW > 0) assertEquals("room $room $p", gap, p.gapAbove)
+        }
+        for (room in 300..1400 step 7) basic(room).let { p -> if (p.rows > 0) assertEquals("room $room $p", room, p.height(texts[p.text]) + p.spare) }
     }
 
     @Test fun `기본 - 낮으면 글자 단계를 내린다`() {
@@ -72,7 +81,7 @@ class HomeLayoutTest {
     @Test fun `기본 - 어떤 높이에서도 책 자리를 넘지 않는다`() {
         for (room in 120..1200 step 3) basic(room).let { p ->
             assertTrue("room $room $p", p.height(texts[p.text]) <= room)
-            if (p.rows > 0) assertTrue("room $room $p", p.gapAbove >= gap && p.gapBelow >= gap)
+            if (p.rows > 0) assertTrue("room $room $p", p.gapAbove == gap && p.gapBelow == gap)
         }
     }
 
@@ -85,12 +94,26 @@ class HomeLayoutTest {
         }
     }
 
-    @Test fun `서재 - 페블은 두 줄, 넓이 합이 가장 큰 줄 수`() {
+    @Test fun `서재 - 페블은 두 줄, 표지는 칸 폭`() {
         val p = library(560)
         assertEquals(1, p.text)
-        assertEquals(3, p.cols)
+        assertEquals(4, p.cols)
+        assertEquals(118, p.coverW)
         assertEquals(2, p.rows)
         assertEquals(0, p.mainW)
+    }
+
+    /** 바형(Tango): 줄을 늘려 표지가 작아지면(칸 사이가 비어 보였다) 늘리지 않는다 */
+    @Test fun `서재 - 줄을 늘려 표지가 10% 넘게 작아지면 늘리지 않는다`() {
+        assertEquals(118, library(840).coverW)
+    }
+
+    @Test fun `서재 - 아주 높아도 표지는 가장 적은 줄 표지의 90% 이상`() {
+        for (room in 400..1400 step 5) library(room).let { p -> assertTrue("room $room $p", p.coverW >= 118 * 9 / 10 - 1 || p.rows == 1) }
+    }
+
+    @Test fun `서재 - 남는 높이가 없으면 줄을 늘리지 않는다(표지를 작게 만들지 않는다)`() {
+        for (room in 400..640 step 3) library(room).let { p -> assertTrue("room $room $p", p.rows <= 2) }
     }
 
     @Test fun `서재 - 낮으면 한 줄, 아주 낮으면 글자를 내린다`() {

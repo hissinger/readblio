@@ -11,8 +11,11 @@ object HomeLayout {
     /** 표지 테두리(위아래 합) */
     const val BORDER = 2
 
-    /** 맨 앞 책 위젯: 표지 높이 최소 [needH](가장 긴 글자가 드는 높이), 표지 폭 상한 [capW] */
-    data class Main(val needH: Int, val capW: Int)
+    /**
+     * 맨 앞 책 위젯: 표지 높이 최소 [needH](가장 긴 글자가 드는 높이), 표지 폭 상한 [capW]. 책 목록 줄을 늘릴 때는 맨 앞 책 표지가 [fullH] 이상
+     * 남는 만큼만(맨 앞 책이 먼저 커진다).
+     */
+    data class Main(val needH: Int, val capW: Int, val fullH: Int = needH)
 
     /**
      * 책 목록 위젯. [texts] 는 표지 아래 글자 칸 높이를 큰 단계부터(③ 제목 + 앱 이름 + 진행률 → ② 제목 + 진행률 → ① 진행률 막대),
@@ -43,9 +46,15 @@ object HomeLayout {
 
     /**
      * 나눈 결과. [mainW] 맨 앞 책 표지 폭(없으면 0), [text] 책 목록 글자 단계 자리, [cols]·[rows]·[coverW] 책 목록(줄이 0 이면 그리지 않는다),
-     * [gapAbove] 맨 앞 책 → 책 목록, [gapBelow] 책 목록(없으면 맨 앞 책) → 자주 쓰는 앱. 남는 높이는 두 간격에 반씩.
+     * [gapAbove] 맨 앞 책 → 책 목록, [gapBelow] 책 목록(없으면 맨 앞 책) → 자주 쓰는 앱. 간격은 늘 같고(2026-12-03 사용자 결정: 빈 공간 없이 위젯으로 꽉 채운다)
+     * 남는 높이는 줄 수를 늘려 채우고, 그래도 남으면 책 목록 위젯 안([spare]).
      */
-    data class Plan(val mainW: Int, val text: Int, val cols: Int, val rows: Int, val coverW: Int, val gapAbove: Int, val gapBelow: Int, val mainBoxH: Int = mainW * 3 / 2) {
+    data class Plan(
+        val mainW: Int, val text: Int, val cols: Int, val rows: Int, val coverW: Int, val gapAbove: Int, val gapBelow: Int,
+        val mainBoxH: Int = mainW * 3 / 2,
+        /** 표지가 상한이라 남는 높이: 책 목록 위젯 안에 둔다(줄마다 나눠 표지 아래로, 간격은 늘리지 않는다) */
+        val spare: Int = 0,
+    ) {
         val mainH get() = mainW * 3 / 2
     }
 
@@ -54,10 +63,10 @@ object HomeLayout {
 
     /** 책 목록 없이 맨 앞 책만: 남는 높이까지, 상한까지 */
     private fun mainOnly(main: Main?, roomH: Int, gap: Int, text: Int, cols: Int): Plan {
-        val w = if (main == null) 0 else minOf(main.capW, maxOf(0, (roomH - gap - BORDER) * 2 / 3))
-        // 책 자리가 글자보다도 낮으면 위젯은 책 자리까지(들지 않는 글자는 그리지 않는다, `FitColumn`)
-        val box = if (main == null) 0 else minOf(mainBox(main, w * 3 / 2) + BORDER, maxOf(roomH, BORDER + w * 3 / 2))
-        return Plan(w, text, cols, 0, 0, 0, maxOf(0, roomH - box), if (main == null) 0 else box - BORDER)
+        if (main == null) return Plan(0, text, cols, 0, 0, 0, maxOf(0, roomH))
+        val w = minOf(main.capW, maxOf(0, (roomH - gap - BORDER) * 2 / 3))
+        // 위젯은 책 자리를 꽉 채운다(남는 높이는 위젯 안에, 간격은 [gap] 그대로. 글자보다 낮으면 들지 않는 글자는 그리지 않는다, `FitColumn`)
+        return Plan(w, text, cols, 0, 0, 0, gap, maxOf(w * 3 / 2, roomH - gap - BORDER))
     }
 
     fun split(input: Input): Plan {
@@ -68,7 +77,9 @@ object HomeLayout {
         return fit(input, shelf, shelf.texts.lastIndex, force = true) ?: mainOnly(main, roomH, gap, shelf.texts.lastIndex, shelf.cols)
     }
 
-    private class Try(val rows: Int, val mainH: Int, val coverH: Int, val cols: Int)
+    private class Try(val rows: Int, val mainH: Int, val coverH: Int, val cols: Int) {
+        var left = 0
+    }
 
     private fun fit(input: Input, s: Shelf, t: Int, force: Boolean = false): Plan? {
         val (roomH, gap, main) = input
@@ -94,16 +105,32 @@ object HomeLayout {
             coverH = minOf(coverH, capH)
             if (coverH <= 0) null else Try(r, minOf(mainH, mainCapH), coverH, cols)
         }.filter { force || it.coverH * 2 / 3 >= s.minW }
-            // 줄 수는 표지 넓이의 합이 가장 큰 것(같으면 적은 줄)
-            .maxWithOrNull(compareBy<Try> { it.rows.toLong() * it.coverH * it.coverH }.thenByDescending { it.rows })
+            .onEach { it.left = roomH - gaps - used(main, s, textH, it.rows, it.coverH * 2 / 3, it.mainH * 2 / 3) }
+            .sortedBy { it.rows }
+            // 한 줄보다 많으면 맨 앞 책이 [Main.fullH] 이상일 때만
+            .filter { main == null || it.rows == 1 || it.mainH >= main.fullH }
+            // 줄 수는 적은 것부터, 표지가 상한에 막혀 한 줄 높이의 [EXTRA_ROW] 넘게 남고 한 줄 더 둬도 표지가 [KEEP_COVER] 이상일 때만 한 줄 더
+            // (표지를 줄여 줄을 늘리면 칸 사이가 비어 보였다, 2026-12-03 사용자 결정: 표지를 크게. 남는 것은 위젯 안에)
+            .let { tries ->
+                // 표지는 가장 적은 줄의 표지와 비교한다(한 줄씩 늘며 조금씩 줄어 쌓이지 않게)
+                val first = tries.firstOrNull()
+                tries.fold(null as Try?) { best, t ->
+                    if (best == null || best.left - t.left > EXTRA_ROW * (best.coverH + BORDER + textH) && t.coverH >= KEEP_COVER * first!!.coverH) t else best
+                }
+            }
             ?: return null
-        val r = best.rows
         val coverW = best.coverH * 2 / 3
         val mainW = if (main == null) 0 else best.mainH * 2 / 3
-        val box = if (main == null) 0 else mainBox(main, mainW * 3 / 2)
-        val used = (if (main == null) 0 else box + BORDER) + s.headerH + r * (coverW * 3 / 2 + BORDER + textH) + (r - 1) * s.rowGap
-        val left = roomH - used - gaps
-        return if (main == null) Plan(0, t, best.cols, r, coverW, 0, gap + left)
-        else Plan(mainW, t, best.cols, r, coverW, gap + left / 2, gap + left - left / 2, box)
+        // 간격은 늘 [Input.gap]. 그래도 남는 높이는 책 목록 위젯 안(줄마다 표지 아래)에 둔다
+        return Plan(mainW, t, best.cols, best.rows, coverW, if (main == null) 0 else gap, gap, if (main == null) 0 else mainBox(main, mainW * 3 / 2), maxOf(0, best.left))
     }
+
+    /** 남는 높이가 한 줄 높이의 이만큼을 넘으면 한 줄 더 */
+    private const val EXTRA_ROW = 0.28f
+    /** 한 줄 더 둘 때 표지가 이전 줄 수 표지의 이만큼 이상이어야 한다 */
+    private const val KEEP_COVER = 0.9f
+
+    /** 위젯들이 쓰는 높이(간격 빼고) */
+    private fun used(main: Main?, s: Shelf, textH: Int, rows: Int, coverW: Int, mainW: Int) =
+        (if (main == null) 0 else mainBox(main, mainW * 3 / 2) + BORDER) + s.headerH + rows * (coverW * 3 / 2 + BORDER + textH) + (rows - 1) * s.rowGap
 }
