@@ -19,9 +19,9 @@ class HomeLayoutTest {
     private val inner = 572 - 2 * Ui.MARGIN
     private val main = Main(needH = 150, capW = 180)
 
-    /** 기본 모양: ③, 3칸(칸 108dp 이상이면 4칸), 한 줄 */
+    /** 기본 모양: ③, 4칸, 한 줄 */
     private fun basic(room: Int, m: Main = main, startText: Int = 0) = HomeLayout.split(
-        Input(room, gap, m, Shelf(headerH = 37, innerW = inner, colGap = 12, texts = texts, startText = startText, cols = 3, moreCols = 4, moreMinCellW = 108, capW = 156, minW = 40)),
+        Input(room, gap, m, Shelf(headerH = 37, innerW = inner, colGap = 12, texts = texts, startText = startText, cols = 4, capW = 156, minW = 40)),
     )
 
     /** 서재: ②, 4열(칸 118dp), 줄은 표지를 줄이지 않는 만큼 */
@@ -52,8 +52,9 @@ class HomeLayoutTest {
     @Test fun `기본 - 바형처럼 넉넉하면 두 표지가 상한, 간격은 그대로 남는 높이는 책 목록 안에`() {
         val p = basic(800, main.copy(capW = 230))
         assertEquals(230, p.mainW)
-        assertEquals(3, p.cols)
-        assertEquals(156, p.coverW)
+        assertEquals(4, p.cols)
+        // 칸 폭까지((516 − 3 × 12) ÷ 4 − 2)
+        assertEquals(118, p.coverW)
         assertEquals(gap, p.gapAbove)
         assertEquals(gap, p.gapBelow)
         assertTrue(p.spare > 0)

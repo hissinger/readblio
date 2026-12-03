@@ -20,8 +20,8 @@ object HomeLayout {
     /**
      * 책 목록 위젯. [texts] 는 표지 아래 글자 칸 높이를 큰 단계부터(③ 제목 + 앱 이름 + 진행률 → ② 제목 + 진행률 → ① 진행률 막대),
      * [startText] 는 그 모양이 처음 쓰는 단계의 자리. [headerH] 는 구역 제목 + 선 + 칸 위 여백, [rowGap] 은 줄 사이.
-     * 열은 [cols], 칸이 [moreMinCellW] 이상이고 고른 표지가 그 칸에 들면 [moreCols](이슈 #28 의 4칸). 줄은 [maxRows] 까지 표지 넓이의 합이 가장 큰 것
-     * (1 이면 한 줄). 표지 폭은 [capW]·칸 폭까지, [minW] 보다 작아지면 글자 단계를 내린다. 맨 앞 책이 있으면 표지 높이를 맨 앞 책의 [ratio] 배로 나눈다.
+     * 열은 [cols](부르는 쪽이 칸 최소 폭으로 정한다). 줄은 [maxRows] 까지, 적은 것부터 표지가 상한에 막혀 많이 남을 때만 늘린다([split]).
+     * 표지 폭은 [capW]·칸 폭까지, [minW] 보다 작아지면 글자 단계를 내린다. 맨 앞 책이 있으면 표지 높이를 맨 앞 책의 [ratio] 배로 나눈다.
      */
     data class Shelf(
         val headerH: Int,
@@ -30,8 +30,6 @@ object HomeLayout {
         val texts: List<Int>,
         val startText: Int = 0,
         val cols: Int,
-        val moreCols: Int = cols,
-        val moreMinCellW: Int = Int.MAX_VALUE,
         val rowGap: Int = 0,
         val maxRows: Int = 1,
         val capW: Int,
@@ -77,7 +75,7 @@ object HomeLayout {
         return fit(input, shelf, shelf.texts.lastIndex, force = true) ?: mainOnly(main, roomH, gap, shelf.texts.lastIndex, shelf.cols)
     }
 
-    private class Try(val rows: Int, val mainH: Int, val coverH: Int, val cols: Int) {
+    private class Try(val rows: Int, val mainH: Int, val coverH: Int) {
         var left = 0
     }
 
@@ -89,21 +87,15 @@ object HomeLayout {
             // 두 위젯의 표지 높이가 나눌 높이
             val covers = roomH - gaps - s.headerH - r * (textH + BORDER) - (r - 1) * s.rowGap - (if (main == null) 0 else BORDER)
             if (covers <= 0) return@mapNotNull null
-            var cols = s.cols
-            var capH = minOf(s.capW, s.cellW(cols)) * 3 / 2
-            if (main == null) return@mapNotNull Try(r, 0, minOf(covers / r, capH), cols)
+            val capH = minOf(s.capW, s.cellW(s.cols)) * 3 / 2
+            if (main == null) return@mapNotNull Try(r, 0, minOf(covers / r, capH))
             val mainCapH = main.capW * 3 / 2
             var coverH = (covers / (1 + r * s.ratio) * s.ratio).toInt()
             var mainH = covers - r * coverH
             if (mainH < main.needH) { mainH = main.needH; coverH = (covers - mainH) / r }
             if (mainH > mainCapH) { mainH = mainCapH; coverH = (covers - mainBox(main, mainH)) / r }
-            // 4칸: 칸이 넓고 표지가 그 칸에 그대로 들면
-            if (s.moreCols != cols && s.cellW(s.moreCols) >= s.moreMinCellW && minOf(coverH, capH) * 2 / 3 <= s.cellW(s.moreCols)) {
-                cols = s.moreCols
-                capH = minOf(s.capW, s.cellW(cols)) * 3 / 2
-            }
             coverH = minOf(coverH, capH)
-            if (coverH <= 0) null else Try(r, minOf(mainH, mainCapH), coverH, cols)
+            if (coverH <= 0) null else Try(r, minOf(mainH, mainCapH), coverH)
         }.filter { force || it.coverH * 2 / 3 >= s.minW }
             .onEach { it.left = roomH - gaps - used(main, s, textH, it.rows, it.coverH * 2 / 3, it.mainH * 2 / 3) }
             .sortedBy { it.rows }
@@ -122,7 +114,7 @@ object HomeLayout {
         val coverW = best.coverH * 2 / 3
         val mainW = if (main == null) 0 else best.mainH * 2 / 3
         // 간격은 늘 [Input.gap]. 그래도 남는 높이는 책 목록 위젯 안(줄마다 표지 아래)에 둔다
-        return Plan(mainW, t, best.cols, best.rows, coverW, if (main == null) 0 else gap, gap, if (main == null) 0 else mainBox(main, mainW * 3 / 2), maxOf(0, best.left))
+        return Plan(mainW, t, s.cols, best.rows, coverW, if (main == null) 0 else gap, gap, if (main == null) 0 else mainBox(main, mainW * 3 / 2), maxOf(0, best.left))
     }
 
     /** 남는 높이가 한 줄 높이의 이만큼을 넘으면 한 줄 더 */
