@@ -206,12 +206,12 @@ class TopBarView(context: Context) : View(context) {
     private var now = Date()
 
     private val padTop = context.dp(20)
-    /** 아래 여백: 맨 앞 책(컬러면 색면)과 붙어 보이지 않게. 세로가 남는 바형 화면은 더 띄운다. [compactBottom] 이면 [MIN_PAD_DP]. */
+    /** 아래 여백: 맨 앞 책(컬러면 색면)과 붙어 보이지 않게. 세로가 남는 바형 화면은 더 띄운다. [compactBottom] 이면 [COMPACT_PAD_DP]. */
     private var padBottom = 0
 
     /**
-     * 아래 여백을 [MIN_PAD_DP] 로 줄이고 그만큼 낮게: 홈 서재 모양(바로 아래 `읽고 있는 책` 제목 위 여백과 겹쳐 비어 보였다,
-     * 2026-12-03 사용자 결정. 기본·표지 모양은 그대로, 줄이면 맨 앞 책 표지가 상단에 붙어 답답해 보였다).
+     * 아래 여백을 [COMPACT_PAD_DP] 로 줄이고 그만큼 낮게: 세로 홈(바로 아래 위젯 안 위 여백과 겹쳐 비어 보였다,
+     * 2026-12-03 사용자 결정. 맨 앞 책 위젯은 안에 위 여백을 두어 표지가 상단에 붙지 않는다). 가로 홈·다른 화면은 그대로.
      */
     var compactBottom = false
         set(v) {
@@ -245,7 +245,7 @@ class TopBarView(context: Context) : View(context) {
     }
 
     private fun fitHeight() {
-        padBottom = context.dp(if (compactBottom) MIN_PAD_DP else if (Ui.tallScreen) 18 else 14)
+        padBottom = context.dp(if (compactBottom) COMPACT_PAD_DP else if (Ui.tallScreen) 18 else 14)
         drawPadTop = padTop
         drawLineGap = lineGap
         showStatus = true
@@ -260,7 +260,7 @@ class TopBarView(context: Context) : View(context) {
                 // 모자란 만큼 위 여백 → 아래 여백 → 줄 사이 순으로 줄인다(아래 여백은 그리고 남는 자리라 따로 두지 않는다)
                 var lack = full - room
                 val fromTop = minOf(lack, padTop - min).also { lack -= it }
-                lack -= minOf(lack, padBottom - min)
+                lack -= minOf(lack, maxOf(0, padBottom - min))
                 drawPadTop = padTop - fromTop
                 drawLineGap = lineGap - minOf(lack, lineGap - min)
             } else {
@@ -372,5 +372,7 @@ class TopBarView(context: Context) : View(context) {
         const val STATUS_SP = 15.5f
         /** 키운 글자를 받을 때 위 여백·줄 사이·아래 여백의 최소 */
         const val MIN_PAD_DP = 8
+        /** 홈 세로의 상단 아래 여백(2026-12-03 사용자 결정: 14 → 8 → 4dp) */
+        const val COMPACT_PAD_DP = 4
     }
 }

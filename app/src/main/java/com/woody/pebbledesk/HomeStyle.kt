@@ -13,9 +13,10 @@ import java.time.LocalDate
 
 /**
  * 홈 모양(설정 › 화면 › 홈 모양, DESIGN.md `홈 모양`): 책 자리를 어떻게 채우는가. 자주 쓰는 앱·상단·하단은 어느 모양이든 같다.
- * - [BASIC] 맨 앞 책 + 함께 읽는 책 3칸(큰 표지가 줄지 않고 들면 4칸, 글자와 함께, `홈 배치 규칙`). 처음 값.
- * - [COVER] 맨 앞 책 + 함께 읽는 책을 표지로만(4열, 높이에 드는 만큼 줄).
- * - [LIBRARY] 모든 책을 같은 크기 표지 격자로(3열, 칸마다 제목·진행률).
+ * 모두 위젯 구조(DESIGN.md `홈은 위젯 구조`, 배치 계산은 [HomeLayout]):
+ * - [BASIC] 맨 앞 책 + 책 목록(표지 아래 제목·앱 이름·진행률). 처음 값.
+ * - [COVER] 맨 앞 책 + 책 목록(표지 아래 진행률 막대만).
+ * - [LIBRARY] 책 목록만(맨 앞 책 포함, 표지 아래 제목·진행률).
  */
 enum class HomeStyle(val key: String, val label: Int) {
     BASIC("basic", R.string.home_style_basic),
@@ -25,123 +26,6 @@ enum class HomeStyle(val key: String, val label: Int) {
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: BASIC
     }
-}
-
-/** 서재 모양의 격자: 열·줄 수와 표지 폭(px, 테두리 빼고) */
-data class LibraryGrid(val cols: Int, val rows: Int, val coverW: Int)
-
-/** 표지 모양: 맨 앞 책 표지 높이, 함께 읽는 책 열·줄 수(줄이 0 이면 그 줄을 두지 않는다)와 표지 폭(px, 테두리 빼고) */
-data class CoverShelf(val mainH: Int, val cols: Int, val rows: Int, val alsoW: Int)
-
-/**
- * 홈 모양의 배치 계산(화면 없이 시험한다). 길이는 모두 px, 표지는 폭 : 높이 = 2 : 3.
- * 책 수는 넣지 않는다: 같은 화면·설정이면 책이 몇 권이든 표지 크기가 같다(책이 적으면 칸이 빈다).
- */
-object HomeShelf {
-    /**
-     * 기본 모양 아래 글자(큰 표지) 함께 읽는 책: [coversH] 는 두 표지가 나눌 높이(테두리 빼고). 두 표지를 1 : [BIG_ALSO_RATIO] 로 나누되
-     * 함께 읽는 책은 [alsoMinW] 이상(칸 폭 [cellW] 까지), 맨 앞 책은 [mainNeedH](가장 긴 글자가 드는 높이) 이상·상한 [mainMaxW] 까지.
-     * 함께 읽는 책 [alsoMinW] 를 두면 맨 앞 책이 [mainNeedH] 보다 작아지면 null(다음 모양으로). 맨 앞 책이 상한이면 남는 높이를 함께 읽는 책에
-     * (맨 앞 책 글자 몫은 남긴다). 결과는 (맨 앞 책 폭, 함께 읽는 책 폭).
-     */
-    fun bigAlso(coversH: Int, mainNeedH: Int, alsoMinW: Int, mainMaxW: Int, cellW: Int): Pair<Int, Int>? {
-        if (coversH - alsoMinW * 3 / 2 < mainNeedH) return null
-        val ratioMainH = maxOf((coversH / (1 + BIG_ALSO_RATIO)).toInt(), mainNeedH)
-        var alsoW = minOf(cellW, maxOf(alsoMinW, (coversH - ratioMainH) * 2 / 3))
-        val mainW = minOf(mainMaxW, (coversH - alsoW * 3 / 2) * 2 / 3)
-        if (mainW == mainMaxW) alsoW = minOf(cellW, maxOf(alsoW, (coversH - maxOf(mainW * 3 / 2, mainNeedH)) * 2 / 3))
-        return mainW to alsoW
-    }
-
-    /**
-     * 기본 모양 아래 글자(큰 표지) 함께 읽는 책을 더 많은 칸(4칸)에 둘 수 있는가: 3칸으로 고른 표지 폭 [alsoW] 가 그 칸 폭 [cellW] 에 그대로 들고
-     * 그 칸 폭이 [minCellW](제목이 한국어 6~7자 보이는 폭) 이상. 표지는 줄이지 않아 맨 앞 책과의 2 : 1 이 그대로다.
-     */
-    fun bigAlsoFits(cellW: Int, alsoW: Int, minCellW: Int): Boolean = cellW >= minCellW && alsoW <= cellW
-
-    /** 기본 모양 큰 표지: 함께 읽는 책 표지 ÷ 맨 앞 책 표지(흑백에서 크기로 맨 앞 책을 드러낸다. 0.6·0.618·0.667 과 비교, `design-review/also-ratio/`) */
-    const val BIG_ALSO_RATIO = 0.5f
-
-    /**
-     * 맨 앞 책 아래 구역 제목의 위 여백(dp): 컬러 색면이 [fieldBottomDp] 만큼 내려와 있으면 그만큼 줄이되 색면 아래 [minGapDp] 는 남긴다.
-     * 흑백(색면 없음, 0)이면 [topDp] 그대로.
-     */
-    fun belowField(topDp: Int, fieldBottomDp: Int, minGapDp: Int): Int = if (fieldBottomDp == 0) topDp else maxOf(topDp - fieldBottomDp, minGapDp)
-
-    /** 기본 모양 옆 글자·글자만 함께 읽는 책: 맨 앞 책이 쓸 높이 [left] 가 [mainNeedH] 보다 작으면 null, 아니면 맨 앞 책 폭(상한 [mainMaxW] 까지) */
-    fun sideMain(left: Int, mainNeedH: Int, mainMaxW: Int): Int? = if (left < mainNeedH) null else minOf(mainMaxW, left * 2 / 3)
-
-    /**
-     * 서재 세로: [cols] 열, 줄 수는 표지 넓이의 합이 가장 큰 것. 표지가 상한([capW])에 막혀 아래가 한 줄의 [EXTRA_ROW] 넘게 남고
-     * 한 줄 더 둬도 표지가 [minW] 이상이면 한 줄 더 둔다.
-     * [room] 은 격자 높이, [textH] 는 표지 아래 글자(제목·진행률) 높이, [rowGap] 은 줄 사이, [cellW] 는 칸 폭(표지가 넘지 않는다).
-     */
-    fun library(room: Int, textH: Int, rowGap: Int, cellW: Int, capW: Int, minW: Int, cols: Int): LibraryGrid {
-        val maxW = minOf(capW, cellW)
-        fun coverH(r: Int) = minOf((room - (r - 1) * rowGap) / r - textH, maxW * 3 / 2)
-        var rows = (1..MAX_ROWS).maxByOrNull { r -> coverH(r).let { if (it > 0) r.toLong() * it * it else 0L } } ?: 1
-        val h = coverH(rows)
-        val slack = room - rows * (h + textH) - (rows - 1) * rowGap
-        if (slack > EXTRA_ROW * (h + textH) && coverH(rows + 1) * 2 / 3 >= minW) rows++
-        return LibraryGrid(cols, rows, maxOf(0, coverH(rows) * 2 / 3))
-    }
-
-    /**
-     * 서재 가로: 두 줄(표지가 [minW] 보다 작아지면 한 줄), 열은 칸 폭 [innerW] 에 드는 만큼([minCols] 열부터, 그때는 표지를 칸에 맞춘다).
-     */
-    fun libraryWide(room: Int, textH: Int, rowGap: Int, innerW: Int, colGap: Int, capW: Int, minW: Int, minCols: Int): LibraryGrid {
-        fun coverW(r: Int) = minOf(((room - (r - 1) * rowGap) / r - textH) * 2 / 3, capW)
-        val rows = if (coverW(2) >= minW) 2 else 1
-        val w = maxOf(0, coverW(rows))
-        val cols = maxOf(minCols, (innerW + colGap) / (w + colGap))
-        return LibraryGrid(cols, rows, minOf(w, (innerW - (cols - 1) * colGap) / cols))
-    }
-
-    /**
-     * 표지 세로: 맨 앞 책과 함께 읽는 책 줄들이 [room](두 표지 높이의 합 + 줄마다 표지 아래 [rowExtra] + 줄 사이 [rowGap])을 나눈다.
-     * 함께 읽는 책은 가장 큰 표지([alsoCapW])로 맨 앞 책이 [mainFullH](글자를 키워 최소가 더 크면 최소) 이상 남는 가장 많은 줄(3줄까지). 한 줄인데 맨 앞 책이
-     * 함께 읽는 책의 [MAIN_OVER] 배가 안 되면 둘을 같이 줄이고, 맨 앞 책이 최소([mainMinH], 가장 긴 글자가 드는 높이)에 닿으면 함께 읽는 책만 줄인다.
-     * 함께 읽는 책 표지가 [alsoMinW] 보다 작아지면 그 줄을 두지 않는다. 맨 앞 책은 [mainCapH] 까지(남는 높이는 줄 사이로).
-     */
-    fun cover(room: Int, rowExtra: Int, rowGap: Int, cols: Int, alsoCapW: Int, alsoMinW: Int, mainFullH: Int, mainMinH: Int, mainCapH: Int): CoverShelf {
-        val capH = alsoCapW * 3 / 2
-        fun rowsH(r: Int, h: Int) = r * (h + rowExtra) + (r - 1) * rowGap
-        val rows = (1..MAX_COVER_ROWS).lastOrNull { room - rowsH(it, capH) >= maxOf(mainFullH, mainMinH) } ?: 1
-        var alsoH = capH
-        var mainH = room - rowsH(rows, alsoH)
-        if (rows == 1 && mainH < alsoH * MAIN_OVER) {
-            alsoH = ((room - rowExtra) / (1 + MAIN_OVER)).toInt()
-            mainH = room - rowsH(1, alsoH)
-        }
-        if (mainH < mainMinH) {
-            mainH = mainMinH
-            alsoH = room - mainMinH - rowExtra
-        }
-        if (alsoH * 2 / 3 < alsoMinW) return CoverShelf(minOf(maxOf(room, 0), mainCapH), cols, 0, 0)
-        return CoverShelf(minOf(mainH, mainCapH), cols, rows, alsoH * 2 / 3)
-    }
-
-    /**
-     * 표지 가로: 함께 읽는 책 한 줄, 열은 [innerW] 에 [cellMinW] 칸이 드는 만큼([minCols] 열부터). 두 표지 높이는 [ALSO_SHARE] 로 나누고
-     * 함께 읽는 책은 칸 폭까지, 맨 앞 책은 [mainCapH] 까지.
-     */
-    fun coverWide(room: Int, rowExtra: Int, innerW: Int, colGap: Int, cellMinW: Int, minCols: Int, alsoMinW: Int, mainCapH: Int): CoverShelf {
-        val cols = maxOf(minCols, (innerW + colGap) / (cellMinW + colGap))
-        val cellW = (innerW - (cols - 1) * colGap) / cols
-        val free = room - rowExtra
-        val alsoH = minOf(cellW * 3 / 2, (free * ALSO_SHARE / (1 + ALSO_SHARE)).toInt())
-        if (alsoH * 2 / 3 < alsoMinW) return CoverShelf(minOf(maxOf(room, 0), mainCapH), cols, 0, 0)
-        return CoverShelf(minOf(free - alsoH, mainCapH), cols, 1, alsoH * 2 / 3)
-    }
-
-    private const val MAX_ROWS = 5
-    private const val MAX_COVER_ROWS = 3
-    /** 서재: 아래가 한 줄 높이의 이만큼 넘게 남으면 한 줄 더 */
-    private const val EXTRA_ROW = 0.28f
-    /** 표지 한 줄: 맨 앞 책 표지 높이 ÷ 함께 읽는 책 표지 높이가 이보다 작아지지 않게 */
-    private const val MAIN_OVER = 1.4f
-    /** 표지 가로: 함께 읽는 책 표지 높이 ÷ 맨 앞 책 표지 높이 */
-    private const val ALSO_SHARE = 0.644f
 }
 
 /**
