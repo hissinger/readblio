@@ -72,6 +72,8 @@ class HomeActivity : EinkActivity() {
 
     /** 함께 읽는 책 줄의 모양(아래 글자·옆 글자·글자만, 여백·제목 줄 수·표지 폭. [buildHero] 가 정한다) */
     private var alsoLevel = SIDE
+    /** 큰 표지 모양에서 맨 앞 책을 키울 때 함께 읽는 책 제목 위 여백에서 뺀 dp([ALSO_COMPACT_TOP_DP]) */
+    private var alsoTopTrim = 0
 
     /** 함께 읽는 책을 표지 아래 글자로 그리는가(아니면 표지 옆 글자, 또는 글자만) */
     private val bigAlso get() = alsoLevel.big
@@ -104,6 +106,13 @@ class HomeActivity : EinkActivity() {
     /** 읽고 있는 책 자리. 자주 쓰는 앱 높이가 고정이라 남는 높이를 모두 차지하고, 책이 한 권이면 표지가 그만큼 커진다. */
     private lateinit var hero: FrameLayout
     private var heroHeight = 0
+    /**
+     * 자주 쓰는 앱 제목 줄과 그 기본 높이, 지금 그 위 여백에서 줄여 책 자리에 준 높이(px). 큰 표지 모양에서 맨 앞 책이 최대보다 작을 때만 줄인다([buildHero]).
+     * 책 자리 높이([heroHeight])는 이만큼 커져 있어, 모양은 늘 줄이기 전 높이로 고른다(줄였다 폈다 오가지 않게).
+     */
+    private var favHeader: View? = null
+    private var favHeaderH = 0
+    private var favTrim = 0
     /** 자주 쓰는 앱 제목 줄: 왼쪽 제목, 오른쪽 끝에 페이지(여러 쪽일 때만) */
     private lateinit var favPage: TextView
     private lateinit var favLine: View
@@ -580,8 +589,11 @@ class HomeActivity : EinkActivity() {
         // 자주 쓰는 앱: 책 수와 상관없이 늘 목록 세 줄(격자는 그 높이 안에 두 줄) 높이. 낮게([HomePrefs.favShort])면 목록 두 줄 · 격자 한 줄
         // 홈의 틀(상단·책 자리·함께 읽는 책 줄·자주 쓰는 앱·하단 줄)은 글자 · 간격 설정과 상관없이 높이가 같다. 줄 간격은 홈에 쓰지 않고 글자만 키운다.
         // 가로면 상단 바로 아래라 조금 더 내린다. 쪽 표시는 목록을 만든 뒤 연결한다.
-        val (favHeader, page) = pagedHeader(getString(R.string.favorites), if (wide) FAV_TITLE_TOP_WIDE_DP else 18) { favRows }
+        val (favHeader, page) = pagedHeader(getString(R.string.favorites), if (wide) FAV_TITLE_TOP_WIDE_DP else FAV_TITLE_TOP_DP) { favRows }
         favPage = page
+        this.favHeader = favHeader
+        favHeaderH = favHeader.layoutParams.height
+        favTrim = 0
         favLine = hline(1)
         // 가로면 오른쪽 칸 높이에 들어가는 만큼(책 자리와 따로라 줄 수를 고정하지 않아도 책 자리가 움직이지 않는다)
         favRows = PagedRows(this, if (fixedFrame) dp(Ui.ROW_DP) else rowDp(Ui.ROW_DP), fixedRows = if (wide) 0 else FAV_ROWS).apply { header = listOf(favHeader, favLine) }
@@ -766,10 +778,20 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
+     * 구역 제목([sectionTitle])의 키운 글자가 위 여백을 [SECTION_GAP_MIN_DP](여백이 그보다 작으면 그 여백)보다 더 먹는가.
+     * 함께 읽는 책 제목은 그러면 맨 앞 책 표지·그림자에 붙으므로 칸 높이는 그대로 두고 제목·쪽 표시 글자를 그리지 않는다([pagedHeader]).
+     */
+    private fun titleTooTall(title: String, topDp: Int): Boolean {
+        val baseH = frameText { text(title, 13f, Ui.bold).run { measure(0, 0); measuredHeight } }
+        val textH = text(title, 13f, Ui.bold).run { measure(0, 0); measuredHeight }
+        return textH - baseH > dp(topDp) - dp(minOf(topDp, SECTION_GAP_MIN_DP))
+    }
+
+    /**
      * 쪽으로 넘기는 구역(함께 읽는 책 · 자주 쓰는 앱)의 제목 줄: 왼쪽 [sectionTitle], 오른쪽 끝에 쪽 표시 `‹ 1 / 2 ›`(제목과 같은 글자·여백,
      * 글자는 부르는 쪽이 채운다). 쪽 표시의 왼쪽 절반은 앞 쪽, 오른쪽 절반은 다음 쪽([rows]).
      */
-    private fun pagedHeader(title: String, topDp: Int, rows: () -> Paged): Pair<LinearLayout, TextView> {
+    private fun pagedHeader(title: String, topDp: Int, hideTall: Boolean = false, rows: () -> Paged): Pair<LinearLayout, TextView> {
         val titleView = sectionTitle(title, topDp)
         val page = text("", 13f, Ui.bold, Ui.GRAY).apply {
             gravity = Gravity.BOTTOM
@@ -780,6 +802,8 @@ class HomeActivity : EinkActivity() {
             layoutParams = lp(MATCH, titleView.layoutParams.height)
             addView(titleView, lp(0, MATCH, 1f))
             addView(page, lp(WRAP, MATCH))
+            // 키운 글자가 위 칸에 붙을 만큼이면 글자를 그리지 않는다(칸 높이는 그대로. 쪽은 밀어서 넘긴다)
+            if (hideTall && titleTooTall(title, topDp)) { titleView.visibility = View.INVISIBLE; page.visibility = View.INVISIBLE }
         }
         return header to page
     }
@@ -855,6 +879,20 @@ class HomeActivity : EinkActivity() {
      * 맨 앞 책·함께 읽는 책 높이는 지금 글자 크기로 잰다(책 자리 높이는 틀이라 기준 크기). 그래도 칸에 다 들지 않는 줄은 그리지 않는다([FitColumn]).
      */
     private fun buildHero(books: List<ShelfBook>, reading: AppEntry?) {
+        // 모양은 자주 쓰는 앱 제목 위 여백을 줄이기 전 높이로 고른다. 줄일 때만 [buildHeroIn] 이 [heroHeight] 를 늘려 둔다
+        if (heroHeight > 0) heroHeight -= favTrim
+        trimWanted = 0
+        alsoTopTrim = 0
+        buildHeroIn(books, reading)
+        if (trimWanted != favTrim) favHeader?.let { h ->
+            favTrim = trimWanted
+            h.layoutParams.height = favHeaderH - favTrim
+            h.requestLayout()
+        }
+    }
+    private var trimWanted = 0
+
+    private fun buildHeroIn(books: List<ShelfBook>, reading: AppEntry?) {
         hero.removeAllViews()
         mainLevel = MAIN_NORMAL
         alsoView = null
@@ -895,7 +933,7 @@ class HomeActivity : EinkActivity() {
                 }
                 fun alsoRow(coverW: Int, shown: List<ShelfBook>, measureOnly: Boolean = false) = vbox().apply {
                     // 컬러면 맨 앞 책 색면이 그만큼 아래로 내려와 있어 위 여백을 줄인다(색면 아래 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]).
-                    val (header, pageText) = pagedHeader(getString(R.string.also_reading), belowFieldDp(alsoLevel.headerTopDp)) { alsoPaged }
+                    val (header, pageText) = pagedHeader(getString(R.string.also_reading), belowFieldDp(alsoLevel.headerTopDp - alsoTopTrim), hideTall = true) { alsoPaged }
                     if (!measureOnly) pageText.text = pageLabel(alsoPaged)
                     addView(header)
                     addView(hline(1))
@@ -928,7 +966,7 @@ class HomeActivity : EinkActivity() {
                 fun alsoHeight(coverW: Int): Int {
                     if (alsoHeights.size > ALSO_HEIGHTS_MAX) alsoHeights.clear()
                     return pages.indices.maxOf { p ->
-                        val key = listOf(coverW, alsoLevel, perPage, hero.width, fieldBottom, Ui.textScale, pages[p].map { listOf(it.title, it.app?.let(::findApp)?.label, bookStatus(it, withDue = false)) })
+                        val key = listOf(coverW, alsoLevel, alsoTopTrim, perPage, hero.width, fieldBottom, Ui.textScale, pages[p].map { listOf(it.title, it.app?.let(::findApp)?.label, bookStatus(it, withDue = false)) })
                         alsoHeights.getOrPut(key) { alsoRow(coverW, pages[p], measureOnly = true).measuredIn() }
                     }
                 }
@@ -954,7 +992,7 @@ class HomeActivity : EinkActivity() {
                 val worstLabel = worst.app?.let(::findApp)?.label
                 fun worstRow(level: AlsoLevel, coverW: Int): Int {
                     alsoLevel = level
-                    return alsoHeights.getOrPut(listOf("worst", level, coverW, perPage, hero.width, fieldBottom, worstLabel, Ui.textScale)) {
+                    return alsoHeights.getOrPut(listOf("worst", level, alsoTopTrim, coverW, perPage, hero.width, fieldBottom, worstLabel, Ui.textScale)) {
                         alsoRow(coverW, List(perPage) { worst }, measureOnly = true).measuredIn()
                     }
                 }
@@ -1022,6 +1060,20 @@ class HomeActivity : EinkActivity() {
                     } else alsoH = maxOf(alsoH, alsoH4)
                 }
                 setPages(rest, pages.size, perPage)
+                // 큰 표지 모양에서 맨 앞 책이 최대보다 작으면 함께 읽는 책 줄 아래(자주 쓰는 앱 제목 위까지) 여백을 줄여 그만큼 맨 앞 책을 키운다
+                // (함께 읽는 책 줄·그 위 간격은 그대로. 2026-12-03 사용자 결정, Neo 3 Ultra 사진). 다른 모양·맨 앞 책이 최대인 화면은 그대로다.
+                if (!noAlso && bigAlso && !wide && mainW < mainMax) {
+                    val trim = dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
+                    // 함께 읽는 책 제목 위 여백도 [ALSO_COMPACT_TOP_DP] 까지 줄인다(줄 높이에서 그만큼 빠진다)
+                    val top = belowFieldDp(alsoLevel.headerTopDp) - belowFieldDp(minOf(alsoLevel.headerTopDp, ALSO_COMPACT_TOP_DP))
+                    alsoTopTrim = alsoLevel.headerTopDp - minOf(alsoLevel.headerTopDp, ALSO_COMPACT_TOP_DP)
+                    alsoH -= dp(top)
+                    val gain = trim + dp(top) + dp(padBottom) - dp(minOf(padBottom, BIG_COMPACT_PAD_DP))
+                    padBottom = minOf(padBottom, BIG_COMPACT_PAD_DP)
+                    mainW = minOf(mainMax, (mainW * 3 / 2 + gain) * 2 / 3)
+                    heroHeight += trim
+                    trimWanted = trim
+                }
                 val main = mainBook(books.first(), reading, mainW, mainRoom(alsoH, padBottom))
                 // 책 자리에 남는 높이(아래 여백, 맨 앞 책이 최대라 남는 높이)도 함께 읽는 책 줄에 준다(빈칸은 그 줄 아래).
                 // 어느 모양도 들지 않으면 그 줄을 두지 않는다(그리지 않은 줄이 누르기를 받지 않게).
@@ -1781,6 +1833,14 @@ class HomeActivity : EinkActivity() {
         private const val GRID_NARROW_DP = 360
         /** 가로 화면 자주 쓰는 앱 제목 위 여백(세로는 18dp) */
         private const val FAV_TITLE_TOP_WIDE_DP = 34
+        /** 자주 쓰는 앱 제목 위 여백(세로). 큰 표지 모양에서 맨 앞 책이 최대보다 작으면 [FAV_TITLE_TOP_TRIM_DP] 로 줄이고 함께 읽는 책 줄 아래 여백도 [BIG_COMPACT_PAD_DP] 로 */
+        private const val FAV_TITLE_TOP_DP = 18
+        private const val FAV_TITLE_TOP_TRIM_DP = 8
+        private const val BIG_COMPACT_PAD_DP = 4
+        /** 그때 함께 읽는 책 제목 위 여백([BIG] 28dp → 이것, [BIG_TIGHT] 와 같다) */
+        private const val ALSO_COMPACT_TOP_DP = 16
+        /** 구역 제목 위 가장 작은 여백(키운 글자가 이보다 더 먹으면 함께 읽는 책 제목을 그리지 않는다, [titleTooTall]). 맨 앞 책 표지 그림자(4.5dp)를 넘어 띄운다 */
+        private const val SECTION_GAP_MIN_DP = 12
 
     }
 }
