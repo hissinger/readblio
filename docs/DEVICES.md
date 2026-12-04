@@ -740,6 +740,21 @@ KOReader 의 Cover image 플러그인을 BOOX 에서 쓰는 방법(책 표지를
   조명은 `adb shell settings put system isLightOn true|false` 로 흉내 낸다.
 - 이름만 바뀔 뿐 SystemUI 는 일반 안드로이드 것이라, 메이북 방송(`QUICK_SETTINGS`·`FULL_REFRESH`)을 받는 쪽이 없다. 빠른 설정·전자잉크 동작은 에뮬레이터로 시험할 수 없다.
 
+## EEGOREAD P4 Pro (사용자 댓글, 2026-12-03)
+
+- 회사: EEGOREAD(이름이 EINKING → EEGOGO → EEGO → EEGOREAD 로 바뀜, [readme.club](https://www.readme.club/news/what-s-the-go-with-eegoread)). 사이트는 eegoread.cn·eegoread.com 이다. 만든 회사(ODM)와 칩은 알려지지 않았다.
+- 사양([readme.club 3C 인증 기사](https://www.readme.club/news/eego-p4-passes-china-3C-technical-certifications)): 안드로이드 11, 4" 238ppi, 552×768(P4 Pro 용 제3자 앱 [weibo-hot-ink](https://github.com/zli622817-droid/weibo-hot-ink) README), 3GB RAM, 2000mAh. 중국 내수용이다.
+  - readme.club 은 XTEINK S4 와 같은 플랫폼이라고 적었다. 같은 회사의 A4·A4 Lite 는 ESP32-S3 자체 OS 라 다른 기기다.
+- 펌웨어: 공개된 곳이 없다(2026-12-03 조사). 공식 웹 플래셔 `flash.eegoread.cn` 과 OTA API `flash.eegoread.cn/api/ota/latest` 는 A4(ESP32 `.bin`) 전용이다. P4 의 기기 업데이터가 쓰는 서버 주소도 알려지지 않았다. adb 출력·패키지 목록이 공개된 글도 없다.
+- 기본 런처 이름은 사용자 말로 `eelauncher` 다(패키지 이름 **(미확인)**).
+
+### 사용자가 알려 준 문제 (2026-12-03 댓글)
+
+- 화면 위를 쓸어내려 여는 빠른 메뉴(조명·소리·화면 새로 고침)가 eelauncher 에서만 열린다. 다른 앱에서는 열리지 않는다. Readblio 화면 표시, 이지뷰어 자동 추가, 자주 쓰는 앱은 잘 된다.
+- **해결 (2026-12-03 사용자 답)**: Readblio 설정 › 화면 › 기기 상단 바를 `보이기` 로 바꾸니 빠른 메뉴가 열린다.
+  - 그래서 이 기기의 쓸어내리기는 안드로이드 상단 바가 보이는 상태에서만 동작하는 것으로 본다. `숨기기`(처음 값)에서는 상단 바가 잠깐 나오는 동작만 하고 메뉴는 열리지 않는 것으로 보인다 **(추정, 기기 정보 사진·펌웨어 없음)**. 상단 바를 숨기는 다른 앱(이북 앱 읽는 화면 등)에서도 같을 수 있다.
+  - Readblio 상태 줄을 눌러 열리는지는 모른다. `Device.openQuickSettings` 는 크레마·메이북 방송만 보내고, 이 기기에 받는 곳이 있는지는 **(미확인)**. 지금은 상단 바 `보이기` 로 충분해 따로 하지 않는다.
+
 ## 새 기기를 조사할 때
 
 1. 앱 설정 › 기기 정보 사진. 버튼마다 눌러 키 번호를 받고, 기본 런처에서 빠른 설정을 열었다 돌아와 최근 화면을 찍고, 빠른 설정 시험 세 버튼 중 무엇이 열리는지 듣는다.

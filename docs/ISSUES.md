@@ -3,7 +3,7 @@
 배포 글 댓글로 들어온 **기기 문제**(그 기기에서만 안 되는 것)를 정리한다. 기기별로 자세한 사정(기기 정보 사진·원인 추정·우회 방법)은 **docs/DEVICES.md** 의 그 기기 절에 쓰고, 여기는 상태만 따라간다.
 이북 앱 지원(어느 앱이 자동 추가되는지)과 기능 요청은 적지 않는다. 새 댓글을 보면 표를 고치고, 사용자가 됐다고 하면 표에서 빼고 아래 **됐다고 한 기기**에 더한다. 다른 사용자도 쓸 해결·우회 방법이면 **docs/TROUBLESHOOTING.md**(사용자용)에도 더한다.
 
-마지막 확인: 2026-10-10 18:43 댓글까지(Moaan MIX7S 는 20:00 답글까지, BOOX Leaf2 는 2026-10-11 21:41 답글까지, iReader Neo 3 Ultra 는 2026-10-18 댓글, BOOX Palma 는 2026-10-20 14:28 답글, Viwoods AiPaper Reader C 는 2026-10-25 댓글, Musnap Ocean C 는 2026-10-26 댓글, Dapper-Researcher299 는 2026-11-02 답글, Bigme HiBreak 는 2026-10-27 GitHub #6, BOOX Leaf3 는 2026-11-01 00:01 답글, 크레마 팬톤은 2026-11-03 14:35 답글, BOOX GoColor7 은 2026-11-05 사용자 전달, Viwoods AiPaper Mini 는 2026-11-20 댓글, Viwoods AiPaper Reader 는 2026-11-26 사용자 전달, iReader TAB-Executive·Neo 3 Ultra 는 2026-11-27 GitHub #29), 배포 판 **1.6.6**.
+마지막 확인: 2026-10-10 18:43 댓글까지(Moaan MIX7S 는 20:00 답글까지, BOOX Leaf2 는 2026-10-11 21:41 답글까지, iReader Neo 3 Ultra 는 2026-10-18 댓글, BOOX Palma 는 2026-10-20 14:28 답글, Viwoods AiPaper Reader C 는 2026-10-25 댓글, Musnap Ocean C 는 2026-10-26 댓글, Dapper-Researcher299 는 2026-11-02 답글, Bigme HiBreak 는 2026-10-27 GitHub #6, BOOX Leaf3 는 2026-11-01 00:01 답글, 크레마 팬톤은 2026-11-03 14:35 답글, BOOX GoColor7 은 2026-11-05 사용자 전달, Viwoods AiPaper Mini 는 2026-11-20 댓글, Viwoods AiPaper Reader 는 2026-11-26 사용자 전달, iReader TAB-Executive·Neo 3 Ultra 는 2026-11-27 GitHub #29, EEGOREAD P4 Pro 는 2026-12-03 답글), 배포 판 **1.6.6**.
 
 ## 해결 안 됨
 
@@ -29,6 +29,8 @@
 - 2 는 접근성을 **켰는데 서비스가 동작하지 않는** 경우다. 접근성을 **켤 수 없던** Leaf2(확인 창의 `Allow` 가 안 보임)는 아래 바로가기 스위치로 켜서 해결됐다.
 
 ## 됐다고 한 기기
+
+EEGOREAD P4 Pro(안드로이드 11, 552×768, 사용자 댓글: 화면 위를 쓸어내리는 빠른 메뉴가 기본 런처 eelauncher 에서만 열리고 Readblio 등 다른 앱에서는 안 열렸다(2026-12-03). 설정 › 화면 › 기기 상단 바를 `보이기` 로 바꾸니 열린다고 했다(같은 날). 상단 바를 숨기면 이 기기의 쓸어내리기가 메뉴를 열지 않는 것으로 본다(추정). → [DEVICES.md › EEGOREAD P4 Pro](DEVICES.md#eegoread-p4-pro-사용자-댓글-2026-12-03))
 
 Viwoods AiPaper Mini(#2, 안드로이드 13: 접근성을 켜도 읽는 책 자동 추가가 동작하지 않았다(2026-10-10 파란하늘바람, 2026-11-06 다른 사용자). 펌웨어 3.15.15 에서 기기 정보가 `연결 - · 끊김 - · 끊긴 횟수 0` 으로 시스템이 서비스를 한 번도 붙이지 않았고, 앱에서 고칠 길이 없어 지원하지 않기로 했었다(2026-10-11). 2026-11-19 Viwoods 펌웨어 **v3.16.4** 업데이트 뒤 자동으로 잘 들어온다는 댓글(2026-11-20). 펌웨어가 고친 것으로 보인다(무엇을 고쳤는지는 모름). 사용자용 문제 해결에서 `지원하지 않는 기기` 를 빼고 펌웨어를 3.16.4 이상으로 올리라고 바꿨다. → [DEVICES.md › Viwoods AiPaper Mini](DEVICES.md#viwoods-aipaper-mini))
 
