@@ -160,6 +160,12 @@
     <string name="wl_keyboard_shown">shown</string>
     <string name="wl_keyboard_hidden">hidden</string>
     <string name="wl_progress">Progress %s</string>
+    <string name="device_section_panel">Notification shade test (does it open)</string>
+    <string name="device_panel_notifications">Notifications</string>
+    <string name="device_panel_quick">Quick settings</string>
+    <string name="device_panel_opened">Opened</string>
+    <string name="device_panel_not_opened">Didn\'t open</string>
+    <string name="device_panel_failed">Call failed</string>
     <string name="device_section_system">System screen test (opened by this app)</string>
     <string name="device_rotation_lock">Rotation lock %1$s</string>
     <string name="device_system_a11y">Accessibility</string>

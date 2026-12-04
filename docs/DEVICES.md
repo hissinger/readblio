@@ -616,6 +616,14 @@ KOReader 의 Cover image 플러그인을 BOOX 에서 쓰는 방법(책 표지를
 - **앱이 직접 지정하는 길(2026-12-03 조사, 넣지 않음)**: BOOX 의 `잠금 화면으로 설정` 과 같은 방송(Onyx SDK `ScreenSaverUtils.setScreenResource`)이 있다: `onyx.action.SCREENSAVER` + `type`=16(대기 화면)·`file`=절대 경로·`show_result_hint`=false, 권한 없음. 화면이 꺼져 있을 때 받으면 펌웨어가 대기 화면을 비우고, 10MB 보다 큰 그림은 받지 않는다고 한다. 그림은 `Pictures` 바로 아래에 두어야 한다고 한다(하위 폴더면 펌웨어가 복사본을 계속 쓴다). 우리는 사용자가 기기 설정에서 직접 고르게 두기로 했다(2026-12-03 사용자 결정). 실기기 확인 **(미확인)**.
 - **고르는 화면**: 런처의 `ScreenMainActivity`(대기 화면 앱)는 exported 가 아니다. `android.intent.action.SET_WALLPAPER` 를 받는 `WallpaperActivity` 는 바탕화면용이다.
 
+### 홈에서 빠른 설정 열기 (2026-12-05, C69 사용자 요청)
+
+- **요청**: C69 에서 상단 바를 숨기고 상주 알림이 없으면 알림창 끌어내리기가 잘 안 된다. 자주 쓰는 앱에 둘 알림창 여는 바로가기가 있으면 좋겠다. `기기 상단 바` `보이기` 는 써 봤지만 홈 자체 시계가 좋아 상단 바를 숨긴 채 빠른 설정을 열고 싶다고 했다.
+- **지금**: 홈 상단 줄을 누르면 크레마·메이북 방송만 보내므로(`Device.openQuickSettings`) BOOX 에서는 아무 일도 하지 않는다 **(추정)**.
+- **다른 런처들**(2026-12-05, 소스 확인): Ink Home(BOOX C69 에서 쓴다는 런처)·Lawnchair·Kvaesitso·mLauncher·Neo Launcher·KISS·μLauncher·Olauncher 모두 안드로이드 기본 `StatusBarManager.expandNotificationsPanel`(알림창)·`expandSettingsPanel`(빠른 설정)을 리플렉션으로 부른다. BOOX 전용 방법은 없다. Ink Home 은 알림창만 쓰고 주석에 "예전 Onyx 펌웨어는 알림창을 이 서비스로 연다"고 적었다. Lawnchair·Kvaesitso·mLauncher 는 실패하면 접근성 `GLOBAL_ACTION_NOTIFICATIONS`·`GLOBAL_ACTION_QUICK_SETTINGS` 로 펼친다. 둘을 한 번에 부르는 런처는 없다.
+- **시험 버튼**(1.9.5 다음 판): 기기 정보 `알림창 시험` 의 `알림창 ›`·`빠른 설정 ›`. 눌러서 이 화면이 초점을 잃으면 `열림`. 패널이 초점을 가져가지 않는 덧창이면 열려도 `안 열림` 이라 사진과 함께 본다. 에뮬(안드로이드 11)에서는 둘 다 `열림`(알림창 / 빠른 설정 펼침).
+- **다음에 받을 것**: 상단 바를 보이게 하고 끌어내렸을 때 나오는 화면 사진(제어 센터와 알림이 한 패널인지), 두 시험 버튼의 결과와 열린 화면 사진. 그걸로 상단 줄 누르기에 쓸 함수를 정한다.
+
 ## 리디페이퍼 4 (RIDIPAPER 4)
 
 리디의 7인치 리더(2022-04 출시). 사용자가 Pebble Desk 1.5.12 를 기본 홈으로 하지 않고 쓰는 중이다(2026-10-23 기기 정보 사진).
