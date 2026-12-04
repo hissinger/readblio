@@ -107,4 +107,30 @@ class ReadingEditTest {
         ReadingLog.dropMonth(app, month)
         assertEquals(0L, db.rows("SELECT COUNT(*) FROM reading_edit") { it.getLong(0) }.single())
     }
+
+    @Test fun `그날 메뉴는 1분 미만 줄을 0점 몇 분으로 보인다`() {
+        db.execSQL("INSERT INTO reading_day VALUES (${day.toEpochDay()}, 'millie', '', '', 20000)")
+        read(day, 59, book = "b1", title = "데미안")
+        meta()
+        val short = ReadingLog.dayEntries(app, day).single { it.pkg == "millie" }
+        assertEquals(20_000L, short.ms)
+        assertEquals(app.getString(R.string.dur_m_tenth, "0.3"), app.dayDuration(20_000))
+        assertEquals(app.getString(R.string.dur_m_tenth, "0.1"), app.dayDuration(2_000))
+        assertEquals(app.getString(R.string.dur_m_tenth, "0.9"), app.dayDuration(59_999))
+        assertEquals(app.duration(0), app.dayDuration(0))
+        assertEquals(app.duration(60_000), app.dayDuration(60_000))
+    }
+
+    @Test fun `1분 미만 줄도 삭제하면 0분이 되고 원래대로 하면 돌아온다`() {
+        db.execSQL("INSERT INTO reading_day VALUES (${day.toEpochDay()}, 'millie', '', '', 20000)")
+        meta()
+        assertTrue(ReadingLog.setEdit(app, day, "", "millie", 0, 20_000))
+        val e = ReadingLog.dayEntries(app, day).single()
+        assertTrue(e.edited)
+        assertEquals(0L, e.ms)
+        assertEquals(0L, ReadingLog.savedDays(app).total(day))
+        ReadingLog.setEdit(app, day, "", "millie", 20_000, 20_000)
+        assertEquals(0L, db.rows("SELECT COUNT(*) FROM reading_edit") { it.getLong(0) }.single())
+        assertEquals(20_000L, ReadingLog.savedDays(app).total(day))
+    }
 }

@@ -332,6 +332,7 @@
     <string name="reading_no_access">Turn on Reading time in Settings and allow Readblio in Usage access to see your log.</string>
     <string name="daily_goal">Daily goal</string>
     <string name="dur_m">%1$d min</string>
+    <string name="dur_m_tenth">%1$s min</string>
     <string name="custom_goal">Custom</string>
     <string name="custom_goal_hint">Minutes, %1$d–%2$d</string>
     <string name="dur_h">%1$dh</string>
