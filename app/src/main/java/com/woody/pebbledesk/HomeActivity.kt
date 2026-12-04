@@ -1093,8 +1093,10 @@ class HomeActivity : EinkActivity() {
             val tight = plan(MAIN_MIN)
             plan = if (tight.rows > 0 && (plan.rows == 0 || tight.text < plan.text)) tight else plan(MAIN_NORMAL)
         }
-        val textH = texts[plan.text]
-        // 지금 글자 크기의 글자 칸이 100% 로 잰 칸보다 높으면 옆 글자(칸이 넓어야 해 4칸이면 3칸)
+        // 표지 아래 글자 칸: 100% 로 잰 높이 + 위젯 안에 남는 높이(줄마다)
+        val textH = texts[plan.text] + plan.spare / maxOf(plan.rows, 1)
+        // 옆 글자는 표지 아래에 글자가 들어갈 공간이 없을 때만: 지금 글자 크기의 글자 칸이 이 칸(위젯 안에 남는 높이 포함)보다 높으면
+        // (칸이 넓어야 해 4칸이면 3칸. 글자 크기만 보고 바꾸지 않는다, 바형 비우즈에서 아래가 비었는데 옆으로 갔다, 2026-12-04 사용자 결정)
         val side = shelfTexts(inner, now = true)[plan.text] > textH
         val cols = if (side && plan.cols > ALSO_COLS) plan.cols - 1 else plan.cols
         val list = if (library) books else books.drop(1)
@@ -1109,8 +1111,8 @@ class HomeActivity : EinkActivity() {
             // 위젯 사이 간격은 위젯 바깥(여백)에. 구역 제목은 책 목록 위젯의 맨 위(늘 그린다. 키운 글자는 위 간격으로 자란다, 10dp 라 표지에 닿지 않는다)
             val (header, pageText) = pagedHeader(title, headerTop) { alsoPaged }
             addView(shelfSection(header, pageText, pages, cols, plan.rows, shelf.colGap,
-                rowH = plan.coverW * 3 / 2 + dp(2) + textH + plan.spare / maxOf(plan.rows, 1), rowGap = shelf.rowGap) { book ->
-                shelfCell(book, plan.coverW, plan.text, textH + plan.spare / maxOf(plan.rows, 1), side, shelf.cellW(cols) + dp(2))
+                rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap) { book ->
+                shelfCell(book, plan.coverW, plan.text, textH, side, shelf.cellW(cols) + dp(2))
             }.widget(), lp(MATCH, WRAP).apply {
                 topMargin = plan.gapAbove
                 bottomMargin = plan.gapBelow
