@@ -65,6 +65,16 @@ object Device {
     }
 
     /**
+     * 안드로이드 기본 알림창 펼치기(`StatusBarManager.expandNotificationsPanel`, [quick] 이면 빠른 설정까지 `expandSettingsPanel`).
+     * 숨은 함수라 리플렉션, `EXPAND_STATUS_BAR` 권한. 무엇이 열리는지는 기기의 SystemUI 가 정한다(docs/DEVICES.md).
+     * 지금은 기기 정보의 시험 버튼에서만 쓴다. 부르지 못하면 false(불렀어도 열렸는지는 모른다).
+     */
+    fun expandPanel(context: Context, quick: Boolean): Boolean = runCatching {
+        val bar = context.getSystemService("statusbar") ?: error("no statusbar")
+        bar.javaClass.getMethod(if (quick) "expandSettingsPanel" else "expandNotificationsPanel").invoke(bar)
+    }.isSuccess
+
+    /**
      * BOOX 런처(`com.onyx`)가 있다. BOOX 는 앱 얼리기로 다른 회사 앱을 쓰지 않을 때 꺼 두고(DISABLED_USER),
      * 얼린 앱은 이 런처가 풀고 연다(docs/DEVICES.md › Onyx BOOX).
      */
