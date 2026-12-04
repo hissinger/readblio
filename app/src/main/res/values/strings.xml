@@ -370,8 +370,6 @@
     <string name="wallpaper_strength">진하기</string>
     <string name="wallpaper_hint">고른 사진을 홈 전체 바탕에 흰색과 섞어 깝니다. 글자가 잘 읽히는 진하기를 고르세요.</string>
     <string name="lock_screen_pictures">잠금 화면</string>
-    <string name="lock_screen_cover_on">표지</string>
-    <string name="lock_screen_art_on">투명</string>
     <string name="lock_cover_section">책 표지</string>
     <string name="lock_cover_file">파일</string>
     <string name="lock_cover_new">새 파일 만들기</string>
