@@ -335,6 +335,7 @@
     <string name="reading_no_access">설정에서 오늘 읽은 시간을 켜고 사용 기록 액세스에서 Readblio를 허용하면 기록이 보입니다.</string>
     <string name="daily_goal">하루 목표</string>
     <string name="dur_m">%1$d분</string>
+    <string name="dur_m_tenth">%1$s분</string>
     <string name="custom_goal">직접 입력</string>
     <string name="custom_goal_hint">분 단위, %1$d~%2$d분</string>
     <string name="dur_h">%1$d시간</string>

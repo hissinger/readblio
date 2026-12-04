@@ -225,6 +225,7 @@ object ReadingLog {
 
     /**
      * 끝난 날 [day] 의 한 줄 시간을 [ms] 로 고친다(책 [book], 책을 모르면 앱 [pkg]). 원래 시간([original])과 분까지 같으면 고친 것을 지운다(`원래대로`).
+     * 0으로 지우기는 분이 같아도(1분 미만 줄) 남긴다.
      * 오늘·기록 시작 전·앞날은 고치지 않는다(오늘은 사용 기록으로 다시 센다). 고쳤으면 true.
      */
     @Synchronized
@@ -235,7 +236,7 @@ object ReadingLog {
         val ok = runCatching {
             Db.get(context).tx {
                 delete("reading_edit", "day = ? AND book_id = ? AND pkg = ?", arrayOf(day.toEpochDay().toString(), book, key))
-                if (ms / 60_000 != original / 60_000) insertOrThrow("reading_edit", null, Db.values("day" to day.toEpochDay(), "book_id" to book, "pkg" to key, "ms" to ms.coerceAtLeast(0)))
+                if (ms / 60_000 != original / 60_000 || (ms == 0L && original > 0)) insertOrThrow("reading_edit", null, Db.values("day" to day.toEpochDay(), "book_id" to book, "pkg" to key, "ms" to ms.coerceAtLeast(0)))
             }
         }.isSuccess
         cached = null
