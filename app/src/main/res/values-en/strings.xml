@@ -493,7 +493,6 @@
     <string name="guide_r_ridi_author">Ridi does not expose the author on screen</string>
     <string name="guide_r_ridipaper_author">Book lists cut titles short, so the author cannot be matched</string>
     <string name="guide_r_subscription">Subscription books have no due date</string>
-    <string name="guide_r_own_file">Your own files have no due date</string>
     <string name="guide_r_android11">Available from Android 11</string>
     <string name="guide_n_ez_files">EPUB, CBZ and image folders only</string>
     <string name="guide_added_readest_data">Added once you move the data</string>
@@ -575,6 +574,10 @@
     <string name="guide_n_kakao_page_author">Added when opened from Library or a series page</string>
     <string name="guide_n_kakao_page_chapter">The episode shown in the menu (3화) instead of %. Updated when you open the menu</string>
     <string name="guide_note_kakao_page">One series is one book (episodes don\'t become separate books). Tapping the book on Home opens the Recent screen in Library.</string>
+    <string name="guide_perfect_viewer">Perfect Viewer</string>
+    <string name="guide_t_perfect_viewer_storage">Allow the storage (all files) access Perfect Viewer asks for on first start. Without it, Perfect Viewer\'s reading history can\'t be read and books won\'t come in.</string>
+    <string name="guide_n_perfect_viewer_title">Added as the file name (without the extension)</string>
+    <string name="guide_note_perfect_viewer">Books opened in Perfect Viewer come in when the reading screen appears or when you return home. Progress is updated when you return home. Tapping the book on the home screen opens its file.</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>

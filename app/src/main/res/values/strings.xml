@@ -496,7 +496,6 @@
     <string name="guide_r_ridi_author">리디 화면에 저자가 드러나지 않습니다</string>
     <string name="guide_r_ridipaper_author">책 목록의 제목이 잘려 있어 저자를 맞출 수 없습니다</string>
     <string name="guide_r_subscription">구독이라 반납일이 없습니다</string>
-    <string name="guide_r_own_file">내 파일이라 반납일이 없습니다</string>
     <string name="guide_r_android11">안드로이드 11 부터 됩니다</string>
     <string name="guide_n_ez_files">EPUB·CBZ·그림 폴더만 들어옵니다</string>
     <string name="guide_added_readest_data">데이터를 옮기면 들어옵니다</string>
@@ -579,6 +578,10 @@
     <string name="guide_n_kakao_page_author">보관함·작품 화면에서 열면 들어옵니다</string>
     <string name="guide_n_kakao_page_chapter">% 대신 메뉴에 보이는 화(3화)가 들어옵니다. 메뉴를 띄울 때 바뀝니다</string>
     <string name="guide_note_kakao_page">작품 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다). 홈에서 책을 누르면 보관함의 최근 본 화면이 열립니다.</string>
+    <string name="guide_perfect_viewer">Perfect Viewer</string>
+    <string name="guide_t_perfect_viewer_storage">Perfect Viewer 가 처음에 묻는 저장소(모든 파일) 접근을 허용해 두세요. 허용하지 않으면 Perfect Viewer 의 읽은 기록을 읽을 수 없어 책이 들어오지 않습니다.</string>
+    <string name="guide_n_perfect_viewer_title">파일 이름(확장자 뺌)으로 들어옵니다</string>
+    <string name="guide_note_perfect_viewer">Perfect Viewer 에서 연 책은 읽는 화면이 뜨거나 홈으로 돌아오면 들어옵니다. 진행률은 홈으로 돌아올 때 맞춥니다. 홈에서 책을 누르면 그 파일을 바로 엽니다.</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>

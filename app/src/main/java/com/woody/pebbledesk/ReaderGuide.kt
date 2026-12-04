@@ -37,6 +37,7 @@ import com.woody.pebbledesk.readers.MyYes
 import com.woody.pebbledesk.readers.KakaoPage
 import com.woody.pebbledesk.readers.NaverSeries
 import com.woody.pebbledesk.readers.NeoReader
+import com.woody.pebbledesk.readers.PerfectViewer
 import com.woody.pebbledesk.readers.PlayBooks
 import com.woody.pebbledesk.readers.PocketBook
 import com.woody.pebbledesk.readers.ReaderApps
@@ -100,7 +101,6 @@ internal object ReaderGuide {
     /** 교보eBook 서재는 읽지 않아(Compose, 요소 이름이 없고 격자 보기는 제목도 없다) 서재에서만 보이는 것을 모른다 */
     private val KYOBO_SHELF = no(R.string.guide_r_kyobo_shelf)
     private val SUBSCRIPTION = no(R.string.guide_r_subscription)
-    private val OWN_FILE = no(R.string.guide_r_own_file)
     private val MENU = Field(R.string.guide_added_menu)
     private val READING_MENU = yes(R.string.guide_n_reading_menu)
     /** 안드로이드 9·10 에서 서재 화면에서 자르는 표지(`ReaderWatchService.captureCovers`) */
@@ -167,11 +167,11 @@ internal object ReaderGuide {
         )),
         App(listOf(R.string.guide_moon, R.string.guide_moon_pro), listOf(MoonReader, MoonReaderPro), Info(
             listOf(R.string.guide_t_moon_open),
-            cover = yes(R.string.guide_n_moon_cover), title = yes(R.string.guide_n_moon_title), author = YES, progress = YES, due = OWN_FILE,
+            cover = yes(R.string.guide_n_moon_cover), title = yes(R.string.guide_n_moon_title), author = YES, progress = YES, due = NO,
         )),
         App(listOf(R.string.guide_easyview, R.string.guide_cherie), listOf(EasyView, EasyViewFree, CherieViewer), Info(
             listOf(R.string.guide_t_ez_open, R.string.guide_t_ez_bar),
-            cover = YES, title = YES, author = Field(R.string.guide_added_epub), progress = YES, due = OWN_FILE,
+            cover = YES, title = YES, author = Field(R.string.guide_added_epub), progress = YES, due = NO,
             bookFiles = R.string.guide_files_cover_info, note = R.string.guide_note_ez,
             coverBefore11 = Field(R.string.guide_added_book_files, R.string.guide_n_ez_files),
         )),
@@ -185,18 +185,18 @@ internal object ReaderGuide {
         )),
         App(listOf(R.string.guide_neo), listOf(NeoReader), Info(
             listOf(R.string.guide_t_neo_open),
-            cover = Field(R.string.guide_added_book_files, R.string.guide_n_epub), title = YES, author = YES, progress = YES, due = OWN_FILE,
+            cover = Field(R.string.guide_added_book_files, R.string.guide_n_epub), title = YES, author = YES, progress = YES, due = NO,
             bookFiles = R.string.guide_files_cover, note = R.string.guide_note_neo,
         )),
         App(listOf(R.string.guide_ko), listOf(KOReader, KOReaderFdroid), Info(
             emptyList(),
-            cover = Field(R.string.guide_added_epub_comics_pdf, R.string.guide_n_comic_archives), title = YES, author = YES, progress = YES, due = OWN_FILE,
+            cover = Field(R.string.guide_added_epub_comics_pdf, R.string.guide_n_comic_archives), title = YES, author = YES, progress = YES, due = NO,
             bookFiles = R.string.guide_files_required, note = R.string.guide_note_ko,
         )),
         App(listOf(R.string.guide_readest), listOf(Readest), Info(
             listOf(R.string.guide_t_readest_data, R.string.guide_t_readest_shelf),
             cover = yes(R.string.guide_n_readest_cover), title = yes(R.string.guide_n_readest_title), author = yes(R.string.guide_n_readest_author),
-            progress = yes(R.string.guide_n_readest_progress), due = OWN_FILE,
+            progress = yes(R.string.guide_n_readest_progress), due = NO,
             bookFiles = R.string.guide_files_readest, note = R.string.guide_note_readest,
             coverBefore11 = Field(R.string.guide_added_readest_data),
         )),
@@ -206,7 +206,7 @@ internal object ReaderGuide {
         )),
         App(listOf(R.string.guide_woojoo), listOf(Woojoo), Info(
             listOf(R.string.guide_t_woojoo_open),
-            cover = yes(R.string.guide_n_woojoo_cover), title = YES, author = YES, progress = yes(R.string.guide_n_woojoo_progress), due = OWN_FILE,
+            cover = yes(R.string.guide_n_woojoo_cover), title = YES, author = YES, progress = yes(R.string.guide_n_woojoo_progress), due = NO,
             bookFiles = R.string.guide_files_woojoo, note = R.string.guide_note_woojoo,
             coverBefore11 = Field(R.string.guide_added_book_files, R.string.guide_n_epub),
         )),
@@ -231,13 +231,13 @@ internal object ReaderGuide {
         )),
         App(listOf(R.string.guide_librera, R.string.guide_librera_pro), listOf(Librera, LibreraPro), Info(
             listOf(R.string.guide_t_librera_open),
-            cover = YES, title = YES, author = YES, progress = READING_MENU, due = OWN_FILE,
+            cover = YES, title = YES, author = YES, progress = READING_MENU, due = NO,
             bookFiles = R.string.guide_files_librera, note = R.string.guide_note_librera,
             coverBefore11 = Field(R.string.guide_added_book_files, R.string.guide_n_librera_cover_files),
         )),
         App(listOf(R.string.guide_librerax), listOf(LibreraX), Info(
             emptyList(),
-            cover = YES, title = YES, author = YES, progress = YES, due = OWN_FILE,
+            cover = YES, title = YES, author = YES, progress = YES, due = NO,
             appCover = true,
         )),
         App(listOf(R.string.guide_wattpad), listOf(Wattpad), Info(
@@ -269,6 +269,12 @@ internal object ReaderGuide {
             listOf(R.string.guide_t_kakao_page_open),
             cover = yes(R.string.guide_n_kakao_page_cover), title = YES, author = yes(R.string.guide_n_kakao_page_author),
             progress = yes(R.string.guide_n_kakao_page_chapter), due = NO, note = R.string.guide_note_kakao_page,
+        )),
+        App(listOf(R.string.guide_perfect_viewer), listOf(PerfectViewer), Info(
+            listOf(R.string.guide_t_perfect_viewer_storage),
+            cover = Field(R.string.guide_added_epub_comics_pdf, R.string.guide_n_comic_archives), title = yes(R.string.guide_n_perfect_viewer_title),
+            author = NO, progress = YES, due = NO,
+            bookFiles = R.string.guide_files_required, note = R.string.guide_note_perfect_viewer,
         )),
     )
 }
