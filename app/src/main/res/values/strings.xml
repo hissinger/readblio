@@ -164,6 +164,12 @@
     <string name="wl_keyboard_shown">보임</string>
     <string name="wl_keyboard_hidden">안 보임</string>
     <string name="wl_progress">진행률 %s</string>
+    <string name="device_section_panel">알림창 시험 (눌러서 열리는지)</string>
+    <string name="device_panel_notifications">알림창</string>
+    <string name="device_panel_quick">빠른 설정</string>
+    <string name="device_panel_opened">열림</string>
+    <string name="device_panel_not_opened">안 열림</string>
+    <string name="device_panel_failed">부르지 못함</string>
     <string name="device_section_system">시스템 화면 시험 (이 앱이 여는 것)</string>
     <string name="device_rotation_lock">회전 고정 %1$s</string>
     <string name="device_system_a11y">접근성</string>
