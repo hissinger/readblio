@@ -285,7 +285,7 @@ Latest version: {VERSION} ({RELEASED}), first released {FIRST}.
 ## Features
 
 {chr(10).join("- " + f for f in en["features"])}
-- Supported reading apps (auto-add): Kindle, Kobo Books, Libby, KOReader, Readest, BookFusion, Moon+ Reader, EzViewer (이지뷰어), CherieViewer (채리뷰어), Woojoo (우주뷰어), Google Play Books, Mihon, Kahon, Komikku, Futon, Kotatsu, Kotatsu Redo, Librera, LibreraX, Wattpad, Kyobo Library, Kyobo eBook, millie (밀리의서재), Aladin, Bookers, RIDI, YES24 Library, my YES, YES24 eBook, ECO Viewer 3.0 (이씨오 범용뷰어 3.0), Bookcube (북큐브), Naver Series (네이버 시리즈), KakaoPage (카카오페이지), PocketBook, the RIDIPAPER 4 app (리디페이퍼 4), Perfect Viewer, the built-in readers of BOOX (NeoReader) and iReader devices
+- Supported reading apps (auto-add): Kindle, Kobo Books, Libby, KOReader, Readest, BookFusion, Moon+ Reader, EzViewer (이지뷰어), CherieViewer (채리뷰어), Woojoo (우주뷰어), Google Play Books, Mihon, Kahon, Komikku, Futon, Kotatsu, Kotatsu Redo, Librera, LibreraX, Wattpad, Kyobo Library, Kyobo eBook, millie (밀리의서재), Aladin, Bookers, RIDI, YES24 Library, my YES, YES24 eBook, ECO Viewer 3.0 (이씨오 범용뷰어 3.0), Bookcube (북큐브), Naver Series (네이버 시리즈), KakaoPage (카카오페이지), PocketBook, the RIDIPAPER 4 app (리디페이퍼 4), Perfect Viewer, Welaaa (윌라), the built-in readers of BOOX (NeoReader) and iReader devices
 
 ## Compared with other launchers
 

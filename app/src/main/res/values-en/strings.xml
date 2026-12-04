@@ -578,6 +578,12 @@
     <string name="guide_t_perfect_viewer_storage">Allow the storage (all files) access Perfect Viewer asks for on first start. Without it, Perfect Viewer\'s reading history can\'t be read and books won\'t come in.</string>
     <string name="guide_n_perfect_viewer_title">Added as the file name (without the extension)</string>
     <string name="guide_note_perfect_viewer">Books opened in Perfect Viewer come in when the reading screen appears or when you return home. Progress is updated when you return home. Tapping the book on the home screen opens its file.</string>
+    <string name="guide_welaaa">Welaaa</string>
+    <string name="guide_t_welaaa_open">Open books from My Library, search, the book details page or the bottom bar (title and View button); in E-ink mode, from the reading list. Books opened from other screens can\'t be identified (the reading screen shows no title).</string>
+    <string name="guide_added_welaaa_shelf">Added once the book shows in My Library, the E-ink mode list or on its book details page</string>
+    <string name="guide_n_welaaa_author">Added when opened via the book details page (the one showing the author). E-ink mode has no such page, so no author there</string>
+    <string name="guide_n_welaaa_progress">While reading, when you open the menu; after reading, from the % on the bottom bar (the list item in E-ink mode)</string>
+    <string name="guide_note_welaaa">Only ebooks (EPUB and PDF) come in (audiobooks and web novels are for listening). E-ink mode on e-readers works too.</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>

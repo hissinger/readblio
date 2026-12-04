@@ -40,6 +40,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 네이버 시리즈 `com.nhn.android.nbooks`(네이버웹툰, 웹소설 NOVEL·만화 COMIX. 로그인 필요) | `com.naver.series.feature.viewer.novel.activity.NovelViewerActivity`(웹소설)·`…viewer.comic.ui.viewer.ComicViewerActivity`(만화) | ? (`ViewerSchemeProxyActivity` 가 있다, 미확인) | O `naverbooks://mylibrary/recent`(보관함 › 최근 본. 그냥 열면 홈 탭) | ? | 앱 전용 저장소(받은 화, 대여 기간이 있다) |
 | 카카오페이지 `com.kakao.page`(카카오엔터테인먼트, 웹툰·웹소설·책. 로그인 필요) | `com.kakaoent.presentation.viewer.image.UserComicViewerActivity`(웹툰)·`…viewer.ViewerActivity`(웹소설)·`…viewer.epub.activity.UserEpubViewer2Activity`(책, 미확인) | ? (링크 `link-page.kakao.com`·`kakaopage://open/…` 을 `SchemeActivity` 가 받는다, 작품 바로 열기는 미확인) | O `kakaopage://open/inven/recent`(보관함 › 최근 본. 그냥 열면 마지막 화면) | ? | 앱 전용 저장소(받은 화) |
 | Perfect Viewer `com.rookiestudio.perfectviewer`(Rookie001, 내 파일 만화 뷰어: 만화 압축 파일·PDF·EPUB·그림 폴더) | `com.rookiestudio.perfectviewer.viewer.TViewerMain`(앱을 열면 바로 뜨고 마지막 책을 이어 연다)·`TViewerMain1` | O (`file://` 를 `TStartup` 으로) | X (파일 탐색기 `TFileBrowser`·책장 `TBookshelf` 는 실행 화면이 아니다. 그냥 열면 마지막 책) | ? | 사용자가 둔 곳(공유 저장소). 기록 DB 는 저장소 쓰기 권한이 있으면 공유 저장소 `PerfectViewer/perfectviewer.db`, 없으면 앱 전용 |
+| 윌라 `kr.co.influential.youngkangapp`(인플루엔셜, 오디오북·전자책·오디오 웹소설·클래스 구독. 로그인 필요) | `kr.co.influential.youngkangapp.scene.activity.epub.ui.ViewerMainActivity`(전자책. 오디오북·웹소설은 `PlayerActivity`) | ? | 그냥 열면 홈 탭(E-ink 모드는 읽고 있는 책) | ? | 앱 전용 저장소(받은 책) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -109,6 +110,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 네이버 시리즈 | 시리즈 검색(인터넷이 안 되면 보관함, 딱지째) | 보관함(최근 본·다운로드)·작품 화면·메뉴 | 보관함 최근 본·작품 화면·시리즈 검색 | 메뉴(화·권) | X |
 | 카카오페이지 | 보관함·작품 화면(딱지째) | 보관함·작품 화면·메뉴(웹소설) | 보관함·작품 화면 | 메뉴(화) | X |
 | Perfect Viewer | 책 파일(Perfect Viewer DB 의 경로, 책 파일 읽기) | 파일 이름(Perfect Viewer DB) | X | Perfect Viewer DB(쪽) | X |
+| 윌라(전자책 EPUB·PDF 만) | 내서재·검색 칸·책 화면 | 내서재·검색 칸·책 화면·아래 막대 | 책 화면 | 메뉴·아래 막대 | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -206,6 +208,18 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **반납일**: 없다(내 파일).
 - **홈에서 열기**: 파일을 아는 책은 그 파일을 `TStartup` 으로 바로 연다. 모르면 앱을 연다(마지막 책을 이어 연다).
 - **한계**: DB 의 경로는 책장 폴더나 저장소 뿌리 뒤만이라(`/원피스 01권.cbz`) 책장 책의 전체 경로와 저장소 뿌리로 되찾는다. 같은 끝의 파일이 둘 이상이거나 원격(LAN·FTP·클라우드) 파일이면 파일 없이 제목으로만. Perfect Viewer 가 쓰는 순간에 읽으면 버리고 다음에 다시 읽는다. 읽는 화면 안에서 다음 파일로 넘기면 Perfect Viewer 가 앞 책 줄을 다시 쓰지 않아, 다음 책은 앞 책의 마지막 쪽을 넘긴 때부터로 센다(그 사이 시간이 다음 책으로 간다).
+
+### 윌라 `kr.co.influential.youngkangapp`
+
+- **권한**: 공통.
+- **할 것**: 전자책은 내서재(읽고 있는 책)·검색 결과의 칸, 책 화면의 읽기 단추(`이어보기`·`미리보기`·`무료 바로보기`), 화면 아래 막대(마지막으로 읽은 책의 제목과 `보기` 단추)에서 연다. E-ink 모드에는 아래 막대·검색·책 화면이 없고 읽고 있는 책 목록뿐이라 그 칸에서 연다. 읽는 화면에 책 제목이 없어 그 밖의 길(홈 배너·알림 등)로 연 책은 들어오지 않는다(책 모름, 그동안의 시간은 하루 합계에만).
+- **책 한 권**: 전자책 한 권(EPUB·PDF 모두, 같은 읽는 화면). 오디오북·웹소설은 듣는 것이라(웹소설도 낭독, 오디오북과 같은 플레이어) 넣지 않는다.
+- **표지**: 내서재·검색 칸이나 책 화면의 큰 표지에서 잘라 온다(책 화면은 표지 아래에 겹친 종류 딱지 `전자책`·`PDF` 위까지). 읽는 화면은 화면 캡처를 막는다.
+- **제목·저자**: 제목은 칸·책 화면·아래 막대(`GOD PARTS 1 무료체험판` 처럼 앱이 보여 준 그대로). 저자는 책 화면에서만(칸·아래 막대에는 없다. 책 화면이 없는 E-ink 모드에서는 들어오지 않는다).
+- **진행률**: 읽는 화면 메뉴(가운데 누르기) 아래의 `1%`(PDF 도 같다, `(1 / 18)` 쪽 옆), 읽고 나오면 아래 막대의 `· 8%`(E-ink 모드는 목록 칸의 `6% · 26.12.05`). PDF 미리보기는 메뉴에 진행률이 없고 아래 막대에도 남지 않는다.
+- **반납일**: 없다(구독).
+- **홈에서 열기**: 앱을 연다(아래 막대의 `보기` 가 이어 읽기다). 특정 책 바로 열기는 찾지 않았다.
+- **E-ink 모드**: 기기 모델이 윌라 서버의 이북리더기 목록에 있으면 처음부터 E-ink 모드(읽고 있는 책 목록 한 화면, 칸을 누르면 바로 읽는 화면)로 뜨고, 설정의 E-ink 모드 스위치도 그 기기에서만 보인다. E-ink 모드의 칸(표지·글자 어느 쪽을 눌러도)도 제목·진행률·표지로 읽는다. 받지 않은 책은 표지 위 받기 단추가 사라진 뒤(받은 뒤) 표지가 들어온다.
 
 ### LibreraX `com.librerax`
 
@@ -1118,6 +1132,18 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
   - 에뮬레이터에서 확인: DB 를 받아 보니 쪽을 넘길 때마다 그 책 줄의 때·쪽이 바로 바뀌었다(3→5쪽). Readblio 홈 → Perfect Viewer 열기(마지막 책 『Blue Period v02』 이어 열기, DB 줄은 그대로) → 읽는 화면이 열린 때에 그 책(12%, 1/8쪽), `file://` 로 `ComicA/01.zip` 을 열고 한 쪽 넘김 → 『01』 이 파일 `/storage/emulated/0/ComicA/01.zip`·표지·100%(3/3)로, Readblio 홈에서 『나루토 03』 을 눌러 열고 한 쪽 넘긴 뒤 홈 → 그 책이 맨 앞·50%(4/8).
   - 다시 시험(같은 날): 읽는 화면에 들어왔을 때 한 번만 맞추면 새로 연 책의 줄이 아직 적히지 않아 홈으로 돌아올 때까지 앞 책으로 셌다 → 두 번 더 맞추게 해 파일 셋을 잇달아 열 때마다 읽는 화면에서 바로 그 책. 그림 폴더(`Manga/원피스 1권`) → 폴더 이름·지금 그림 경로·66%(2/3). 탐색 바의 다음 파일 단추로 『나루토 03』 → 『Blue Period v02』 → 홈에서 『Blue Period v02』 가 『나루토 03』 의 마지막 줄을 쓴 때(마지막 쪽을 넘긴 때)부터. 책 파일 읽기를 끄자 아무것도 들어오지 않고 홈에 책 파일 읽기 안내 창이 떴으며, 다시 켜고 홈으로 오자 꺼진 동안 읽은 책이 그때 연 읽는 화면의 때부터 들어왔다.
   - 크레마 페블 실기기·SD 카드의 파일·EPUB·PDF·그림 폴더는 시험하지 않았다 **(미확인)**.
+
+### 윌라 `kr.co.influential.youngkangapp` (2026-12-05, 에뮬레이터 `CremaPebble_A11_Play`(안드로이드 11), Play 스토어 3.9.110 (894), minSdk 24·targetSdk 36, **지원**)
+
+- **받기**: Play 스토어(인플루엔셜, 무료·구독)로 `CremaPebble_A11_Play` 에 깔았다(base 하나 98MB). 로그인(구글)은 사용자가 했다. 결제 없이 시험: 전자책 『GOD PARTS 1 무료체험판』(노란벽돌길)·『GOD PARTS 1』 미리보기, PDF 『2024 hoa 무료 동영상 강의를 제공하는 전산회계운용사 2급 실기』 미리보기·『박학다식 문해력 수학 초등 6학년 1단계(체험판)』(무료). 웹소설은 `PlayerActivity` 로 열려 낭독을 듣는 것이었다(글로 읽는 화면이 없다).
+- **매니페스트**: 모든 화면이 `scene.activity.MainActivity` 안의 조각(홈·내서재·검색·책 상세)이고, 전자책 읽는 화면만 `scene.activity.epub.ui.ViewerMainActivity`(EPUB·PDF 둘 다, 안의 조각이 `fragment_pdf_*` 로 다르다. `FLAG_SECURE`, 캡처하면 빈 그림. 접근성 글자는 읽힌다), 오디오북·웹소설은 `PlayerActivity`. 제공자(Provider)는 모두 내보내지 않은 라이브러리 것뿐이다(사진 자르기 FileProvider·androidx startup·Facebook·Airbridge·Firebase·Sentry). 책·진행률을 다른 앱에 내주는 창구가 없어 화면으로만 안다.
+- **화면**(uiautomator): 내서재 › 읽고 있는 책·검색 결과 칸(설명 `<제목>, <종류>`)에 표지 `image_view_cover`·종류 `text_view_content_type`(`전자책`·`오디오북`·`웹소설`)·제목 `text_view_title`. 책 상세는 머리 `constraint_layout_content` 안 `text_view_title`·`text_view_author`, 표지 넘기기의 `image_view_main_cover`·종류 딱지 `text_view_type`, 읽기 단추 `constraint_layout_play`(글자가 `이어보기 (0%)`·`미리보기` 등으로 바뀐다). 모든 탭·상세 위 아래 막대 `constraint_layout_player` 에 그림 `mini_group_image`·장 `mini_subtitle`·제목 `mini_group_title`·진행률 `text_total_percent`(`· 1%`)와, 전자책이면 `보기` 단추 `button_epub_open`(오디오북은 재생 단추 `mini_btn_play`). 읽는 화면은 가운데를 누르면 메뉴: 장 이름 `text_view_list_title`·진행률 `text_view_current_percent`(`1%`)·쪽 `text_view_page`(`(1 / 81)`). 책 제목은 EPUB 읽는 화면 어디에도 없다. PDF 는 같은 요소 이름에 메뉴 위 `text_view_list_title` 이 책 제목·아래 `text_view_current_percent` `6%`·`text_view_total_percent` `(1 / 18)`(미리보기는 위 막대에 `미리보기` 뿐)이지만, EPUB 과 같은 이름이라 위 글자를 제목으로 쓰지 않는다. 검색 칸은 PDF 책도 종류가 `전자책` 이고, 상세의 종류 딱지(`linear_layout_type` 의 `text_view_type`, 표지 아래에 겹친다)만 `PDF`·버튼은 `PDF 미리보기`·`PDF 무료 보기`.
+- **E-ink 모드**(코드, jadx): `EReaderDetector.isEReader()` 가 `Build.MODEL` 을 서버가 내려 준 이북리더기 목록과 맞춘다. 설정 `WELAAA` 의 `IS_EINK_DEVICE` 가 있으면 그 값이 우선이고, E-ink 모드 스위치 `buttonEinkMode` 는 `isEReader()` 일 때만 보인다. E-ink 모드는 같은 `MainActivity` 에 `윌라 E-ink` 머리와 읽고 있는 책 격자 `recycler_recent`(쪽 번호로 넘김)만 둔다. 칸 `constraint_layout_thumbnail_container` 안에 누를 곳이 둘: 표지 `layout_contents_cover`(`image_view_cover`, 받지 않은 책은 위에 받기 단추 `layout_download_button`)와 글자 `constraint_layout_info`(제목 `text_view_title`·`text_view_progress` `6% · 26.12.05`). 편집 중에는 `image_view_edit`. 받지 않은 책을 누르면 먼저 받고(모바일 데이터면 `이동통신망 사용 알림`) 읽는 화면을 연다. 읽는 화면·메뉴 요소는 일반 모드와 같다. 에뮬(루트되는 `CremaPebble_A11_Edit`)에서 `IS_EINK_DEVICE` 를 넣어 띄웠다.
+- **Readblio**(`readers/Welaaa.kt`, `DetailReader` 를 상속한 `WelaaaReader`, `clickOnly`): 칸은 종류가 `전자책` 이거나 종류 글자가 없는 것(E-ink 모드)만, 상세는 종류가 `전자책`·`PDF` 인 것만(처음에는 `전자책` 만 받아 PDF 책 상세를 버렸다), 상세 표지는 종류 딱지 위까지. 받기 단추가 보이는 칸의 표지는 자르지 않는다(`coverOverlays`). 누른 칸·상세는 읽는 화면이 열려야 편 것으로(`openOnViewer`). 상세의 읽기 단추(`constraint_layout_play`) 누름은 칸으로 보지 않는다(PDF 시험에서 상세 뒤에 남은 검색 결과 칸 『…4학년 1단계(체험판)』 으로 읽혔다. 읽는 화면이 1초 안에 뜨면 그 칸이 상세보다 앞설 수 있었다). 아래 막대를 누르면 막대의 전자책(상세 위에서 눌러도 막대가 먼저): 누르자마자 앱이 작은 창을 띄워 누른 순간 막대를 못 읽기도 해서(두 번에 한 번꼴) 서재 화면이 바뀔 때마다 1초 간격으로 막대를 읽어 둔다. 서재 화면이 멈추면 막대의 진행률을 윌라에서 넣은 같은 제목의 책에 적는다(다른 앱에서 넣은 같은 제목의 책은 두지 않는다).
+  - 에뮬에서 확인: 아래 막대 `보기` → 『GOD PARTS 1 무료체험판』. 검색 → 상세 → `미리보기` → 『GOD PARTS 1』(저자 `노란벽돌길`, 표지는 상세에서). 내서재 칸 → 상세 → `이어보기` → 다시 『GOD PARTS 1 무료체험판』, 저자가 채워짐. 읽고 나온 뒤 아래 막대의 `· 8%` 가 그 책 진행률로.
+  - E-ink 모드(`CremaPebble_A11_Edit`, 사용자가 로그인): 칸 글자 쪽을 누르면 알림 글자(제목·`6% · …`)로 그 책, 표지는 받은 뒤 받기 단추 없이 잘렸다. 표지 쪽을 누르면 앱이 곧바로 작은 창을 띄워 누른 요소에서 칸을 못 찾고 알림 글자도 없어 책 모름이었다 → 방금 읽어 둔 칸 가운데 누른 표지가 든 칸으로 보게 고친 뒤 그 책.
+  - PDF: 검색 → 상세 → `PDF 미리보기` → 『2024 hoa 무료 동영상 강의를 제공하는 전산회계운용사 2급 실기』(박명희), `PDF 무료 보기` → 『박학다식 문해력 수학 초등 6학년 1단계(체험판)』(`최수일,문해력 수학 연구팀`)·메뉴 6%·나와서 아래 막대 12%, 표지는 딱지 위까지. 상세의 단추를 누른 알림이 뒤에 남은 검색 결과 칸(『…4학년 1단계(체험판)』)으로 읽혔지만 읽는 화면이 열릴 때 상세의 책이 앞선다. 한 계정으로 두 에뮬에서 읽는 화면을 열면 `동시에 여러 기기로 이용할 수 없어요`(약 1분 뒤 다시).
+  - 크레마 페블 실기기(윌라 서버 목록에 있어 E-ink 모드로 뜨는지) **(미확인)**.
 
 ### 리디페이퍼 4 앱 `com.ridi.paper` (2026-11-29, 갤럭시 A23(안드로이드 14), 사용자가 받은 `RidiPaper4_allfix.apk` RP400_1.0.9 (2024042901), minSdk 19·targetSdk 29, **지원**)
 

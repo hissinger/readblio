@@ -35,6 +35,7 @@ import com.woody.pebbledesk.readers.MoonReader
 import com.woody.pebbledesk.readers.MoonReaderPro
 import com.woody.pebbledesk.readers.MyYes
 import com.woody.pebbledesk.readers.KakaoPage
+import com.woody.pebbledesk.readers.Welaaa
 import com.woody.pebbledesk.readers.NaverSeries
 import com.woody.pebbledesk.readers.NeoReader
 import com.woody.pebbledesk.readers.PerfectViewer
@@ -275,6 +276,11 @@ internal object ReaderGuide {
             cover = Field(R.string.guide_added_epub_comics_pdf, R.string.guide_n_comic_archives), title = yes(R.string.guide_n_perfect_viewer_title),
             author = NO, progress = YES, due = NO,
             bookFiles = R.string.guide_files_required, note = R.string.guide_note_perfect_viewer,
+        )),
+        App(listOf(R.string.guide_welaaa), listOf(Welaaa), Info(
+            listOf(R.string.guide_t_welaaa_open),
+            cover = Field(R.string.guide_added_welaaa_shelf), title = YES, author = yes(R.string.guide_n_welaaa_author),
+            progress = yes(R.string.guide_n_welaaa_progress), due = NO, note = R.string.guide_note_welaaa,
         )),
     )
 }
