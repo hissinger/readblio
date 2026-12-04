@@ -190,6 +190,18 @@ class KyoboGridFlowTest {
         assertEquals(listOf(Triple("만료된 책", -1L, null)), ctx.opened)
     }
 
+    @Test fun `반납까지 하루가 안 남은 칸(5시간·30분)의 글자를 책 제목으로 넣지 않는다`() {
+        for (due in listOf("5시간", "30분")) {
+            val ctx = start()
+            showShelf(ctx, due)
+            clickCell(ctx, due)
+            openViewer(ctx, title = null)
+            assertTrue(ctx.opened.isEmpty())
+            showMenu(ctx, "영혼의 왈츠 2")
+            assertEquals(listOf(Triple("영혼의 왈츠 2", today, KyoboGridCell.key(cellRect, due))), ctx.opened)
+        }
+    }
+
     private companion object {
         const val SHELF_WINDOW = 7
         const val VIEWER_WINDOW = 8
