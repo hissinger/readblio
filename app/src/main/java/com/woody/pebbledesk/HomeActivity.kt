@@ -15,6 +15,8 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.content.pm.ApplicationInfo
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -58,6 +60,12 @@ class HomeActivity : EinkActivity() {
     /** 틀 높이를 잴 때: 고정이면 기준 크기 글자로, 아니면 지금 글자대로 */
     private fun <T> frameText(block: () -> T): T = if (fixedFrame) Ui.atBaseText(block) else block()
 
+    /** 시험용 위젯 테두리([HomePrefs.debugWidgetBorders], 디버그 빌드만) */
+    private val widgetBorders by lazy { (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 && prefs.debugWidgetBorders }
+    private fun View.widget(): View = apply {
+        if (widgetBorders) foreground = GradientDrawable().apply { setStroke(maxOf(2, dp(1)), Color.RED) }
+    }
+
     /**
      * 가로 화면: 상단은 세로와 같고, 그 아래 왼쪽 칸에 책 자리(세로 화면 폭 [Ui.DESIGN_WIDTH_DP] 까지), 오른쪽 칸에 자주 쓰는 앱을 높이만큼 둔다.
      * 칸마다 세로 화면과 같은 좌우 여백이고 두 칸 사이에 옅은 세로 선.
@@ -69,12 +77,6 @@ class HomeActivity : EinkActivity() {
 
     /** 맨 앞 책 글자 칸 간격(지금 · 가장 줄인 간격 = 최소. [buildHero] 가 정한다, 색면 위아래 여백 [heroPad] 도 이것으로) */
     private var mainLevel = MAIN_NORMAL
-
-    /** 함께 읽는 책 줄의 모양(아래 글자·옆 글자·글자만, 여백·제목 줄 수·표지 폭. [buildHero] 가 정한다) */
-    private var alsoLevel = SIDE
-
-    /** 함께 읽는 책을 표지 아래 글자로 그리는가(아니면 표지 옆 글자, 또는 글자만) */
-    private val bigAlso get() = alsoLevel.big
 
     /**
      * 세로 홈 자주 쓰는 앱이 낮은가([HomePrefs.favShort], 가로는 늘 false). [refresh] 가 정한다.
@@ -104,6 +106,13 @@ class HomeActivity : EinkActivity() {
     /** 읽고 있는 책 자리. 자주 쓰는 앱 높이가 고정이라 남는 높이를 모두 차지하고, 책이 한 권이면 표지가 그만큼 커진다. */
     private lateinit var hero: FrameLayout
     private var heroHeight = 0
+    /**
+     * 자주 쓰는 앱 제목 줄과 그 기본 높이, 지금 그 위 여백에서 줄여 책 자리에 준 높이(px). 큰 표지 모양에서 맨 앞 책이 최대보다 작을 때만 줄인다([buildHero]).
+     * 책 자리 높이([heroHeight])는 이만큼 커져 있어, 모양은 늘 줄이기 전 높이로 고른다(줄였다 폈다 오가지 않게).
+     */
+    private var favHeader: View? = null
+    private var favHeaderH = 0
+    private var favTrim = 0
     /** 자주 쓰는 앱 제목 줄: 왼쪽 제목, 오른쪽 끝에 페이지(여러 쪽일 때만) */
     private lateinit var favPage: TextView
     private lateinit var favLine: View
@@ -560,8 +569,9 @@ class HomeActivity : EinkActivity() {
                 super.dispatchDraw(canvas)
             }
         }.apply { orientation = LinearLayout.VERTICAL }
-        topBar = TopBarView(this, fixedFrame).apply { setOnClickListener { Device.openQuickSettings(this@HomeActivity) } }
-        root.addView(topBar, lp(MATCH, WRAP))
+        // 상단 위젯 높이는 늘 고정(기기가 밀도를 덮어써도, 2026-12-03 사용자 결정)
+        topBar = TopBarView(this).apply { setOnClickListener { Device.openQuickSettings(this@HomeActivity) } }
+        root.addView(topBar.widget(), lp(MATCH, WRAP))
 
         hero = FrameLayout(this)
         // 가로면 책 자리와 자주 쓰는 앱을 나란히(오른쪽 칸은 아래에서 채운다)
@@ -580,11 +590,15 @@ class HomeActivity : EinkActivity() {
         // 자주 쓰는 앱: 책 수와 상관없이 늘 목록 세 줄(격자는 그 높이 안에 두 줄) 높이. 낮게([HomePrefs.favShort])면 목록 두 줄 · 격자 한 줄
         // 홈의 틀(상단·책 자리·함께 읽는 책 줄·자주 쓰는 앱·하단 줄)은 글자 · 간격 설정과 상관없이 높이가 같다. 줄 간격은 홈에 쓰지 않고 글자만 키운다.
         // 가로면 상단 바로 아래라 조금 더 내린다. 쪽 표시는 목록을 만든 뒤 연결한다.
-        val (favHeader, page) = pagedHeader(getString(R.string.favorites), if (wide) FAV_TITLE_TOP_WIDE_DP else 18) { favRows }
+        val (favHeader, page) = pagedHeader(getString(R.string.favorites), if (wide) FAV_TITLE_TOP_WIDE_DP else FAV_TITLE_TOP_DP) { favRows }
         favPage = page
+        this.favHeader = favHeader
+        favHeaderH = favHeader.layoutParams.height
+        favTrim = 0
         favLine = hline(1)
         // 가로면 오른쪽 칸 높이에 들어가는 만큼(책 자리와 따로라 줄 수를 고정하지 않아도 책 자리가 움직이지 않는다)
         favRows = PagedRows(this, if (fixedFrame) dp(Ui.ROW_DP) else rowDp(Ui.ROW_DP), fixedRows = if (wide) 0 else FAV_ROWS).apply { header = listOf(favHeader, favLine) }
+        favRows.widget()
         if (wide) body.addView(favRows, lp(0, MATCH, 1f)) else root.addView(favRows, lp(MATCH, WRAP))
 
         root.addView(hline(1, inset = false))
@@ -602,7 +616,7 @@ class HomeActivity : EinkActivity() {
         footer.addView(footerIcon(R.drawable.ic_settings, R.string.settings, Gravity.END) {
             startActivity(Intent(this, SettingsActivity::class.java))
         })
-        root.addView(footer, lp(MATCH, dp(Ui.FOOTER_DP)))
+        root.addView(footer.widget(), lp(MATCH, dp(Ui.FOOTER_DP)))
 
         favRows.onPageChanged = {
             favPage.text = pageLabel(favRows)
@@ -766,10 +780,20 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
+     * 구역 제목([sectionTitle])의 키운 글자가 위 여백을 [SECTION_GAP_MIN_DP](여백이 그보다 작으면 그 여백)보다 더 먹는가.
+     * 함께 읽는 책 제목은 그러면 맨 앞 책 표지·그림자에 붙으므로 칸 높이는 그대로 두고 제목·쪽 표시 글자를 그리지 않는다([pagedHeader]).
+     */
+    private fun titleTooTall(title: String, topDp: Int): Boolean {
+        val baseH = frameText { text(title, 13f, Ui.bold).run { measure(0, 0); measuredHeight } }
+        val textH = text(title, 13f, Ui.bold).run { measure(0, 0); measuredHeight }
+        return textH - baseH > dp(topDp) - dp(minOf(topDp, SECTION_GAP_MIN_DP))
+    }
+
+    /**
      * 쪽으로 넘기는 구역(함께 읽는 책 · 자주 쓰는 앱)의 제목 줄: 왼쪽 [sectionTitle], 오른쪽 끝에 쪽 표시 `‹ 1 / 2 ›`(제목과 같은 글자·여백,
      * 글자는 부르는 쪽이 채운다). 쪽 표시의 왼쪽 절반은 앞 쪽, 오른쪽 절반은 다음 쪽([rows]).
      */
-    private fun pagedHeader(title: String, topDp: Int, rows: () -> Paged): Pair<LinearLayout, TextView> {
+    private fun pagedHeader(title: String, topDp: Int, hideTall: Boolean = false, rows: () -> Paged): Pair<LinearLayout, TextView> {
         val titleView = sectionTitle(title, topDp)
         val page = text("", 13f, Ui.bold, Ui.GRAY).apply {
             gravity = Gravity.BOTTOM
@@ -780,6 +804,8 @@ class HomeActivity : EinkActivity() {
             layoutParams = lp(MATCH, titleView.layoutParams.height)
             addView(titleView, lp(0, MATCH, 1f))
             addView(page, lp(WRAP, MATCH))
+            // 키운 글자가 위 칸에 붙을 만큼이면 글자를 그리지 않는다(칸 높이는 그대로. 쪽은 밀어서 넘긴다)
+            if (hideTall && titleTooTall(title, topDp)) { titleView.visibility = View.INVISIBLE; page.visibility = View.INVISIBLE }
         }
         return header to page
     }
@@ -844,195 +870,41 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
-     * 함께 읽는 책 한 쪽의 잰 줄 높이: (표지 폭, 모양([alsoLevel]), 한 쪽의 칸 수, 책 자리 폭, 색면 아래 여백(테마·[mainLevel]), 글자 크기, 그 쪽 책마다 제목·앱 이름·진행률 글자)
-     * → 높이([buildHero]). 높이를 바꾸는 값은 모두 열쇠에 넣는다(테마를 바꾸고 돌아오면 구역 제목 위 여백이 달라진다).
-     */
-    private val alsoHeights = HashMap<List<Any?>, Int>()
-
-    /**
-     * 읽고 있는 책 자리(DESIGN.md `홈 배치 규칙`). 없으면 같은 모양의 스켈레톤, 한 권이면 맨 앞 책(자주 쓰는 앱 위를 비우고),
-     * 여러 권이면 맨 앞 책(최소 ~ 최대) + 아래 '함께 읽는 책' 줄(큰 표지부터 [ALSO_STEPS]).
-     * 맨 앞 책·함께 읽는 책 높이는 지금 글자 크기로 잰다(책 자리 높이는 틀이라 기준 크기). 그래도 칸에 다 들지 않는 줄은 그리지 않는다([FitColumn]).
+     * 읽고 있는 책 자리(DESIGN.md `홈은 위젯 구조`). 없으면 스켈레톤, 한 권이면 맨 앞 책(자주 쓰는 앱 위를 비우고),
+     * 여러 권이면 맨 앞 책 + 책 목록 위젯([bookWidgets]). 위젯 높이는 글자 100% 로 잰다. 칸에 다 들지 않는 줄은 그리지 않는다([FitColumn]).
      */
     private fun buildHero(books: List<ShelfBook>, reading: AppEntry?) {
+        // 세로면 상단 아래 여백을 줄인다(바로 아래 위젯 안 여백과 겹쳐 비어 보였다. 높이가 바뀌면 책 자리 높이가 바뀌어 다시 그린다, [hero] preDraw)
+        topBar.compactBottom = !wide
+        // 모양은 자주 쓰는 앱 제목 위 여백을 줄이기 전 높이로 고른다. 줄일 때만 [buildHeroIn] 이 [heroHeight] 를 늘려 둔다
+        if (heroHeight > 0) heroHeight -= favTrim
+        trimWanted = 0
+        buildHeroIn(books, reading)
+        if (trimWanted != favTrim) favHeader?.let { h ->
+            favTrim = trimWanted
+            h.layoutParams.height = favHeaderH - favTrim
+            h.requestLayout()
+        }
+    }
+    private var trimWanted = 0
+
+    private fun buildHeroIn(books: List<ShelfBook>, reading: AppEntry?) {
         hero.removeAllViews()
         mainLevel = MAIN_NORMAL
         alsoView = null
         fillAlso = null
-        // 홈 모양이 표지·서재면 책 자리를 표지로 채운다(책이 없으면 어느 모양이든 같은 스켈레톤)
         val style = homeStyle
-        // 표지 모양에서 책이 한 권이고 `크게`([HomePrefs.oneBookBig])면 기본 모양과 같이 맨 앞 책을 크게.
-        // 책 자리가 아주 낮아도 기본 모양으로 바꾸지 않는다(고른 모양 안에서 줄인다. 기본 모양이 더 높이가 든다, 이슈 #29)
-        if (style != HomeStyle.BASIC && books.isNotEmpty() && !(style == HomeStyle.COVER && books.size == 1 && prefs.oneBookBig)) {
-            if (heroHeight <= 0) return
-            hero.addView(if (style == HomeStyle.LIBRARY) libraryShelf(books) else coverShelf(books, reading), FrameLayout.LayoutParams(MATCH, MATCH))
-            return
-        }
-        // 함께 읽는 책(맨 앞 책 다음)을 [perPage] 권씩 쪽으로. 책이 바뀌었으면(누른 책이 맨 앞으로 올라감 등) 1쪽부터.
-        // 칸 수는 모양을 3칸으로 고른 뒤 정한다(아래, [ALSO_COLS_BIG]). 책 자리 높이를 모를 때는 지난번 칸 수 그대로(쪽이 1쪽으로 돌아가지 않게).
-        val rest = books.drop(1)
-        // 지난번이 표지·서재 모양이었으면 그 한 쪽의 책 수(가로 표지 모양은 함께 읽는 책 줄이 없어 0)라 3칸으로
-        var perPage = if (alsoPerPage == ALSO_COLS_BIG) ALSO_COLS_BIG else ALSO_COLS
-        var pages = rest.chunked(perPage)
-        setPages(rest, pages.size, perPage)
+        // 책이 없으면 어느 모양이든 같은 스켈레톤, 한 권이고 `크게`([HomePrefs.oneBookBig])면 맨 앞 책을 크게(서재는 그대로 책 목록).
+        // 둘 다 책 목록 없이 맨 앞 책이 책 자리를 다 채우지 않고 자주 쓰는 앱 위를 [NO_ALSO_GAP_DP] 비운다
+        val solo = books.isEmpty() || (books.size == 1 && prefs.oneBookBig && style != HomeStyle.LIBRARY)
+        if (solo) setPages(emptyList(), 0, alsoPerPage)
         if (heroHeight <= 0) return
-        val view: View = when {
-            // 함께 읽는 책 줄이 없으면 맨 앞 책이 책 자리를 다 채우지 않고 자주 쓰는 앱 위를 [NO_ALSO_GAP_DP] 비운다
+        hero.addView(when {
             books.isEmpty() -> skeleton(soloCoverWidth())
-            // 한 권이면 크게(처음). `그대로`면 아래처럼 두 권 이상일 때와 같은 크기로 재고 함께 읽는 책 자리는 비운다(쪽이 없어 그 줄을 그리지 않는다)
-            books.size == 1 && prefs.oneBookBig -> mainBook(books.first(), reading, soloCoverWidth(), mainRoom())
-            else -> {
-                /**
-                 * [measureOnly] 면 표지 그림 대신 같은 크기의 빈 칸(높이만 잴 때. 표지는 폭마다 줄인 파일을 남긴다).
-                 * 잴 때는 칸을 내용 높이로, 그릴 때는 잰 높이를 채우게 둔다(높이를 모를 때 채우는 칸은 높이 계산에서 빠진다).
-                 */
-                fun LinearLayout.alsoCells(coverW: Int, shown: List<ShelfBook>, measureOnly: Boolean) {
-                    shown.forEachIndexed { i, book ->
-                        addView(smallBook(book, coverW, measureOnly), lp(0, if (measureOnly || !fixedFrame) WRAP else MATCH, 1f).apply { if (i > 0) marginStart = dp(GAP_DP) })
-                    }
-                    // 덜 찬 쪽도 표지 폭·자리가 같도록 빈 칸을 채운다.
-                    repeat(perPage - shown.size) { addView(View(context), lp(0, 1, 1f).apply { marginStart = dp(GAP_DP) }) }
-                }
-                fun alsoRow(coverW: Int, shown: List<ShelfBook>, measureOnly: Boolean = false) = vbox().apply {
-                    // 컬러면 맨 앞 책 색면이 그만큼 아래로 내려와 있어 위 여백을 줄인다(색면 아래 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]).
-                    val (header, pageText) = pagedHeader(getString(R.string.also_reading), belowFieldDp(alsoLevel.headerTopDp)) { alsoPaged }
-                    if (!measureOnly) pageText.text = pageLabel(alsoPaged)
-                    addView(header)
-                    addView(hline(1))
-                    val cells = hbox().apply {
-                        gravity = Gravity.TOP
-                        clipChildren = false
-                        setPadding(dp(Ui.MARGIN), dp(alsoLevel.cellTopDp), dp(Ui.MARGIN), 0)
-                        alsoCells(coverW, shown, measureOnly)
-                    }
-                    addView(cells, lp(MATCH, 0, 1f))
-                    if (!measureOnly) {
-                        alsoView = this
-                        // 쪽을 넘기면 칸과 쪽 표시만 바꾼다(맨 앞 책은 다시 그리지 않는다).
-                        fillAlso = { p ->
-                            cells.removeAllViews()
-                            cells.alsoCells(coverW, pages[p], false)
-                            pageText.text = pageLabel(alsoPaged)
-                        }
-                    }
-                }
-                fun View.measuredIn(): Int {
-                    measure(
-                        View.MeasureSpec.makeMeasureSpec(hero.width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                    )
-                    return measuredHeight
-                }
-                // 쪽마다 줄 높이(제목 줄 수·진행률)가 다를 수 있어 가장 높은 쪽으로 잰다(넘겨도 맨 앞 책 표지 크기가 그대로).
-                // 쪽마다 잰 높이는 그 쪽에 보이는 글자로 기억해 둔다(진행률 하나가 바뀌어도 모든 쪽을 다시 만들어 재지 않게).
-                fun alsoHeight(coverW: Int): Int {
-                    if (alsoHeights.size > ALSO_HEIGHTS_MAX) alsoHeights.clear()
-                    return pages.indices.maxOf { p ->
-                        val key = listOf(coverW, alsoLevel, perPage, hero.width, fieldBottom, Ui.textScale, pages[p].map { listOf(it.title, it.app?.let(::findApp)?.label, bookStatus(it, withDue = false)) })
-                        alsoHeights.getOrPut(key) { alsoRow(coverW, pages[p], measureOnly = true).measuredIn() }
-                    }
-                }
-                // 모양은 늘 3칸으로 고른다(4칸은 그 뒤에 표지를 줄이지 않을 때만)
-                perPage = ALSO_COLS
-                pages = rest.chunked(perPage)
-                val base = if (short) SHORT_PAD_BOTTOM_DP else HERO_PAD_BOTTOM_DP
-                var padBottom = base
-                // 칸 폭(표지 테두리 빼고)
-                fun cellWidth(cols: Int) = (hero.width - 2 * dp(Ui.MARGIN) - (cols - 1) * dp(GAP_DP)) / cols - dp(2)
-                val cellW = cellWidth(ALSO_COLS)
-                val mainMax = mainMaxW()
-                // 맨 앞 책이 먼저다: 가장 긴 글자(제목 두 줄·저자·읽고 있는 앱·반납일·진행률)가 다 드는 표지 높이(지금 간격 / 가장 줄인 간격).
-                // 지금 책이 아니라 가장 긴 글자로 봐서 책이 바뀌어도 같은 기기에서 모양이 바뀌지 않는다. 글자 크기 설정은 그대로 넣어 잰다.
-                val mainNeed = HashMap<MainLevel, Int>()
-                fun need(level: MainLevel) = mainNeed.getOrPut(level) { mainNeedHeight(reading, level, mainMax) }
-                // 가장 긴 글자의 칸 셋(제목은 두 줄에서 잘리고, 앱·진행률·반납일). 앱 줄은 앱을 아는 책이 있을 때만(이름은 그 앱으로)
-                val worst = ShelfBook(
-                    id = "", title = "가".repeat(60), author = "", updatedAt = 0, progress = 100, due = LocalDate.now().toEpochDay() + 30,
-                    // 한 권(`그대로`)이면 함께 읽는 책도 그 책의 앱일 것으로 본다(두 권이 되어도 맨 앞 책 크기가 그대로이게)
-                    app = (rest.ifEmpty { books }).firstNotNullOfOrNull { b -> b.app?.takeIf { findApp(it) != null } },
-                )
-                val worstLabel = worst.app?.let(::findApp)?.label
-                fun worstRow(level: AlsoLevel, coverW: Int): Int {
-                    alsoLevel = level
-                    return alsoHeights.getOrPut(listOf("worst", level, coverW, perPage, hero.width, fieldBottom, worstLabel, Ui.textScale)) {
-                        alsoRow(coverW, List(perPage) { worst }, measureOnly = true).measuredIn()
-                    }
-                }
-                // 함께 읽는 책 줄 높이. 한 권(`그대로`)이면 쪽이 없어 가장 긴 글자의 줄로 잰다(그 줄은 그리지 않고 비운다)
-                fun rowHeight(coverW: Int) = if (pages.isEmpty()) worstRow(alsoLevel, coverW) else alsoHeight(coverW)
-                var chosen: AlsoLevel? = null
-                var mainW = 0
-                var alsoW = dp(SMALL_COVER_DP)
-                // 함께 읽는 책 모양과 맨 앞 책 간격([ALSO_STEPS]): 처음 드는 것. 아래 글자(큰 표지) 모양은 두 표지를 2 : 1 로 나눈다([HomeShelf.bigAlso]:
-                // 함께 읽는 책 [BIG_ALSO_MIN_DP] 이상, 맨 앞 책은 최소(지금 간격의 가장 긴 글자가 다 드는 높이) 이상·최대 [mainMaxW] 까지).
-                // 함께 읽는 책 [BIG_ALSO_MIN_DP] 를 두면 맨 앞 책이 최소보다 작아지면 다음 단계. 옆 글자·글자만 모양은 남는 높이를 맨 앞 책에(최대까지), 그래도 남으면 그 줄 아래 빈칸.
-                // 기기가 앱의 밀도를 덮어써 틀을 고정하지 않을 때도 같다(높이는 실제 화면에서 잰다. 1.8.1 까지는 늘 작은 표지에 남는 높이를 맨 앞 책에 주어
-                // 바형(미니파워)에서 함께 읽는 책 아래가 크게 비었다).
-                for ((level, ml) in ALSO_STEPS) {
-                    mainLevel = ml
-                    val need = need(ml)
-                    val pad = level.padBottomDp?.let { minOf(it, base) } ?: base
-                    // 맨 앞 책 표지 높이와 함께 읽는 책 줄이 쓸 수 있는 높이
-                    val room = mainRoom(0, pad)
-                    if (level.big) {
-                        val minW = dp(BIG_ALSO_MIN_DP)
-                        if (wide || cellW < minW) continue
-                        val text = worstRow(level, minW) - (minW * 3 / 2 + dp(2))
-                        // 두 표지의 높이(맨 앞 책 + 함께 읽는 책). 맨 앞 책이 상한이면 글자 칸이 표지 아래로 늘어난다([mainBook])
-                        val (mw, aw) = HomeShelf.bigAlso(room - text - dp(2), need, minW, mainMax, cellW) ?: continue
-                        mainW = mw
-                        alsoW = aw
-                    } else {
-                        val coverW = if (level.textOnly) 0 else dp(SMALL_COVER_DP)
-                        mainW = HomeShelf.sideMain(room - worstRow(level, coverW), need, mainMax) ?: continue
-                        alsoW = coverW
-                    }
-                    chosen = level
-                    padBottom = pad
-                    break
-                }
-                // 어느 모양으로도 안 되면(책 자리가 아주 낮거나 글자가 아주 큼) 맨 앞 책은 최소, 함께 읽는 책 줄은 그리지 않는다
-                val noAlso = chosen == null
-                alsoLevel = chosen ?: TEXT1
-                if (noAlso) {
-                    mainLevel = MAIN_MIN
-                    mainW = minOf(mainMax, (need(MAIN_MIN) * 2 + 2) / 3)
-                }
-                // 아래 글자 모양은 표지 말고 줄 높이가 표지 크기와 상관없어 가장 작은 표지로 잰 것에 표지 높이만 더한다(모든 쪽을 다시 재지 않게)
-                fun alsoRowH() = when {
-                    noAlso -> 0
-                    bigAlso -> dp(BIG_ALSO_MIN_DP).let { minW -> rowHeight(minW) - (minW * 3 / 2 + dp(2)) } + alsoW * 3 / 2 + dp(2)
-                    else -> rowHeight(alsoW)
-                }
-                var alsoH = alsoRowH()
-                // 큰 표지면 표지를 줄이지 않고 4칸(칸 [ALSO_CELL_BIG_MIN_DP] 이상)이 들 때 4권씩([HomeShelf.bigAlsoFits]). 글자 크기는 보지 않는다
-                // (키워서 제목이 짧아지는 것은 사용자가 고른 것, 2026-11-27 사용자 결정). 칸이 좁아 앱 이름·진행률이 두 줄이 되어, 가장 긴 글자의 줄이 높아지거나
-                // 지금 책들의 줄이 3칸으로 고를 때 남겨 둔 높이(가장 긴 글자의 줄, 제목은 잘린 한 줄)를 넘으면 3칸 그대로: 맨 앞 책 표지는 3칸으로 고른 그대로다.
-                // 남겨 둔 높이와 비교한다(지금 책들의 3칸 줄과 비교하면 3칸에선 다 보이고 4칸에서만 `…` 로 잘리는 제목이 그 줄을 몇 px 높여 책에 따라 3칸이 됐다).
-                if (!noAlso && bigAlso && pages.isNotEmpty() && HomeShelf.bigAlsoFits(cellWidth(ALSO_COLS_BIG), alsoW, dp(ALSO_CELL_BIG_MIN_DP))) {
-                    val minW = dp(BIG_ALSO_MIN_DP)
-                    val worst3 = worstRow(alsoLevel, minW)
-                    val reserved = maxOf(alsoH, worst3 - (minW * 3 / 2 + dp(2)) + alsoW * 3 / 2 + dp(2))
-                    perPage = ALSO_COLS_BIG
-                    pages = rest.chunked(perPage)
-                    val alsoH4 = alsoRowH()
-                    if (worstRow(alsoLevel, minW) > worst3 || alsoH4 > reserved) {
-                        perPage = ALSO_COLS
-                        pages = rest.chunked(perPage)
-                    } else alsoH = maxOf(alsoH, alsoH4)
-                }
-                setPages(rest, pages.size, perPage)
-                val main = mainBook(books.first(), reading, mainW, mainRoom(alsoH, padBottom))
-                // 책 자리에 남는 높이(아래 여백, 맨 앞 책이 최대라 남는 높이)도 함께 읽는 책 줄에 준다(빈칸은 그 줄 아래).
-                // 어느 모양도 들지 않으면 그 줄을 두지 않는다(그리지 않은 줄이 누르기를 받지 않게).
-                FitColumn(this@HomeActivity).apply {
-                    addView(main)
-                    val left = heroHeight - main.measuredIn()
-                    if (!noAlso && pages.isNotEmpty() && alsoH <= left) addView(alsoRow(alsoW, pages[alsoPage]), lp(MATCH, left))
-                }
-            }
-        }
-        hero.addView(view, FrameLayout.LayoutParams(MATCH, WRAP))
+            solo -> mainBook(books.first(), reading, soloCoverWidth(), mainRoom())
+            // 위젯 구조(docs/home-widget-plan.md): 맨 앞 책 + 책 목록, 서재는 책 목록만
+            else -> bookWidgets(books, reading, style)
+        }, FrameLayout.LayoutParams(MATCH, if (solo) WRAP else MATCH))
     }
 
     /**
@@ -1053,11 +925,12 @@ class HomeActivity : EinkActivity() {
      * (남는 높이는 줄 사이로) 덜 찬 칸은 비운다. 딱지가 표지 밖으로 나가도 자르지 않는다. 쪽을 넘기면 칸과 쪽 표시만 바꾼다.
      */
     private fun shelfSection(
-        header: View, pageText: TextView, pages: List<List<ShelfBook>>, cols: Int, rows: Int, colGap: Int, padBottom: Int, cell: (ShelfBook) -> View,
+        header: View, pageText: TextView, pages: List<List<ShelfBook>>, cols: Int, rows: Int, colGap: Int,
+        rowH: Int, rowGap: Int, cell: (ShelfBook) -> View,
     ): View = vbox().apply {
         val cells = vbox().apply {
             clipChildren = false
-            setPadding(dp(Ui.MARGIN), dp(SHELF_CELL_TOP_DP), dp(Ui.MARGIN), padBottom)
+            setPadding(dp(Ui.MARGIN), dp(SHELF_CELL_TOP_DP), dp(Ui.MARGIN), 0)
         }
         fun fill(page: Int) {
             cells.removeAllViews()
@@ -1068,13 +941,13 @@ class HomeActivity : EinkActivity() {
                     val book = pages[page].getOrNull(r * cols + c)
                     addView(book?.let(cell) ?: View(context), lp(0, if (book == null) 1 else MATCH, 1f).apply { if (c > 0) marginStart = colGap })
                 }
-            }, lp(MATCH, 0, 1f))
+            }, lp(MATCH, rowH).apply { if (r > 0) topMargin = rowGap })
             pageText.text = pageLabel(alsoPaged)
         }
         fill(alsoPage)
         addView(header)
         addView(hline(1))
-        addView(cells, lp(MATCH, 0, 1f))
+        addView(cells, lp(MATCH, WRAP))
         alsoView = this
         fillAlso = ::fill
     }
@@ -1101,122 +974,150 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
-     * 서재 모양(DESIGN.md `홈 모양`): 모든 책을 같은 크기 표지 격자로. 구역 제목 `읽고 있는 책`(오른쪽 끝 쪽 표시) 아래 세로 3열 ·
-     * 가로 두 줄, 칸마다 표지(반납일 딱지) · 제목 한 줄 · 진행률 막대(읽는 화를 알면 그 글자). 줄 수·표지 크기는 [HomeShelf].
-     * 책 수와 상관없이 같은 크기라 책이 적으면 칸이 빈다. 넘치는 책은 쪽으로 넘긴다(함께 읽는 책과 같은 밀기·페이지 버튼).
-     * 책 자리가 아주 낮으면 한 줄까지 줄이고, 그래도 모자라면 표지를 더 작게(하한 없음. 기본 모양으로 바꾸지 않는다).
+     * 표지 아래 글자 칸 높이(px, 글자 100% 로 잰다. 위젯 높이는 글자 크기로 바뀌지 않는다, docs/home-widget-plan.md): ③ 제목 + 앱 이름 + 진행률,
+     * ② 제목 + 진행률 막대(또는 읽는 화), ① 진행률 막대. [now] 면 지금 글자 크기로(옆 글자로 바꿀지 볼 때).
      */
-    private fun libraryShelf(books: List<ShelfBook>): View {
-        val inner = hero.width - 2 * dp(Ui.MARGIN)
-        val colGap = dp(GAP_DP)
-        val (header, pageText) = pagedHeader(getString(R.string.now_reading), SHELF_TITLE_TOP_DP) { alsoPaged }
-        // 표지 아래 글자 한 줄: 다른 글꼴의 글자(잘린 제목의 `…`, 라틴 글자 사이의 한글)가 줄을 높이지 않게 한다
-        // (칸마다 줄 높이가 달라 제목·진행률 줄이 어긋나고, 고정한 높이에서 아래가 잘렸다). 잴 때와 그릴 때 같은 글자 칸을 쓴다.
+    private fun shelfTexts(inner: Int, now: Boolean = false): List<Int> {
+        fun h(sp: Float, face: Typeface = Ui.regular) = text("가", sp, face).apply { isFallbackLineSpacing = false }.heightAt(inner)
+        fun measure(): List<Int> {
+            val title = h(16f, Ui.bold)
+            val status = h(13f)
+            val two = dp(SHELF_TITLE_GAP_DP) + title + dp(SHELF_STATUS_GAP_DP) + status
+            return listOf(two + dp(SHELF_STATUS_GAP_DP) + status, two, dp(COVER_ROW_EXTRA_DP))
+        }
+        return if (now) measure() else frameText(::measure)
+    }
+
+    /**
+     * 책 목록 위젯([HomeLayout.Shelf])의 칸: 표지(반납일 딱지) 아래 글자 단계 [text](② 제목 · 진행률 막대(읽는 화), ① 막대). 글자가 커서 표지 아래 [textH] 에
+     * 들지 않으면([side]) 같은 칸 높이 안에서 표지를 줄이고 글자를 옆에(제목 두 줄). 들지 않는 줄은 그리지 않는다.
+     */
+    private fun shelfCell(book: ShelfBook, coverW: Int, text: Int, textH: Int, side: Boolean, cellW: Int): View {
         fun line(value: String, sp: Float, face: Typeface = Ui.regular, color: Int = Ui.BLACK) =
             text(value, sp, face, color).apply { isFallbackLineSpacing = false }
-        // 제목 한 줄 + 진행률 줄(지금 글자 크기로), 표지 테두리 2dp
-        val titleH = line("가", 16f, Ui.bold).heightAt(inner)
-        val statusH = line("가", 13f).heightAt(inner)
-        val textH = dp(2) + dp(SHELF_TITLE_GAP_DP) + titleH + dp(SHELF_STATUS_GAP_DP) + statusH
-        val padBottom = dp(if (short) SHORT_PAD_BOTTOM_DP else HERO_PAD_BOTTOM_DP)
-        val room = heroHeight - header.layoutParams.height - dp(1) - dp(SHELF_CELL_TOP_DP) - padBottom
-        val grid = if (wide) HomeShelf.libraryWide(room, textH, dp(LIB_ROW_GAP_DP), inner, colGap, dp(LIB_COVER_MAX_DP), dp(LIB_COVER_MIN_DP), LIB_COLS).let {
-            // 책 자리가 아주 낮아 표지가 [LIB_CELL_MIN_DP] 보다 작으면 열 수는 그 칸 폭으로 센다(표지 폭으로 세면 열이 수십 개가 되어 제목이 안 보인다)
-            val cols = if (it.coverW >= dp(LIB_CELL_MIN_DP)) it.cols else maxOf(LIB_COLS, (inner + colGap) / (dp(LIB_CELL_MIN_DP) + colGap))
-            it.copy(cols = cols, coverW = minOf(it.coverW, (inner - (cols - 1) * colGap) / cols - dp(2)))
-        } else HomeShelf.library(room, textH, dp(LIB_ROW_GAP_DP), (inner - (LIB_COLS - 1) * colGap) / LIB_COLS - dp(2), dp(LIB_COVER_MAX_DP), dp(LIB_COVER_MIN_DP), LIB_COLS)
-        // 표지 그림이 0 이 되지 않게(책 자리가 글자 줄보다도 낮을 때)
-        val w = maxOf(grid.coverW, dp(1))
-        val pages = books.chunked(grid.cols * grid.rows)
-        setPages(books, pages.size, grid.cols * grid.rows)
-        // 진행률 막대는 읽는 화 글자 줄 높이의 가운데에(책마다 줄 높이가 같게)
-        val barTop = (statusH - dp(SHELF_BAR_DP)) / 2
-        return shelfSection(header, pageText, pages, grid.cols, grid.rows, colGap, padBottom) { book ->
-            vbox().apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                clipChildren = false
-                addView(vbox().apply {
-                    clipChildren = false
-                    addView(taggedCover(book, w), lp(w + dp(2), w * 3 / 2 + dp(2)))
-                    // 줄 높이는 잰 값으로 고정한다(책마다 같게)
-                    addView(line(book.title, 16f, Ui.bold), lp(MATCH, titleH).apply { topMargin = dp(SHELF_TITLE_GAP_DP) })
-                    when {
-                        book.chapter.isNotEmpty() -> addView(line(book.chapter, 13f, color = Ui.GRAY), lp(MATCH, statusH).apply { topMargin = dp(SHELF_STATUS_GAP_DP) })
-                        // 진행률은 막대만(% 글자는 두지 않는다, 표지 모양의 함께 읽는 책과 같다)
-                        book.progress >= 0 -> addView(ProgressLine(context, SHELF_BAR_DP).apply { percent = book.progress }, lp(MATCH, WRAP).apply { topMargin = dp(SHELF_STATUS_GAP_DP) + barTop })
-                    }
-                }, lp(w + dp(2), WRAP))
-                opensBook(book)
+        fun status(box: LinearLayout, w: Int) = when {
+            // ③ 앱 이름 · 진행률 글자(기본 모양 함께 읽는 책)
+            text == 0 -> {
+                book.app?.let(::findApp)?.let { box.addView(line(it.label, 13f, color = Ui.GRAY), lp(w, WRAP).apply { topMargin = dp(SHELF_STATUS_GAP_DP) }) }
+                bookStatus(book, withDue = false).forEach { box.addView(line(it, 13f, color = Ui.GRAY), lp(w, WRAP).apply { topMargin = dp(SHELF_STATUS_GAP_DP) }) }
             }
+            text == 1 && book.chapter.isNotEmpty() -> box.addView(line(book.chapter, 13f, color = Ui.GRAY), lp(w, WRAP).apply { topMargin = dp(SHELF_STATUS_GAP_DP) })
+            book.percentShown -> box.addView(ProgressLine(this, SHELF_BAR_DP).apply { percent = book.progress }, lp(w, WRAP).apply { topMargin = dp(if (text == 2) COVER_BAR_GAP_DP else SHELF_STATUS_GAP_DP + 4) })
+            else -> Unit
         }
-    }
-
-    /**
-     * 표지 모양(DESIGN.md `홈 모양`): 맨 앞 책(기본 모양과 같은 표지 옆 글자) 아래 `함께 읽는 책`을 표지로만(세로 4열, 높이에 드는 만큼 줄,
-     * 표지에 반납일 딱지 · 아래에 진행률 막대). 두 표지 크기는 [HomeShelf]: 맨 앞 책은 가장 긴 글자가 드는 높이(최소)를 먼저 지키고,
-     * 책 수와 상관없이 같은 크기다(한 권이면 아래가 빈다. 한 권이고 [HomePrefs.oneBookBig] 면 부르지 않고 기본 모양의 한 권으로 그린다).
-     * 책 자리가 아주 낮아 함께 읽는 책 줄이 들지 않으면 맨 앞 책만 그린다(가로와 같다. 기본 모양으로 바꾸지 않는다).
-     */
-    private fun coverShelf(books: List<ShelfBook>, reading: AppEntry?): View {
-        val inner = hero.width - 2 * dp(Ui.MARGIN)
-        val colGap = dp(COVER_COL_GAP_DP)
-        val rowGap = dp(COVER_ROW_GAP_DP)
-        val rowExtra = dp(2) + dp(COVER_ROW_EXTRA_DP)
-        val padBottom = dp(if (short) SHORT_PAD_BOTTOM_DP else HERO_PAD_BOTTOM_DP)
-        // 맨 앞 책 표지 폭 상한: 세로는 옆 글자 칸을 [COVER_INFO_MIN_DP] 남기는 폭, 가로는 기본 모양과 같다
-        val mainCapW = if (wide) mainMaxW() else inner - dp(24) - dp(COVER_INFO_MIN_DP) - dp(2)
-        // 구역 제목 줄(컬러면 맨 앞 책 색면 아래 여백만큼 위 여백을 줄인다: [mainLevel] 에 따라 달라진다)
-        fun header() = pagedHeader(getString(R.string.also_reading), belowFieldDp(COVER_TITLE_TOP_DP)) { alsoPaged }
-        // 함께 읽는 책 구역(제목 줄·선·위 여백)의 높이
-        fun alsoHead() = header().first.layoutParams.height + dp(1) + dp(SHELF_CELL_TOP_DP)
-        // 두 표지와 줄들이 나눌 높이
-        fun room() = heroHeight - dp(heroPad) - dp(2) - dp(fieldBottom) - alsoHead() - padBottom
-        // 함께 읽는 책 줄이 들지 않으면(줄 0) 그 구역의 높이도 맨 앞 책에 준다(글자 간격도 이 높이로 고른다)
-        fun shelf() = room().let { room ->
-            (if (wide) HomeShelf.coverWide(room, rowExtra, inner, colGap, dp(COVER_WIDE_CELL_DP), COVER_COLS, dp(COVER_ALSO_MIN_DP), mainCapW * 3 / 2)
-            else HomeShelf.cover(
-                room, rowExtra, rowGap, COVER_COLS, minOf(dp(COVER_ALSO_MAX_DP), (inner - (COVER_COLS - 1) * colGap) / COVER_COLS - dp(2)),
-                dp(COVER_ALSO_MIN_DP), dp(MAIN_MAX_DP) * 3 / 2, mainNeedHeight(reading, MAIN_MIN, mainCapW), mainCapW * 3 / 2,
-            )).let { if (it.rows == 0) it.copy(mainH = minOf(room + alsoHead(), mainCapW * 3 / 2)) else it }
+        fun FitColumn.centered() = apply { for (i in 0 until childCount) (getChildAt(i) as? TextView)?.gravity = Gravity.CENTER_HORIZONTAL }
+        val rowH = coverW * 3 / 2 + dp(2) + textH
+        if (side) return hbox().apply {
+            gravity = Gravity.TOP
+            clipChildren = false
+            val w = minOf(cellW / 2, (rowH - dp(2)) * 2 / 3)
+            addView(taggedCover(book, w), lp(w + dp(2), w * 3 / 2 + dp(2)))
+            addView(FitColumn(context).apply {
+                if (text <= 1) addView(line(book.title, 16f, Ui.bold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                status(this, MATCH)
+            }, lp(0, rowH, 1f).apply { marginStart = dp(10) })
+            opensBook(book)
         }
-        var shelf = shelf()
-        // 지금 간격으로 글자가 다 들지 않으면 가장 줄인 간격으로 다시 잰다(색면 여백도 줄어 높이가 조금 는다).
-        // 함께 읽는 책 줄이 들지 않을 때도 가장 줄인 간격으로 재 보고, 그래도 들지 않으면 지금 간격 그대로(맨 앞 책만)
-        val mainFits = shelf.mainH >= mainNeedHeight(reading, MAIN_NORMAL, mainCapW)
-        if (!mainFits || shelf.rows == 0) {
-            mainLevel = MAIN_MIN
-            val tight = shelf()
-            if (!mainFits || tight.rows > 0) shelf = tight else mainLevel = MAIN_NORMAL
-        }
-        val rest = books.drop(1)
-        val pages = if (shelf.rows == 0) emptyList() else rest.chunked(shelf.cols * shelf.rows)
-        setPages(rest, pages.size, shelf.cols * shelf.rows)
-        val w = shelf.alsoW
-        val alsoH = if (shelf.rows == 0) 0 else shelf.rows * (w * 3 / 2 + rowExtra) + (shelf.rows - 1) * rowGap
-        val main = mainBook(books.first(), reading, maxOf(shelf.mainH * 2 / 3, dp(1)), if (shelf.rows == 0) room() + alsoHead() else room() - alsoH)
         return vbox().apply {
-            addView(main)
-            if (pages.isEmpty()) return@apply
-            val (header, pageText) = header()
-            addView(shelfSection(header, pageText, pages, shelf.cols, shelf.rows, colGap, padBottom) { book ->
-                vbox().apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    clipChildren = false
-                    addView(taggedCover(book, w), lp(w + dp(2), w * 3 / 2 + dp(2)))
-                    if (book.percentShown) addView(ProgressLine(context, SHELF_BAR_DP).apply { percent = book.progress }, lp(w + dp(2), WRAP).apply { topMargin = dp(COVER_BAR_GAP_DP) })
-                    opensBook(book)
-                }
-            }, lp(MATCH, 0, 1f))
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            addView(FitColumn(context).apply {
+                clipChildren = false
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(taggedCover(book, coverW), lp(coverW + dp(2), coverW * 3 / 2 + dp(2)))
+                if (text <= 1) addView(line(book.title, 16f, Ui.bold), lp(MATCH, WRAP).apply { topMargin = dp(SHELF_TITLE_GAP_DP) })
+                status(this, MATCH)
+                if (text == 0) centered()
+            }, lp(if (text == 0) MATCH else coverW + dp(2), rowH))
+            opensBook(book)
         }
     }
 
     /**
-     * 맨 앞 책 표지 폭: 책 자리 높이에서 표지 위 여백·테두리·색면 아래 여백, 그 아래에 비워 둘 높이([reserved])와
-     * 책 자리 맨 아래 여백을 뺀 만큼, [COVER_MIN_DP] ~ [mainMaxW]. 함께 읽는 책 줄이 없을 때(책 한 권·스켈레톤, [soloCoverWidth]).
+     * 책 자리(위젯 구조, DESIGN.md `홈은 위젯 구조`): 맨 앞 책 위젯과 책 목록 위젯, 사이는 [WIDGET_GAP_DP](남는 높이는 위젯 안, [HomeLayout]).
+     * 가로는 왼쪽 칸에 같은 계산. 칸 수는 표지 사이 [SHELF_COVER_GAP_DP] 를 두고 최소 폭 이상인 가장 많은 칸.
+     * - 기본: 맨 앞 책 + 함께 읽는 책(③ 제목 · 앱 · 진행률, 두 표지 2 : 1, 2줄까지)
+     * - 표지: 맨 앞 책 + 함께 읽는 책 표지(① 진행률 막대, 두 표지 1 : 0.714, 3줄까지)
+     * - 서재: 책 목록만(맨 앞 책 포함, ② 제목 · 진행률, 5줄까지)
+     * 위젯 높이는 글자 100% 로 잰다(글자 크기로 바뀌지 않는다). 키운 글자가 표지 아래에 들지 않으면 책 목록 안에서 옆 글자로.
+     * 자주 쓰는 앱 제목 위 여백은 [FAV_TITLE_TOP_TRIM_DP] 만 남긴다(키운 글자가 위로 자랄 자리. 그 여백도 위젯 사이 간격에 든다).
      */
-    private fun coverWidth(reserved: Int): Int {
-        val max = mainMaxW()
-        return (mainRoom(reserved) * 2 / 3).coerceIn(minOf(dp(COVER_MIN_DP), max), max)
+    private fun bookWidgets(books: List<ShelfBook>, reading: AppEntry?, style: HomeStyle): View {
+        // 세로만: 자주 쓰는 앱 제목 위 여백을 줄여 그만큼 책 자리를 키운다(가로는 자주 쓰는 앱이 오른쪽 칸이라 책 자리와 상관없다)
+        val trim = if (wide) 0 else dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
+        heroHeight += trim
+        trimWanted = trim
+        val inner = hero.width - 2 * dp(Ui.MARGIN)
+        val library = style == HomeStyle.LIBRARY
+        val title = getString(if (library) R.string.now_reading else R.string.also_reading)
+        // 구역 제목 위 [FAV_TITLE_TOP_TRIM_DP] 는 위젯 안(키운 글자가 자랄 자리. 자주 쓰는 앱 제목과 같다)
+        val headerTop = FAV_TITLE_TOP_TRIM_DP
+        val texts = shelfTexts(inner)
+        val headerH = pagedHeader(title, headerTop) { alsoPaged }.first.layoutParams.height + dp(1) + dp(SHELF_CELL_TOP_DP)
+        // 칸 수: 표지 사이 [SHELF_COVER_GAP_DP] 를 두고 칸이 최소 폭 이상인 가장 많은 칸(여백은 적게, 표지는 많이. 2026-12-03 사용자 결정).
+        // 최소 폭은 표지 아래 글자가 정한다: 제목이 있으면 [ALSO_CELL_BIG_MIN_DP](한국어 6~7자), 진행률 막대만이면 [COVER_WIDE_CELL_DP]
+        val shelfGap = dp(SHELF_COVER_GAP_DP)
+        fun mostCols(minCell: Int) = (SHELF_MAX_COLS downTo ALSO_COLS).firstOrNull { n -> (inner - (n - 1) * shelfGap) / n - dp(2) >= minCell } ?: ALSO_COLS
+        val fourCols = mostCols(dp(ALSO_CELL_BIG_MIN_DP))
+        val shelf = when (style) {
+            HomeStyle.LIBRARY -> HomeLayout.Shelf(
+                headerH = headerH, innerW = inner, colGap = shelfGap, texts = texts, startText = 1, cols = fourCols,
+                rowGap = dp(LIB_ROW_GAP_DP), maxRows = LIB_MAX_ROWS, capW = dp(LIB_COVER_MAX_DP), minW = dp(LIB_CELL_MIN_DP),
+            )
+            HomeStyle.COVER -> HomeLayout.Shelf(
+                headerH = headerH, innerW = inner, colGap = shelfGap, texts = texts, startText = 2, cols = mostCols(dp(COVER_WIDE_CELL_DP)),
+                rowGap = dp(COVER_ROW_GAP_DP), maxRows = COVER_MAX_ROWS, capW = dp(COVER_ALSO_MAX_DP), minW = dp(COVER_ALSO_MIN_DP), ratio = COVER_RATIO,
+            )
+            HomeStyle.BASIC -> HomeLayout.Shelf(
+                headerH = headerH, innerW = inner, colGap = shelfGap, texts = texts, startText = 0, cols = fourCols,
+                capW = Int.MAX_VALUE, minW = dp(SHELF_COVER_MIN_DP),
+                // 두 표지가 상한이라 많이 남으면(바형) 한 줄 더(빈 간격 없이 위젯으로 채운다)
+                rowGap = dp(LIB_ROW_GAP_DP), maxRows = 2,
+            )
+        }
+        // 바형이면 맨 앞 책 표지 오른쪽 끝이 화면 가운데에서 [MAIN_CENTER_INSET_DP] 안쪽을 넘지 않는다(옆 글자가 화면 가운데에서 시작.
+        // 절반을 넘으면 옆 글자 칸이 좁아 보였다, 2026-12-03 사용자 결정)
+        val mainCapW = minOf(if (tall) hero.width / 2 - dp(Ui.MARGIN) - dp(MAIN_CENTER_INSET_DP) - dp(2) else Int.MAX_VALUE,
+            if (style == HomeStyle.COVER) inner - dp(24) - dp(COVER_INFO_MIN_DP) - dp(2) else mainMaxW())
+        val gap = dp(WIDGET_GAP_DP)
+        // 맨 앞 책 위젯 아래 여백: 표지 그림자가 위젯 안에 들게(컬러면 색면 아래 여백, 그 안에 그림자 몫이 든다)
+        val mainBottom = maxOf(dp(fieldBottom), dpf(SHADOW_DP + SHADOW_BLUR_DP).toInt() + 1)
+        fun plan(level: MainLevel): HomeLayout.Plan {
+            mainLevel = level
+            val main = if (library) null else HomeLayout.Main(frameText { mainNeedHeight(reading, level, mainCapW) }, mainCapW, minOf(mainCapW, mainMaxW()) * 3 / 2)
+            return HomeLayout.split(HomeLayout.Input(heroHeight - (if (library) 0 else dp(heroPad) + mainBottom), gap, main, shelf))
+        }
+        // 지금 간격으로 책 목록이 들지 않으면 맨 앞 책을 가장 줄인 간격으로
+        var plan = plan(MAIN_NORMAL)
+        if (!library && (plan.rows == 0 || plan.text > shelf.startText)) {
+            val tight = plan(MAIN_MIN)
+            plan = if (tight.rows > 0 && (plan.rows == 0 || tight.text < plan.text)) tight else plan(MAIN_NORMAL)
+        }
+        // 표지 아래 글자 칸: 100% 로 잰 높이 + 위젯 안에 남는 높이(줄마다)
+        val textH = texts[plan.text] + plan.spare / maxOf(plan.rows, 1)
+        // 옆 글자는 표지 아래에 글자가 들어갈 공간이 없을 때만: 지금 글자 크기의 글자 칸이 이 칸(위젯 안에 남는 높이 포함)보다 높으면
+        // (칸이 넓어야 해 4칸이면 3칸. 글자 크기만 보고 바꾸지 않는다, 바형 비우즈에서 아래가 비었는데 옆으로 갔다, 2026-12-04 사용자 결정)
+        val side = shelfTexts(inner, now = true)[plan.text] > textH
+        val cols = if (side && plan.cols > ALSO_COLS) plan.cols - 1 else plan.cols
+        val list = if (library) books else books.drop(1)
+        val perPage = cols * maxOf(plan.rows, 1)
+        val pages = if (plan.rows == 0) emptyList() else list.chunked(perPage)
+        setPages(list, pages.size, perPage)
+        return vbox().apply {
+            // 상단 바로 아래(상단·하단 줄과는 간격을 두지 않는다, 2026-12-03 사용자 결정). 위젯 안 위 여백 [heroPad] 는 둔다
+            // (컬러면 색면 안에서 표지가 상단에 붙어 보였다, 같은 날)
+            if (!library) addView(mainBook(books.first(), reading, plan.mainW, plan.mainBoxH).apply { setPadding(paddingLeft, dp(heroPad), paddingRight, mainBottom) }.widget(), lp(MATCH, WRAP))
+            if (pages.isEmpty()) return@apply
+            // 위젯 사이 간격은 위젯 바깥(여백)에. 구역 제목은 책 목록 위젯의 맨 위(늘 그린다. 키운 글자는 위 간격으로 자란다, 10dp 라 표지에 닿지 않는다)
+            val (header, pageText) = pagedHeader(title, headerTop) { alsoPaged }
+            addView(shelfSection(header, pageText, pages, cols, plan.rows, shelf.colGap,
+                rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap) { book ->
+                shelfCell(book, plan.coverW, plan.text, textH, side, shelf.cellW(cols) + dp(2))
+            }.widget(), lp(MATCH, WRAP).apply {
+                topMargin = plan.gapAbove
+                bottomMargin = plan.gapBelow
+            })
+        }
     }
 
     /**
@@ -1227,12 +1128,17 @@ class HomeActivity : EinkActivity() {
         if (wide) minOf(dp(MAIN_MAX_DP), ((hero.width - 2 * dp(Ui.MARGIN)) * WIDE_COVER_RATIO).toInt())
         else dp(if (tall) MAIN_MAX_TALL_DP else MAIN_MAX_DP)
 
-    /** 함께 읽는 책 줄이 없을 때(책 한 권·스켈레톤) 맨 앞 책 표지 폭: 자주 쓰는 앱 위를 [NO_ALSO_GAP_DP] 비우고 남는 만큼, 상한까지 */
-    private fun soloCoverWidth(): Int = coverWidth(reserved = dp(NO_ALSO_GAP_DP))
+    /**
+     * 책 목록이 없을 때(책 한 권·스켈레톤) 맨 앞 책 표지 폭: 책 자리에서 자주 쓰는 앱 위를 [NO_ALSO_GAP_DP] 비우고 남는 만큼,
+     * [COVER_MIN_DP] ~ [mainMaxW].
+     */
+    private fun soloCoverWidth(): Int {
+        val max = mainMaxW()
+        return ((mainRoom() - dp(NO_ALSO_GAP_DP)) * 2 / 3).coerceIn(minOf(dp(COVER_MIN_DP), max), max)
+    }
 
-    /** 맨 앞 책에 쓸 수 있는 높이(표지 높이로 셈, px): 표지 폭 상한·하한으로 막기 전 */
-    private fun mainRoom(reserved: Int = 0, padBottom: Int = HERO_PAD_BOTTOM_DP) =
-        heroHeight - dp(heroPad) - dp(2) - dp(fieldBottom) - dp(padBottom) - reserved
+    /** 맨 앞 책에 쓸 수 있는 높이(표지 높이로 셈, px): 표지 위 여백·테두리·색면 아래 여백·책 자리 맨 아래 여백을 뺀 것 */
+    private fun mainRoom() = heroHeight - dp(heroPad) - dp(2) - dp(fieldBottom) - dp(HERO_PAD_BOTTOM_DP)
 
     /**
      * 맨 앞 책 표지 위 여백(dp, 컬러면 홈 색면 안에서 표지 위 여백. 아래 여백은 이것 + 그림자 몫 [fieldBottom]). 상단 줄 바로 아래라 좁게 두고,
@@ -1246,11 +1152,6 @@ class HomeActivity : EinkActivity() {
      */
     private val fieldBottom get() = if (Palette.current.color) heroPad + MAIN_SHADOW_REACH_DP else 0
 
-    /**
-     * 맨 앞 책 아래 구역 제목(함께 읽는 책)의 위 여백(dp): 컬러면 색면이 [fieldBottom] 만큼 내려와 있어 그만큼 줄이되(줄 높이는 같게),
-     * 색면 아래에 [FIELD_GAP_DP] 는 남긴다(간격을 줄인 모양·표지 모양에서 제목이 색면에 붙었다).
-     */
-    private fun belowFieldDp(topDp: Int) = HomeShelf.belowField(topDp, fieldBottom, FIELD_GAP_DP)
 
     /**
      * 맨 앞 책 자리(표지·제목): 컬러면 테마 색면([Palette.field])을 칠하고 아래로 [fieldBottom] 만큼 넓힌다.
@@ -1476,37 +1377,6 @@ class HomeActivity : EinkActivity() {
         mainInfoHeight(mainInfo(worst, reading, w, level, extras = false), w, level) - dp(2)
     }
 
-    /**
-     * 함께 읽는 책 한 칸. 누르면 맨 앞으로 올리고 그 앱을 연다. 모양은 [alsoLevel]:
-     * 옆 글자(작은 표지 옆에 제목·앱·진행률, [AlsoLevel.titleOnly] 면 제목만), 아래 글자([bigAlso], 표지·글자 모두 칸 가운데, 올해 읽은 책 격자처럼),
-     * 글자만(표지 없이 제목). 반납일은 글자 줄이 아니라 표지 오른쪽 위 딱지([taggedCover], 표지·서재 모양과 같다. 좁은 표지에서는 밖으로 나간다).
-     * 표지 폭은 [w](px), [measureOnly] 면 표지 그림 없이 자리만(높이를 잴 때).
-     */
-    private fun smallBook(book: ShelfBook, w: Int, measureOnly: Boolean = false): View = (if (bigAlso || alsoLevel.textOnly) vbox() else hbox()).apply {
-        gravity = if (bigAlso) Gravity.CENTER_HORIZONTAL else Gravity.TOP
-        clipChildren = false
-        val title = text(book.title, 16f, Ui.bold, lines = alsoLevel.titleLines)
-        if (alsoLevel.textOnly) addView(title, lp(MATCH, WRAP))
-        else {
-            addView(if (measureOnly) View(context) else taggedCover(book, w), lp(w + dp(2), w * 3 / 2 + dp(2)))
-            val info = column()
-            info.addView(title)
-            // 글자 칸은 칸 폭으로(글자 폭에 딱 맞추면 글자 크기가 소수점일 때 마지막 글자 끝이 잘렸다: 90% 에서 `15% read` 의 d)
-            if (!alsoLevel.titleOnly) {
-                book.app?.let(::findApp)?.let {
-                    info.addView(text(it.label, 13f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(4) })
-                }
-                bookStatus(book, withDue = false).forEach { info.addView(text(it, 12f, color = Ui.GRAY), lp(MATCH, WRAP).apply { topMargin = dp(2) }) }
-            }
-            if (bigAlso) addView(info.apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                for (i in 0 until childCount) (getChildAt(i) as? TextView)?.gravity = Gravity.CENTER_HORIZONTAL
-            }, (if (measureOnly || !fixedFrame) lp(MATCH, WRAP) else lp(MATCH, 0, 1f)).apply { topMargin = dp(alsoLevel.textGapDp) })
-            else addView(info, lp(0, if (measureOnly || !fixedFrame) WRAP else MATCH, 1f).apply { marginStart = dp(10) })
-        }
-        opensBook(book)
-    }
-
     /** 홈 표지와 그 그림자([ShadowFrame]). [main] 이면 맨 앞 책의 넓은 그림자, 아니면 작은 표지(함께 읽는 책·표지·서재 모양)의 그림자 */
     private fun coverView(book: ShelfBook, widthPx: Int, main: Boolean = false): View = ShadowFrame(this, hero, main).apply {
         // 홈 표지 테두리는 검정(그림자와 함께 표지 윤곽을 또렷하게. 그 밖의 화면은 [coverImage] 의 회색 그대로)
@@ -1604,7 +1474,6 @@ class HomeActivity : EinkActivity() {
         /** 자주 쓰는 앱 고정 줄 수 */
         private const val FAV_ROWS = 3
         /** 기억해 두는 함께 읽는 책 쪽 높이 수(넘으면 비운다) */
-        private const val ALSO_HEIGHTS_MAX = 200
         /** 켜져 있는데 안 붙은 서비스를 '멈춤'으로 보기까지 기다리는 때(앱이 막 뜨면 붙는 데 1~2초 걸린다) */
         private const val STALLED_WAIT_MS = 5_000L
         /**
@@ -1613,6 +1482,8 @@ class HomeActivity : EinkActivity() {
          */
         private const val MAIN_MAX_DP = 180
         private const val MAIN_MAX_TALL_DP = 230
+        /** 바형 화면 맨 앞 책 표지 오른쪽 끝 ~ 화면 가운데(표지 → 옆 글자 사이와 같아 옆 글자가 가운데에서 시작한다) */
+        private const val MAIN_CENTER_INSET_DP = 24
         private const val COVER_MIN_DP = 110
         /** 함께 읽는 책 줄이 없을 때(책 한 권) 맨 앞 책과 자주 쓰는 앱 사이 빈칸 */
         private const val NO_ALSO_GAP_DP = 48
@@ -1659,99 +1530,52 @@ class HomeActivity : EinkActivity() {
         private val MAIN_NORMAL = MainLevel(5, 3, 3, 12, null)
         private val MAIN_MIN = MainLevel(5, 3, 3, 6, 4)
 
-        /**
-         * 함께 읽는 책 줄의 모양: 아래 글자([big]) / 옆 글자 / 글자만([textOnly]), 구역 제목 위 여백(컬러면 맨 앞 책 색면 아래 여백을 빼되 [FIELD_GAP_DP] 는 남긴다, [belowFieldDp]),
-         * 선 아래 → 칸 위 여백, 줄 아래 여백(null 이면 [HERO_PAD_BOTTOM_DP], 낮춤이면 [SHORT_PAD_BOTTOM_DP], 값이 있으면 그것과 둘 중 작은 것),
-         * 책 제목 줄 수, 아래 글자 모양의 표지 → 제목 간격, 옆 글자에서 제목만 둘지([titleOnly], 앱·진행률을 빼고 표지를 남긴다).
-         */
-        private class AlsoLevel(
-            val big: Boolean, val textOnly: Boolean, val headerTopDp: Int, val cellTopDp: Int, val padBottomDp: Int?, val titleLines: Int,
-            val textGapDp: Int = BIG_TEXT_GAP_DP, val titleOnly: Boolean = false,
-        )
-
-        // 함께 읽는 책 줄의 모양: 아래 글자(제목 한 줄, 간격 그대로 → 줄임 → 가장 줄임), 옆 글자(제목 두 줄, 간격 그대로 → 줄임 → 가장 줄임), 글자만
-        private val BIG = AlsoLevel(true, false, 28, 14, null, 1)
-        private val BIG_TIGHT = AlsoLevel(true, false, 16, 8, 8, 1)
-        private val BIG_TIGHTEST = AlsoLevel(true, false, 8, 6, 6, 1, textGapDp = 6)
-        private val SIDE = AlsoLevel(false, false, 20, 10, null, 2)
-        private val SIDE_TIGHT = AlsoLevel(false, false, 16, 8, 8, 2)
-        private val SIDE_TIGHTEST = AlsoLevel(false, false, 8, 6, 6, 2)
-        /** 옆 글자에서 앱·진행률을 빼고 표지와 제목(두 줄, 표지 높이 안에 든다)을 남긴다 */
-        private val SIDE_TITLE = AlsoLevel(false, false, 8, 6, 6, 2, titleOnly = true)
-        private val TEXT2 = AlsoLevel(false, true, 8, 6, 6, 2)
-        private val TEXT1 = AlsoLevel(false, true, 8, 6, 6, 1)
-
-        /**
-         * 함께 읽는 책 모양과 맨 앞 책 간격을 고르는 순서. 처음 드는 것을 쓴다([buildHero]). 아래 글자(큰 표지)를 먼저 둔다:
-         * 맨 앞 책 간격 그대로 → 가장 줄인 간격(맨 앞 책의 최소), 그다음 함께 읽는 책 줄의 간격을 줄여서(16·8 → 8·6),
-         * 그래도 맨 앞 책이 최소보다 작아지면 옆 글자(작은 표지, 제목 두 줄) → 작은 표지·제목만(앱·진행률을 뺀다) → 글자만(글자가 크거나 줄 높이가 큰 글꼴을 위해.
-         * 글자만으로 바로 떨어지면 표지가 빠지고 남는 높이를 맨 앞 책이 가져가 최대까지 커졌다: 손글씨 글꼴, 2026-11-14 댓글).
-         * 아래 글자 모양의 제목은 늘 한 줄(칸이 좁아 두 줄도 대개 잘리고, 그 줄을 비워 두면 함께 읽는 책 아래가 빈다. 사용자 결정 2026-11-13).
-         * 진행률은 한 줄, 반납일은 표지 위 딱지([taggedCover]).
-         */
-        private val ALSO_STEPS: List<Pair<AlsoLevel, MainLevel>> = listOf(
-            BIG to MAIN_NORMAL, BIG to MAIN_MIN, BIG_TIGHT to MAIN_MIN, BIG_TIGHTEST to MAIN_MIN,
-            SIDE to MAIN_NORMAL, SIDE_TIGHT to MAIN_NORMAL, SIDE_TIGHTEST to MAIN_MIN,
-            SIDE_TITLE to MAIN_MIN, TEXT2 to MAIN_MIN, TEXT1 to MAIN_MIN,
-        )
         /** 맨 앞 책 표지 위 여백(바형은 [HERO_PAD_TALL_DP]). 컬러면 홈 색면 안에서 표지 아래 여백은 이것 + 그림자 몫([fieldBottom]). */
         private const val HERO_PAD_TOP_DP = 8
         private const val HERO_PAD_TALL_DP = 14
-        /** 책 자리 맨 아래(함께 읽는 책 줄 또는 맨 앞 책 아래 → 자주 쓰는 앱 구역) 여백. 1.7.10 까지는 22dp 에 표지 테두리·색면 아래 여백이 묻혀 있었다([coverWidth]). */
+        /** 책 자리 맨 아래(함께 읽는 책 줄 또는 맨 앞 책 아래 → 자주 쓰는 앱 구역) 여백. 1.7.10 까지는 22dp 에 표지 테두리·색면 아래 여백이 묻혀 있었다([mainRoom]). */
         private const val HERO_PAD_BOTTOM_DP = 12
         /** 기기 상단 바를 보일 때(홈 상단을 뺄 때) 상단 바 아래 빈 띠 */
         private const val STATUS_BAR_GAP_DP = 16
-        /** 함께 읽는 책 한 쪽의 칸 수(맨 앞 책과 함께 [BookShelf.HOME]). 모양은 이 칸 수로 고른다. */
+        /** 책 목록 가장 적은 칸 수(맨 앞 책과 함께 [BookShelf.HOME]) */
         private const val ALSO_COLS = BookShelf.HOME - 1
-        /**
-         * 아래 글자(큰 표지) 모양에서 표지를 줄이지 않고 들면 쓰는 칸 수와 그 칸 폭의 가장 작은 값(16sp 제목이 글자 100% 에서 한국어 6~7자 보이는 폭).
-         * 페블 세로 112dp → 4칸(글자 크기와 상관없이), 가로는 큰 표지가 아니라 3칸, 바형은 표지 154dp 가 들지 않아 3칸. 홈이 허전해 보여 남는 폭을 채우려고(이슈 #28).
-         */
-        private const val ALSO_COLS_BIG = 4
+        /** 제목이 있는 책 목록(기본 ③·서재 ②) 칸 폭의 가장 작은 값: 16sp 제목이 글자 100% 에서 한국어 6~7자 보이는 폭(이슈 #28) */
         private const val ALSO_CELL_BIG_MIN_DP = 108
-        /** 함께 읽는 책 표지 폭 */
-        private const val SMALL_COVER_DP = 50
-        /**
-         * 아래 글자 모양 함께 읽는 책의 표지 폭 가장 작은 값(1.7.10 까지 80dp). 두 표지를 2 : 1 로 나눌 때 이보다 작아지지 않고,
-         * 이만큼을 두면 맨 앞 책이 최소보다 작아지면 다음 모양(간격 줄임 → 옆 글자).
-         */
-        private const val BIG_ALSO_MIN_DP = 60
-        /** 아래 글자 모양 표지 → 글자(제목) 간격 */
-        private const val BIG_TEXT_GAP_DP = 10
-        /** 자주 쓰는 앱이 낮을 때([HomePrefs.favShort]) 책 자리 맨 아래 여백 */
-        private const val SHORT_PAD_BOTTOM_DP = 6
 
-        /** 서재 모양: 세로 열 수(가로는 이 수부터 폭에 드는 만큼), 표지 폭 상한·한 줄 더 둘 때의 하한, 줄 사이 */
-        private const val LIB_COLS = 3
+        /** 서재 모양: 표지 폭 상한, 줄 사이, 줄 수 상한 */
         private const val LIB_COVER_MAX_DP = 156
-        private const val LIB_COVER_MIN_DP = 80
         private const val LIB_ROW_GAP_DP = 8
-        /** 서재 가로: 표지가 이보다 작아도(아주 낮은 책 자리) 열 수는 이 칸 폭으로 센다 */
+        private const val LIB_MAX_ROWS = 5
+        /** 책 목록 표지 사이 가장 작은 간격(표지가 칸을 채워도 답답해 보이지 않게, 2026-12-03 사용자 결정: 16 → 20dp), 칸 수 상한 */
+        private const val SHELF_COVER_GAP_DP = 20
+        private const val SHELF_MAX_COLS = 6
+        /** 책 목록 표지가 이보다 작아지면 글자 단계를 내린다(docs/home-widget-plan.md) */
+        private const val SHELF_COVER_MIN_DP = 40
+        /** 표지 모양: 줄 수 상한, 함께 읽는 책 표지 높이 ÷ 맨 앞 책 표지 높이 */
+        private const val COVER_MAX_ROWS = 3
+        private const val COVER_RATIO = 1 / 1.4f
+        /** 위젯 사이 간격(docs/home-widget-plan.md `GAP`, 2026-12-03 사용자 결정: 16 → 12 → 10dp) */
+        private const val WIDGET_GAP_DP = 10
+        /** 서재 표지가 이보다 작아지면 글자 단계를 내린다 */
         private const val LIB_CELL_MIN_DP = 40
         /**
-         * 서재·표지 모양: 서재 구역 제목 위 여백, 선 아래 → 첫 줄 표지, 표지 → 제목(표지 그림자 [SHADOW_SMALL_DP]·흐림이 제목에 붙지 않게.
+         * 책 목록: 선 아래 → 첫 줄 표지, 표지 → 제목(표지 그림자 [SHADOW_SMALL_DP]·흐림이 제목에 붙지 않게.
          * 그림자 전에는 6dp), 제목 → 진행률 줄(막대·읽는 화가 줄 칸 가운데라 줄 칸 위 여백이 있어 1dp. 4dp 에서는 막대가 제목에서 떨어져 보였다), 진행률 막대 높이
          */
-        private const val SHELF_TITLE_TOP_DP = 6
         private const val SHELF_CELL_TOP_DP = 12
         private const val SHELF_TITLE_GAP_DP = 10
         private const val SHELF_STATUS_GAP_DP = 1
         private const val SHELF_BAR_DP = 5
         /**
-         * 표지 모양: 함께 읽는 책 세로 열 수(가로는 이 수부터 칸 [COVER_WIDE_CELL_DP] 가 드는 만큼), 표지 폭 상한·하한(더 작아지면 그 줄을 두지 않는다),
-         * 칸 사이·줄 사이, 표지 아래(막대와 그 위아래) 높이, 표지 → 막대, 구역 제목 위 여백, 세로에서 맨 앞 책 옆 글자 칸에 남기는 폭.
+         * 표지 모양: 진행률 막대만인 책 목록(①) 칸 폭의 가장 작은 값, 표지 폭 상한·하한(더 작아지면 글자 단계를 내린다),
+         * 줄 사이, 표지 아래(막대와 그 위아래) 높이, 표지 → 막대, 세로에서 맨 앞 책 옆 글자 칸에 남기는 폭.
          */
-        private const val COVER_COLS = 4
         private const val COVER_WIDE_CELL_DP = 90
         private const val COVER_ALSO_MAX_DP = 116
         private const val COVER_ALSO_MIN_DP = 40
-        private const val COVER_COL_GAP_DP = 10
         private const val COVER_ROW_GAP_DP = 10
         private const val COVER_ROW_EXTRA_DP = 16
         private const val COVER_BAR_GAP_DP = 8
-        private const val COVER_TITLE_TOP_DP = 14
-        /** 컬러 색면 아래 → 구역 제목 가장 작은 여백([belowFieldDp]) */
-        private const val FIELD_GAP_DP = 10
         private const val COVER_INFO_MIN_DP = 200
 
         /** 세로 홈 자주 쓰는 앱 목록 줄 수(낮게면 한 줄 적게) */
@@ -1761,7 +1585,7 @@ class HomeActivity : EinkActivity() {
 
         /** 자주 쓰는 앱 격자: 칸 수는 설정([HomePrefs.FAV_COLUMNS]), 가로 홈 오른쪽 칸이 좁으면 3칸. 2줄(목록과 같은 높이 안에), 아이콘 최대 크기 */
         private const val GRID_NARROW_COLUMNS = 3
-        /** 함께 읽는 책·격자 칸 사이 간격(두 줄의 칸을 맞춘다) */
+        /** 자주 쓰는 앱 격자 칸 사이 간격 */
         private const val GAP_DP = 12
         private const val GRID_ROWS = 2
         private const val GRID_ICON_MAX_DP = 56
@@ -1781,6 +1605,12 @@ class HomeActivity : EinkActivity() {
         private const val GRID_NARROW_DP = 360
         /** 가로 화면 자주 쓰는 앱 제목 위 여백(세로는 18dp) */
         private const val FAV_TITLE_TOP_WIDE_DP = 34
+        /** 자주 쓰는 앱 제목 위 여백(세로). 큰 표지 모양에서 맨 앞 책이 최대보다 작으면 [FAV_TITLE_TOP_TRIM_DP] 로 줄이고 함께 읽는 책 줄 아래 여백도 [BIG_COMPACT_PAD_DP] 로 */
+        private const val FAV_TITLE_TOP_DP = 18
+        private const val FAV_TITLE_TOP_TRIM_DP = 8
+        /** 그때 함께 읽는 책 제목 위 여백([BIG] 28dp → 이것, [BIG_TIGHT] 와 같다) */
+        /** 구역 제목 위 가장 작은 여백(키운 글자가 이보다 더 먹으면 함께 읽는 책 제목을 그리지 않는다, [titleTooTall]). 맨 앞 책 표지 그림자(4.5dp)를 넘어 띄운다 */
+        private const val SECTION_GAP_MIN_DP = 12
 
     }
 }

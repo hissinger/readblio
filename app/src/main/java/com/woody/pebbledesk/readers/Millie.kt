@@ -6,7 +6,8 @@ import kotlin.math.abs
 
 /**
  * 밀리의서재(크레마 e-ink 판 `kr.co.millie.eink`, 휴대폰 판 [MillieMobile] 과 다른 앱): 다운로드·전체도서 탭은 `BookshelfActivity`,
- * 책장 안(읽고있는 책 등)은 `BookShelfDetailActivity`. 칸에 제목·표지·진행률. 검색 탭(웹 화면) 책 상세의 `바로 읽기`·`이어 읽기` 로도 연다.
+ * 책장 안(읽고있는 책 등)은 `BookShelfDetailActivity`, 책장의 시리즈 칸(여러 권을 한 칸에 묶음, 칸 제목은 시리즈 이름)을 누르면 권들이 같은 칸으로
+ * 보이는 `BookShelfSeriesActivity`(이것도 서재로 보아야 누른 권이 편 책이 된다. 빠져 있어 시리즈 이름으로 책이 들어왔다, 2026-12-03 페블). 칸에 제목·표지·진행률. 검색 탭(웹 화면) 책 상세의 `바로 읽기`·`이어 읽기` 로도 연다.
  * 읽는 화면은 아래 오른쪽 진행률(불러오는 동안의 `0%` 는 뺀다). 가운데를 누르면 뜨는 위 막대 `epub_navibar` 가운데에 제목(`팩트풀니스`)이
  * 이름 없는 글자로 있다(2026-10-16 페블에서 확인. 몇 초 뒤 저절로 닫힌다).
  * 전체도서 탭·책장 안의 받지 않은 책 칸은 누르면 내려받기만 해서, 누른 칸은 읽는 화면이 열릴 때 편 것으로 본다([openOnViewer]).
@@ -15,7 +16,10 @@ import kotlin.math.abs
  */
 object Millie : ReaderApp(
     pkg = "kr.co.millie.eink", classPrefix = "kr.co.millie",
-    shelves = setOf("kr.co.millie.eink.bookshelf.BookshelfActivity", "kr.co.millie.eink.bookshelf.BookShelfDetailActivity"),
+    shelves = setOf(
+        "kr.co.millie.eink.bookshelf.BookshelfActivity", "kr.co.millie.eink.bookshelf.BookShelfDetailActivity",
+        "kr.co.millie.eink.bookshelf.BookShelfSeriesActivity",
+    ),
     viewers = setOf(
         "kr.co.millie.eink.epub.EPubViewActivity",
         "kr.co.millie.eink.pdf.PDFViewActivity",

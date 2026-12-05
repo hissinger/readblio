@@ -1,7 +1,9 @@
 package com.woody.pebbledesk.readers
 
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.net.Uri
 import android.view.accessibility.AccessibilityNodeInfo
 import com.woody.pebbledesk.BookSearch
 import com.woody.pebbledesk.ShelfBook
@@ -36,6 +38,13 @@ object NaverSeries : ReaderApp(
     viewerProgress = emptyList(), viewerTitle = "viewer_title", openOnViewer = true,
 ) {
     override fun newAdapter(): ReaderAdapter = NaverSeriesReader(this)
+
+    /**
+     * 홈에서 열기: 보관함 › 최근 본(`naverbooks://mylibrary/recent`, 26.112.0 매니페스트의 `naverbooks` 스킴). 읽던 작품을 한 번에 찾게.
+     * BOOX 가 얼린 앱은 런처로 풀어야 해서 앱을 연다
+     */
+    override fun open(ctx: HomeContext, book: ShelfBook): OpenResult =
+        if (ctx.frozen) OpenResult.Launch else OpenResult.Start(Intent(Intent.ACTION_VIEW, Uri.parse(RECENT_LINK)).setPackage(pkg))
 
     /** 서재 칸: 다운로드 탭(이름 있는 칸) + 받은 화 목록 화면(작품 하나) + 최근 본(Compose) */
     override fun shelfCells(root: AccessibilityNodeInfo): List<Cell> =
@@ -134,6 +143,8 @@ object NaverSeries : ReaderApp(
     private fun unescape(s: String) =
         s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&").trim()
 
+    /** 보관함 › 최근 본 */
+    private const val RECENT_LINK = "naverbooks://mylibrary/recent"
     private const val VIEWER_TITLE = "viewer_title"
     private const val VIEWER_VOLUME = "viewer_display_volume"
     private const val STORAGE_LIST = "recyclerview"

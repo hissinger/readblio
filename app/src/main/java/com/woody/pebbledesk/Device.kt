@@ -65,6 +65,16 @@ object Device {
     }
 
     /**
+     * 안드로이드 기본 알림창 펼치기(`StatusBarManager.expandNotificationsPanel`, [quick] 이면 빠른 설정까지 `expandSettingsPanel`).
+     * 숨은 함수라 리플렉션, `EXPAND_STATUS_BAR` 권한. 무엇이 열리는지는 기기의 SystemUI 가 정한다(docs/DEVICES.md).
+     * 지금은 기기 정보의 시험 버튼에서만 쓴다. 부르지 못하면 false(불렀어도 열렸는지는 모른다).
+     */
+    fun expandPanel(context: Context, quick: Boolean): Boolean = runCatching {
+        val bar = context.getSystemService("statusbar") ?: error("no statusbar")
+        bar.javaClass.getMethod(if (quick) "expandSettingsPanel" else "expandNotificationsPanel").invoke(bar)
+    }.isSuccess
+
+    /**
      * BOOX 런처(`com.onyx`)가 있다. BOOX 는 앱 얼리기로 다른 회사 앱을 쓰지 않을 때 꺼 두고(DISABLED_USER),
      * 얼린 앱은 이 런처가 풀고 연다(docs/DEVICES.md › Onyx BOOX).
      */
@@ -123,6 +133,19 @@ object Device {
     fun openBooxOptimization(context: Context, screen: ComponentName) {
         context.sendBroadcast(Intent("com.onyx.SHOW_EAC_SETTINGS_VIEW_REQUEST").setPackage("com.android.systemui")
             .putExtra("args_component", screen.flattenToString()))
+    }
+
+    /**
+     * BOOX 설정의 대기 화면(잠금 화면) 그림 고르기 화면을 여는 인텐트. 그 화면이 없는 기기(BOOX 가 아니거나 이 액션이 없는 펌웨어)거나
+     * 다른 앱이 열 수 없는 화면(exported 아님·권한 필요: 컴포넌트를 집은 인텐트는 그래도 찾아진다)이면 null.
+     * C69 처럼 이 화면을 설정에서 숨긴 OEM 기기가 있다: r/OnyxBooxC69 에서 Shortcut Maker·Key Mapper 로 이 인텐트를 열어 쓴다
+     * (2026-12-05 글, 루팅 없이). 이 앱에서 열리는지는 실기기 **(미확인)**.
+     */
+    fun booxScreensaverSettings(context: Context): Intent? {
+        val intent = Intent("onyx.settings.action.DREAM_STYLE_SETTING")
+            .setClassName(BOOX_LAUNCHER, "com.onyx.common.setting.ui.SettingContainerActivity")
+        val info = context.packageManager.resolveActivity(intent, 0)?.activityInfo ?: return null
+        return intent.takeIf { info.exported && info.permission == null }
     }
 
     /**

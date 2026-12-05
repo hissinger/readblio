@@ -10,6 +10,9 @@ import java.time.LocalDate
 class HomePrefs(context: Context) {
     private val sp = Storage.of(context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** 시험용: 홈 위젯마다 테두리를 그린다(디버그 빌드만, adb 로 `debug_widget_borders` 를 넣어 켠다. 설정 화면에는 없다) */
+    val debugWidgetBorders: Boolean get() = sp.getBoolean("debug_widget_borders", false)
+
     /** 예전(책 한 권만 저장하던) 버전의 읽고 있는 앱. 그 책을 새 목록으로 옮길 때만 읽는다. */
     val legacyReadingApp: String? get() = sp.getString("default_app", null)
 
@@ -300,6 +303,25 @@ class HomePrefs(context: Context) {
     var screenArtFolder: String?
         get() = sp.getString("screen_art_folder", null)
         set(v) = sp.edit().putString("screen_art_folder", v).apply()
+
+    /** 잠금 화면 표지([LockCover])를 쓸 그림 파일(시스템 파일 고르기로 받은 문서 주소, 고르지 않았으면 null)과 그 이름 */
+    var lockCoverUri: String?
+        get() = sp.getString("lock_cover_uri", null)
+        set(v) = sp.edit().putString("lock_cover_uri", v).apply()
+
+    var lockCoverName: String?
+        get() = sp.getString("lock_cover_name", null)
+        set(v) = sp.edit().putString("lock_cover_name", v).apply()
+
+    /** 잠금 화면 표지 아래에 제목·저자·진행률을 그린다(설정 › 잠금 화면 › 제목 · 진행률, 처음은 꺼짐) */
+    var lockCoverInfo: Boolean
+        get() = sp.getBoolean("lock_cover_info", false)
+        set(v) = sp.edit().putBoolean("lock_cover_info", v).apply()
+
+    /** 잠금 화면 표지에 마지막으로 쓴 책·표지·화면 크기(같으면 다시 쓰지 않는다) */
+    var lockCoverWritten: String?
+        get() = sp.getString("lock_cover_written", null)
+        set(v) = sp.edit().putString("lock_cover_written", v).apply()
 
     /** 앞 쪽·다음 쪽 페이지 버튼의 키 코드([PageKeys]). 0 이면 정하지 않음(처음은 둘 다 없음). */
     var pageKeyPrev: Int

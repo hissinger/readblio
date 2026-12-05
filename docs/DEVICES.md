@@ -601,6 +601,30 @@ jadx --no-res -d src/framework fs/system/system/framework/framework.jar
 - **앱 안내**(1.7.8): BOOX(`com.onyx` 런처)면 ⑭ 시작하기 자동 추가 단계·홈 `꺼져 있습니다` 창·설정 › 독서 › 읽는 책 자동 추가 창에 위 설정 안내와 `E-Ink 센터 열기`(DESIGN.md › BOOX 백그라운드 강제 종료). 버튼은 SystemUI `EACActionReceiver`(권한 없이 등록)에 `com.onyx.SHOW_EAC_SETTINGS_VIEW_REQUEST` + extra `args_component`(이 앱 화면, `ComponentName.flattenToString`)를 보내 `EInkCenterUI.showEinkCenterEditMainView` 로 그 앱의 E-Ink 센터 편집 화면을 연다(`Device.openBooxOptimization`). 실기기에서 열리는지 **(미확인)**. 에뮬레이터(빈 `com.onyx` 앱을 깔아 BOOX 로 보이게)에서는 안내가 보이고 버튼을 눌러도 오류가 없는 것까지 봤다.
 - **4.0 계열은 다르다**: Palma 4.0.2 에는 시간을 고르는 `백그라운드에서 활성화 상태` 가 없고(런처 최적화의 체크 `백그라운드 실행 허용합니다` 만), 강제 종료는 얼리기 대상 앱의 30초뿐이었다. 그런 펌웨어에서는 이 안내의 메뉴가 없을 수 있다. Leaf2 4.0·Poke6 3.5.4·Palma2 4.2·Tab Ultra C Pro 4.2.1 펌웨어는 이 점을 맞춰 보지 않았다.
 
+### 슬립·종료 그림 (2026-12-02, Faust5 3.3.2 펌웨어로 확인)
+
+KOReader 의 Cover image 플러그인을 BOOX 에서 쓰는 방법(책 표지를 `Pictures/cover.png` 에 덮어쓰고 그 파일을 대기 화면으로 고르기)이 실제로 되는지 보려고 펌웨어를 풀었다. 펌웨어는 `Faust5` `2024-10-30_19-58_3.3.2-mc_66eb9c9c4`(안드로이드 11)이다.
+
+- **고른 그림은 시스템 쪽 폴더로 복사된다**: BOOX 런처(`com.onyx`)의 기종 설정 `res/raw/faust5.json`(다른 기종도 같은 모양)에 다음 값이 있다.
+  - 대기 화면: `screensaverConfig {targetDir: "/data/local/assets/images", targetName: "standby-", targetFormat: ".png", initialNum: 1, totalNum: 5, rotateDegrees: 270}`
+  - 종료 화면: `shutdownImageConfig {targetDir: "/data/local/assets/images", targetName: "shutdown"}`
+  - 충전 중 종료 화면: `chargerShutdownImageConfig {targetDir: "/onyxconfig", targetName: "charger_shutdown"}`
+- **복사는 고를 때 한 번만 한다**: 대기 화면으로 고르면(`SetAsScreensaverWithIndexAction` → `ScreenSaverRequest`) 원본을 읽어 화면 크기에 맞추고 270° 돌린다. 그것을 `standby-N.png` 로 저장한 뒤 `update_standby_pic` 를 방송한다. 원본 경로를 기억하거나 감시하는 코드(FileObserver 등)는 찾지 못했다. 그래서 이 판에서는 `Pictures/cover.png` 를 덮어써도 대기 화면이 바뀌지 않을 것으로 보이고, 다시 골라야 한다 **(추정)**.
+  - 웹의 말도 엇갈린다. svartling.net 은 BOOX 는 저절로 바뀐다고 했고, wallpaperScreensaver.koplugin README 는 펌웨어에 따라 다시 골라야 할 수 있다고 했다. 4.x 펌웨어는 맞춰 보지 않았다.
+- **다른 앱이 직접 쓸 수 있는지**: `init.rc` 가 `/data/local/assets` 를 `0777 system system` 으로 만든다. `images` 폴더는 런처가 실행 중에 만들고, 그 폴더의 SELinux 라벨은 vendor 정책에 있는데 vendor 이미지는 보지 않았다. 일반 앱이 쓸 수 있는지는 **(미확인)**. 기본 그림은 `/system/media/standby-1~5.png`·`shutdown-default.png` 에 있다.
+- **실기기 답(2026-12-02, r/OnyxBooxC69 댓글)**: C69(`C69_M_STAR`, 안드로이드 11, 펌웨어 `2023-07-20_17-44_3.2.2-bridge`, Onyx 가 다른 회사에 만들어 준 OEM 기기) 사용자 한 명은 KOReader 에서 다른 책을 열면 잠금 화면이 저절로 바뀐다고 했다. 종료 화면은 시험하지 않았다고 했다. 같은 글의 작성자는 잠금 화면과 종료 화면을 따로 정해야 한다고 했는데, 처음 한 번씩만 정하면 된다는 뜻인지 책마다 다시 정해야 한다는 뜻인지는 **(미확인)**. 위 3.3.2 코드 분석(고를 때 한 번 복사)과 맞지 않는다. C69 3.2.2 는 다른 방식일 수 있는데, C69 펌웨어는 업데이트 서버(C69·C69_M_STAR 로 물으면 빈 답)에도 `BooxKeys.csv` 에도 없어 맞춰 보지 못했다.
+- **숨긴 대기 화면 설정 열기(2026-12-05, r/OnyxBooxC69 글)**: C69 는 BOOX 설정에서 대기 화면 고르기를 숨겼다. 사용자들은 Shortcut Maker·Key Mapper 로 액션 `onyx.settings.action.DREAM_STYLE_SETTING`·패키지 `com.onyx`·클래스 `com.onyx.common.setting.ui.SettingContainerActivity` 를 열어 쓴다(루팅 없이, 액션 철자 `setting` 을 `settings` 로 쓰면 안 열린다고). Readblio 는 잠금 화면 › 책 표지의 `BOOX 화면 보호 열기 ›` 에서 이 인텐트를 연다(그 화면이 있는 기기만). 이 앱에서 열리는지는 **(미확인)**.
+- **앱이 직접 지정하는 길(2026-12-03 조사, 넣지 않음)**: BOOX 의 `잠금 화면으로 설정` 과 같은 방송(Onyx SDK `ScreenSaverUtils.setScreenResource`)이 있다: `onyx.action.SCREENSAVER` + `type`=16(대기 화면)·`file`=절대 경로·`show_result_hint`=false, 권한 없음. 화면이 꺼져 있을 때 받으면 펌웨어가 대기 화면을 비우고, 10MB 보다 큰 그림은 받지 않는다고 한다. 그림은 `Pictures` 바로 아래에 두어야 한다고 한다(하위 폴더면 펌웨어가 복사본을 계속 쓴다). 우리는 사용자가 기기 설정에서 직접 고르게 두기로 했다(2026-12-03 사용자 결정). 실기기 확인 **(미확인)**.
+- **고르는 화면**: 런처의 `ScreenMainActivity`(대기 화면 앱)는 exported 가 아니다. `android.intent.action.SET_WALLPAPER` 를 받는 `WallpaperActivity` 는 바탕화면용이다.
+
+### 홈에서 빠른 설정 열기 (2026-12-05, C69 사용자 요청)
+
+- **요청**: C69 에서 상단 바를 숨기고 상주 알림이 없으면 알림창 끌어내리기가 잘 안 된다. 자주 쓰는 앱에 둘 알림창 여는 바로가기가 있으면 좋겠다. `기기 상단 바` `보이기` 는 써 봤지만 홈 자체 시계가 좋아 상단 바를 숨긴 채 빠른 설정을 열고 싶다고 했다.
+- **지금**: 홈 상단 줄을 누르면 크레마·메이북 방송만 보내므로(`Device.openQuickSettings`) BOOX 에서는 아무 일도 하지 않는다 **(추정)**.
+- **다른 런처들**(2026-12-05, 소스 확인): Ink Home(BOOX C69 에서 쓴다는 런처)·Lawnchair·Kvaesitso·mLauncher·Neo Launcher·KISS·μLauncher·Olauncher 모두 안드로이드 기본 `StatusBarManager.expandNotificationsPanel`(알림창)·`expandSettingsPanel`(빠른 설정)을 리플렉션으로 부른다. BOOX 전용 방법은 없다. Ink Home 은 알림창만 쓰고 주석에 "예전 Onyx 펌웨어는 알림창을 이 서비스로 연다"고 적었다. Lawnchair·Kvaesitso·mLauncher 는 실패하면 접근성 `GLOBAL_ACTION_NOTIFICATIONS`·`GLOBAL_ACTION_QUICK_SETTINGS` 로 펼친다. 둘을 한 번에 부르는 런처는 없다.
+- **시험 버튼**(1.9.5 다음 판): 기기 정보 `알림창 시험` 의 `알림창 ›`·`빠른 설정 ›`. 눌러서 이 화면이 초점을 잃으면 `열림`. 패널이 초점을 가져가지 않는 덧창이면 열려도 `안 열림` 이라 사진과 함께 본다. 에뮬(안드로이드 11)에서는 둘 다 `열림`(알림창 / 빠른 설정 펼침).
+- **다음에 받을 것**: 상단 바를 보이게 하고 끌어내렸을 때 나오는 화면 사진(제어 센터와 알림이 한 패널인지), 두 시험 버튼의 결과와 열린 화면 사진. 그걸로 상단 줄 누르기에 쓸 함수를 정한다.
+
 ## 리디페이퍼 4 (RIDIPAPER 4)
 
 리디의 7인치 리더(2022-04 출시). 사용자가 Pebble Desk 1.5.12 를 기본 홈으로 하지 않고 쓰는 중이다(2026-10-23 기기 정보 사진).
@@ -724,6 +748,33 @@ jadx --no-res -d src/framework fs/system/system/framework/framework.jar
   ```
   조명은 `adb shell settings put system isLightOn true|false` 로 흉내 낸다.
 - 이름만 바뀔 뿐 SystemUI 는 일반 안드로이드 것이라, 메이북 방송(`QUICK_SETTINGS`·`FULL_REFRESH`)을 받는 쪽이 없다. 빠른 설정·전자잉크 동작은 에뮬레이터로 시험할 수 없다.
+
+## EEGOREAD P4 Pro (사용자 댓글, 2026-12-03)
+
+- 회사: EEGOREAD(이름이 EINKING → EEGOGO → EEGO → EEGOREAD 로 바뀜, [readme.club](https://www.readme.club/news/what-s-the-go-with-eegoread)). 사이트는 eegoread.cn·eegoread.com 이다. 만든 회사(ODM)와 칩은 알려지지 않았다.
+- 사양([readme.club 3C 인증 기사](https://www.readme.club/news/eego-p4-passes-china-3C-technical-certifications)): 안드로이드 11, 4" 238ppi, 552×768(P4 Pro 용 제3자 앱 [weibo-hot-ink](https://github.com/zli622817-droid/weibo-hot-ink) README), 3GB RAM, 2000mAh. 중국 내수용이다.
+  - readme.club 은 XTEINK S4 와 같은 플랫폼이라고 적었다. 같은 회사의 A4·A4 Lite 는 ESP32-S3 자체 OS 라 다른 기기다.
+- 펌웨어: 공개된 곳이 없다(2026-12-03 조사). 공식 웹 플래셔 `flash.eegoread.cn` 과 OTA API `flash.eegoread.cn/api/ota/latest` 는 A4(ESP32 `.bin`) 전용이다. P4 의 기기 업데이터가 쓰는 서버 주소도 알려지지 않았다. adb 출력·패키지 목록이 공개된 글도 없다.
+- 기본 런처 이름은 사용자 말로 `eelauncher` 다(패키지 이름 **(미확인)**).
+
+### 사용자가 알려 준 문제 (2026-12-03 댓글)
+
+- 화면 위를 쓸어내려 여는 빠른 메뉴(조명·소리·화면 새로 고침)가 eelauncher 에서만 열린다. 다른 앱에서는 열리지 않는다. Readblio 화면 표시, 이지뷰어 자동 추가, 자주 쓰는 앱은 잘 된다.
+- **해결 (2026-12-03 사용자 답)**: Readblio 설정 › 화면 › 기기 상단 바를 `보이기` 로 바꾸니 빠른 메뉴가 열린다.
+  - 그래서 이 기기의 쓸어내리기는 안드로이드 상단 바가 보이는 상태에서만 동작하는 것으로 본다. `숨기기`(처음 값)에서는 상단 바가 잠깐 나오는 동작만 하고 메뉴는 열리지 않는 것으로 보인다 **(추정, 기기 정보 사진·펌웨어 없음)**. 상단 바를 숨기는 다른 앱(이북 앱 읽는 화면 등)에서도 같을 수 있다.
+  - Readblio 상태 줄을 눌러 열리는지는 모른다. `Device.openQuickSettings` 는 크레마·메이북 방송만 보내고, 이 기기에 받는 곳이 있는지는 **(미확인)**. 지금은 상단 바 `보이기` 로 충분해 따로 하지 않는다.
+
+## 잠금 화면 책 표지: 기기별 (설정 › 잠금 화면 › 책 표지)
+
+`LockCover` 는 맨 앞 책이 바뀌면 사용자가 고른 그림 파일을 덮어쓴다. 잠금 화면에 실제로 보이는지는 기기가 그 파일을 다시 읽느냐에 달렸다. 새 소식이 오면 이 표에 더한다.
+
+| 기기 | 펌웨어 | 바뀌나 | 근거 |
+|---|---|---|---|
+| 빅미(모델 **(미확인)**) | **(미확인)** | 된다 | Readblio 로, 사용자 전달(2026-12-04). 파일 폴더·종료 화면은 **(미확인)** |
+| BOOX C69(`C69_M_STAR`, Onyx OEM) | 3.2.2-bridge | 된다 | KOReader 표지 그림 플러그인으로, r/OnyxBooxC69 댓글(2026-12-02). Readblio 로는 **(미확인)**. 위 BOOX › 슬립·종료 그림 |
+| BOOX Faust5 | 3.3.2 | 안 될 것 | 펌웨어 분석: 고를 때 한 번 시스템 폴더로 복사(**추정**). 위 BOOX › 슬립·종료 그림 |
+| iReader Ocean 5 Pro | **(미확인)** | 안 된다 | 슬립 화면 그림으로 고르면 난수 이름으로 따로 복사해 쓴다(2026-12-04 사용자 전달, 사진). 같은 계열 Musnap 등 예전 펌웨어도 그런지는 **(미확인)** |
+| 크레마 페블 | — | 안 된다 | 대기 화면으로 고른 그림을 따로 복사해 쓴다(2026-12-02 사용자 확인). 크레마 '책 표지' 모드 파일 `Pictures/.bookcover/bookcover.png` 를 고를 수 있는지는 **(미확인)** |
 
 ## 새 기기를 조사할 때
 

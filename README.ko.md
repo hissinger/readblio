@@ -12,7 +12,7 @@
 
 - **지금 읽는 책을 홈에**: 표지·제목·저자·진행률·반납일을 크게. 다른 책은 `함께 읽는 책` 줄에. 책을 누르면 그 앱이 열린다.
 - **읽는 책 자동 추가**: [지원하는 앱](#지원하는-앱)에서 책을 펴면 표지와 함께 홈에 들어온다. 다른 앱의 책은 제목·저자만 적어 직접 넣고(인터넷 없이), 표지는 나중에 찾거나 기기의 사진에서 골라 붙인다.
-- **책마다 읽은 시간**: 읽는 화면이 떠 있던 시간만 센다. 홈에 오늘 읽은 시간과 연속일, 독서 기록에 4주 달력·그래프, 하루 목표, 주·월·해 합계.
+- **책마다 읽은 시간**: 읽는 화면이 떠 있던 시간만 센다. 홈에 오늘 읽은 시간과 연속일, 독서 기록에 4주 달력·그래프, 하루 목표, 주·월·해 합계. 읽다 잠들어 시간이 늘었으면 달력에서 그날을 눌러 고치고, 종이책으로 읽은 시간도 넣는다.
 - **완독**: 반 개 단위 별점과 짧은 감상. 다시 읽으면 회차마다 기록이 따로 남는다.
 - **올해 읽은 책**: 그해 읽었거나 완독한 책을 목록·표지 격자로. 지난해도 고를 수 있다.
 - **월간 결산**: 한 달 동안 읽은 시간과 책을 표지와 함께 그림 한 장으로. 파일로 저장하거나 다른 앱으로 보낸다(올해 읽은 책 › 메뉴 › `월 독서 결산`).
@@ -21,6 +21,7 @@
 - **전자잉크에 맞춤**: 흑백, 애니메이션 없음, 스크롤 대신 쪽, 바뀐 곳만 다시 그린다. 기기 버튼(음량 키·페이지 버튼)으로 쪽을 넘기려면 설정에서 직접 눌러 정한다.
 - **화면**: 글자 크기 70–150%·줄 간격 80–150%, 컬러 전자잉크용 색 테마 여섯 가지, 아이콘 팩(Arcticons 등)·앱마다 아이콘 바꾸기, 가로 화면·바형 화면.
 - **홈 배경 사진**: 고른 사진을 홈 바탕에 깔고 진하기를 조절한다(흑백 테마에서는 회색으로).
+- **잠금 화면 표지**: 지금 읽는 책 표지를 고른 그림 파일에 계속 덮어쓴다. 기기에서 그 파일을 잠금 화면 그림으로 골라 두면 책을 바꿀 때 잠금 화면도 바뀐다(파일을 다시 읽는 기기만). 표지 아래에 제목·저자·진행률을 함께 넣을 수도 있다.
 - **기기**: 크레마 페블 기준으로 만들고, 다른 안드로이드 전자잉크 기기(BOOX·메이북 등)는 같은 폭으로 맞춘다.
 - **기기 안에만**: 기록은 밖으로 보내지 않는다. 업데이트는 앱 안에서 받아 설치한다.
 
@@ -40,7 +41,7 @@
 <tr><td align="center" width="96"><img src="docs/screenshots/app-icons/kindle.png" width="48"><br><sub>Kindle</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/libby.png" width="48"><br><sub>Libby</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/koreader.png" width="48"><br><sub>KOReader</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/readest.png" width="48"><br><sub>Readest</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/bookfusion.png" width="48"><br><sub>BookFusion</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/playbooks.png" width="48"><br><sub>Google Play 북</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/mihon.png" width="48"><br><sub>Mihon</sub></td></tr>
 <tr><td align="center" width="96"><img src="docs/screenshots/app-icons/kahon.png" width="48"><br><sub>Kahon</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/komikku.png" width="48"><br><sub>Komikku</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/kobo.png" width="48"><br><sub>Kobo</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/futon.png" width="48"><br><sub>Futon</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/kotatsu.png" width="48"><br><sub>Kotatsu</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/kotatsu-redo.png" width="48"><br><sub>Kotatsu Redo</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/librera.png" width="48"><br><sub>Librera</sub></td></tr>
 <tr><td align="center" width="96"><img src="docs/screenshots/app-icons/librerax.png" width="48"><br><sub>LibreraX</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/wattpad.png" width="48"><br><sub>Wattpad</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/bookcube.png" width="48"><br><sub>북큐브</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/pocketbook.png" width="48"><br><sub>PocketBook</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/naver-series.png" width="48"><br><sub>네이버 시리즈</sub></td><td align="center" width="96"><img src="docs/screenshots/app-blank.png" width="48"><br><sub>BOOX 기본 리더</sub></td><td align="center" width="96"><img src="docs/screenshots/app-blank.png" width="48"><br><sub>iReader 기본 리더</sub></td></tr>
-<tr><td align="center" width="96"><img src="docs/screenshots/app-icons/ridipaper.png" width="48"><br><sub>리디페이퍼 4 기본 앱</sub></td></tr>
+<tr><td align="center" width="96"><img src="docs/screenshots/app-icons/ridipaper.png" width="48"><br><sub>리디페이퍼 4 기본 앱</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/kakao-page.png" width="48"><br><sub>카카오페이지</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/perfect-viewer.png" width="48"><br><sub>Perfect Viewer</sub></td><td align="center" width="96"><img src="docs/screenshots/app-icons/welaaa.png" width="48"><br><sub>윌라</sub></td></tr>
 </table>
 
 ## 설치

@@ -146,7 +146,7 @@ object ReadingLog {
         // 기기 날짜가 뒤로 가 오늘이 저장한 마지막 날(through)과 같거나 그 전이면: 오늘·미래가 된 저장 날은 보이지 않게(DB 에는 남는다) 하고,
         // 오늘만 세며 아무것도 저장하지 않는다(저장한 날을 다시 세어 덮으면 기록이 지워진다). 날짜가 돌아오면 그대로 이어진다.
         val back = loaded.through != null && loaded.through >= today
-        val saved = if (back) Saved(loaded.through, loaded.since, loaded.days.filterKeys { it < today }) else loaded
+        val saved = if (back) Saved(loaded.through, loaded.since, loaded.days.filterKeys { it < today }, loaded.edits) else loaded
         val from = if (back) today else maxOf(saved.through?.plusDays(1) ?: today.minusDays(BACKFILL_DAYS), today.minusDays(BACKFILL_DAYS))
         // 같은 범위를 세던 중이면 지난번 이후의 사용 기록만 이어서 센다(홈으로 돌아올 때마다 하루치를 다시 읽지 않게).
         val c = counter?.takeIf { it.from == from && it.packages == packages && it.zone == zone }
@@ -162,8 +162,85 @@ object ReadingLog {
         val since = saved.since ?: (saved.days.keys + from).min()
         val days = saved.days + counted
         // 새로 끝난 날(센 날 중 오늘 빼고)만 저장한다.
-        if (!back && (saved.through != today.minusDays(1) || saved.since == null)) save(context, Saved(today.minusDays(1), since, days - today), counted - today)
-        return withoutDropped(days, past)
+        if (!back && (saved.through != today.minusDays(1) || saved.since == null)) save(context, Saved(today.minusDays(1), since, days - today, saved.edits), counted - today)
+        return withoutDropped(withEdits(days, saved.edits), past)
+    }
+
+    /**
+     * 사용자가 고친 그날 한 칸의 시간([setEdit]). [book] 이 있으면 그날 그 책(모든 앱 합쳐), 없으면 그날 [pkg] 앱의 어떤 책인지 모르는 시간.
+     * 원래 기록(`reading_day`)은 그대로 두고 셀 때 덮는다([withEdits]).
+     */
+    data class Edit(val day: LocalDate, val book: String, val pkg: String, val ms: Long)
+
+    /** [e] 가 덮는 칸인가: 책이면 그 책의 모든 칸, 책을 모르면 그 앱의 책 id 없는 칸 */
+    private fun covers(e: Edit, k: ReadKey) = if (e.book.isNotEmpty()) k.book == e.book else k.book.isEmpty() && k.pkg == e.pkg
+
+    /**
+     * 고친 시간([edits])을 덮은 날들: 고친 칸들은 가장 긴 칸 하나로 합쳐 고친 시간으로(0 이면 뺀다). 원래 시간이 없던 책은 앱 없는 칸으로 더한다
+     * (종이책). 책을 모르는 시간을 고쳤는데 그 칸이 없어졌으면(그 뒤 책이 정해져 옮겨 감, [adopt]) 더하지 않는다(시간이 두 번 들지 않게).
+     */
+    internal fun withEdits(days: ReadingDays, edits: List<Edit>): ReadingDays {
+        if (edits.isEmpty()) return days
+        val out = days.toMutableMap()
+        edits.groupBy { it.day }.forEach { (day, mine) ->
+            val keys = days[day].orEmpty().toMutableMap()
+            for (e in mine) {
+                val hit = keys.filterKeys { covers(e, it) }
+                if (hit.isEmpty() && e.book.isEmpty()) continue
+                hit.keys.forEach(keys::remove)
+                val main = hit.maxByOrNull { it.value }?.key ?: ReadKey("", "", e.book)
+                if (e.ms > 0) keys[main] = e.ms
+            }
+            out[day] = keys
+        }
+        return out
+    }
+
+    /** 독서 기록 달력의 날 메뉴 한 줄: 그날 한 책(책을 모르면 한 앱의 시간)의 원래 시간([original])과 지금 시간([ms], 고쳤으면 고친 값) */
+    class DayEntry(val book: String, val pkg: String, val title: String, val original: Long, val ms: Long, val edited: Boolean)
+
+    /**
+     * 끝난 날 [day] 의 줄들(시간이 긴 순, 고쳐서 0분이 된 줄도). 책 줄은 그 책의 모든 앱 칸을 합치고, 책을 모르는 시간은 앱마다 한 줄(편 책 제목을 알면 [DayEntry.title]).
+     * 읽은 시간까지 지운 책은 뺀다. 오늘은 저장하지 않는 날이라 빈 목록.
+     */
+    fun dayEntries(context: Context, day: LocalDate): List<DayEntry> {
+        if (day >= LocalDate.now()) return emptyList()
+        val past = BookShelf.history(context)
+        val dropped = past.filter { it.timeDropped }.mapTo(HashSet()) { it.book.id }
+        val (raw, edits) = synchronized(this) { load(context).let { it.days[day].orEmpty() to it.edits.filter { e -> e.day == day } } }
+        class Acc(val book: String, val pkg: String) { var ms = 0L; var title = ""; var top = -1L }
+        val acc = linkedMapOf<Pair<String, String>, Acc>()
+        raw.forEach { (k, ms) ->
+            if (k.book in dropped) return@forEach
+            val a = acc.getOrPut(k.book to if (k.book.isEmpty()) k.pkg else "") { Acc(k.book, if (k.book.isEmpty()) k.pkg else "") }
+            a.ms += ms
+            if (ms > a.top) { a.top = ms; if (k.book.isEmpty()) a.title = k.title }
+        }
+        edits.forEach { e -> if (e.book !in dropped && (e.book.isNotEmpty() || (e.book to e.pkg) in acc)) acc.getOrPut(e.book to e.pkg) { Acc(e.book, e.pkg) } }
+        return acc.values.map { a ->
+            val e = edits.firstOrNull { it.book == a.book && it.pkg == a.pkg }
+            DayEntry(a.book, a.pkg, a.title, a.ms, e?.ms ?: a.ms, e != null)
+        }.sortedByDescending { it.ms }
+    }
+
+    /**
+     * 끝난 날 [day] 의 한 줄 시간을 [ms] 로 고친다(책 [book], 책을 모르면 앱 [pkg]). 원래 시간([original])과 분까지 같으면 고친 것을 지운다(`원래대로`).
+     * 0으로 지우기는 분이 같아도(1분 미만 줄) 남긴다.
+     * 오늘·기록 시작 전·앞날은 고치지 않는다(오늘은 사용 기록으로 다시 센다). 고쳤으면 true.
+     */
+    @Synchronized
+    fun setEdit(context: Context, day: LocalDate, book: String, pkg: String, ms: Long, original: Long): Boolean {
+        val saved = load(context)
+        if (day >= LocalDate.now() || saved.since?.let { day < it } != false) return false
+        val key = if (book.isNotEmpty()) "" else pkg
+        val ok = runCatching {
+            Db.get(context).tx {
+                delete("reading_edit", "day = ? AND book_id = ? AND pkg = ?", arrayOf(day.toEpochDay().toString(), book, key))
+                if (ms / 60_000 != original / 60_000 || (ms == 0L && original > 0)) insertOrThrow("reading_edit", null, Db.values("day" to day.toEpochDay(), "book_id" to book, "pkg" to key, "ms" to ms.coerceAtLeast(0)))
+            }
+        }.isSuccess
+        cached = null
+        return ok
     }
 
     /**
@@ -378,7 +455,9 @@ object ReadingLog {
         val through = saved.through?.let { if (it >= month.atDay(1).minusDays(1) && it < end) end else it }
         val n = runCatching {
             Db.get(context).tx {
-                val n = delete("reading_day", "day BETWEEN ? AND ?", arrayOf(month.atDay(1).toEpochDay().toString(), month.atEndOfMonth().toEpochDay().toString()))
+                val range = arrayOf(month.atDay(1).toEpochDay().toString(), month.atEndOfMonth().toEpochDay().toString())
+                val n = delete("reading_day", "day BETWEEN ? AND ?", range)
+                delete("reading_edit", "day BETWEEN ? AND ?", range)
                 if (through != saved.through) replaceOrThrow("reading_meta", null, Db.values("name" to "through", "value" to through.toString()))
                 n
             }
@@ -392,7 +471,8 @@ object ReadingLog {
     private fun savedRaw(context: Context): ReadingDays {
         // 끝난 날만(오늘은 사용 기록으로 세는 날이라 저장하지 않는다. 기기 날짜가 뒤로 가 오늘·미래가 된 줄도 빼서 다시 보이지 않게)
         val today = LocalDate.now()
-        return load(context).days.filterKeys { it < today }
+        val saved = load(context)
+        return withEdits(saved.days.filterKeys { it < today }, saved.edits)
     }
 
     /**
@@ -588,7 +668,8 @@ object ReadingLog {
         }
     }
 
-    private class Saved(val through: LocalDate?, val since: LocalDate?, val days: ReadingDays)
+    /** DB 에 저장한 것: 어디까지 셌는지([through])·기록 시작일([since])·끝난 날들([days], 고치기 전 그대로)·사용자가 고친 시간([edits]) */
+    private class Saved(val through: LocalDate?, val since: LocalDate?, val days: ReadingDays, val edits: List<Edit>)
 
     /** 메모리 사본(돌아올 때마다 DB를 읽지 않도록). 쓸 때 함께 바꾼다. */
     @Volatile private var cached: Saved? = null
@@ -604,7 +685,8 @@ object ReadingLog {
         }
         val meta = db.rows("SELECT name, value FROM reading_meta") { it.getString(0) to it.getString(1) }.toMap()
         fun date(name: String) = meta[name]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        return Saved(date("through"), date("since"), days)
+        val edits = db.rows("SELECT day, book_id, pkg, ms FROM reading_edit") { c -> Edit(LocalDate.ofEpochDay(c.getLong(0)), c.getString(1), c.getString(2), c.getLong(3)) }
+        return Saved(date("through"), date("since"), days, edits)
     }
 
     /**

@@ -133,7 +133,7 @@ abstract class ReaderApp(val pkg: String /* , 요소 이름 등 지금 ReaderSpe
     open val keepsUnknownOnReenter: Boolean get() = false
     /** 실행 화면이 없어 앱 목록 항목을 따로 두는 앱(네오리더): 파일을 받는 화면과 이름 */
     open val fileEntry: FileViewer? get() = null
-    /** 책 파일 읽기가 필요(시작하기·안내·읽는 화면에서 꺼져 있으면 홈에서 묻기). 시작하기의 정렬은 `fileOrder`(KOReader 0, 나머지 1) */
+    /** 책 파일 읽기가 필요(시작하기·안내·읽는 화면에서 꺼져 있으면 홈에서 묻기). 시작하기의 정렬은 `fileOrder`(KOReader·Perfect Viewer 0, 나머지 1) */
     open val needsBookFiles: Boolean get() = false
     open val fileOrder: Int get() = 1
     /** 홈에서 이 책을 연다(아래 `홈에서 열기`) */
