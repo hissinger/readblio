@@ -623,7 +623,7 @@
     <string name="reader_watch_desc">Reads only book info (title, progress, cover, etc.) from e-book apps to fill your reading list. Book text and other apps are not seen, and nothing leaves the device. Supported apps: Readblio Settings › Reading › How auto-add works</string>
     <string name="open_app_info">Open App info</string>
     <string name="allow_hint">If you can\'t see Allow, turn on the shortcut switch below.</string>
-    <string name="restricted_hint">If Readblio is greyed out in Accessibility (restricted setting), tap it once and close the notice first, then open App info › ⋮ at the top right › Allow restricted settings and turn it on again.</string>
+    <string name="restricted_hint">If Readblio is greyed out in Accessibility, or a notice says it is restricted or denied access when you turn it on, close the notice, then open App info › ⋮ at the top right › Allow restricted settings and turn it on again.</string>
     <string name="onboarding_title">Getting started</string>
     <string name="onboarding_intro">Just open a book and your home fills itself. Turn on these two.</string>
     <string name="onboarding_on">On ✓</string>
@@ -646,7 +646,7 @@
     <string name="onboarding_open_freeze">Freeze settings  ›</string>
     <string name="onboarding_books_boox">First turn off freezing for Readblio in BOOX Settings › Apps and Notifications › Freeze Settings. Otherwise auto-add stops.</string>
     <string name="onboarding_books_r1">Tap Readblio in Accessibility. If it turns on, you are done.</string>
-    <string name="onboarding_books_r2">If a \'Restricted setting\' notice appears, tap OK. Android blocks apps installed from a file.</string>
+    <string name="onboarding_books_r2">If a notice says Readblio is restricted or denied access, close it. Android blocks apps installed from a file.</string>
     <string name="onboarding_books_r3">In App info, tap ⋮ at the top right › Allow restricted settings.</string>
     <string name="onboarding_books_r4">Back in Accessibility, tap Readblio › turn on Use.</string>
     <string name="onboarding_books_s1">Open Accessibility.</string>

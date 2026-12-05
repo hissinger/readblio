@@ -628,7 +628,7 @@
     <string name="reader_watch_desc">이북 앱에서 책 정보(제목·진행률·표지 등)만 읽어 읽는 책 목록을 채웁니다. 책 내용과 다른 앱은 보지 않고, 기기 밖으로 보내지 않습니다. 지원 앱: Readblio 설정 › 독서 › 자동 추가 안내</string>
     <string name="open_app_info">앱 정보 열기</string>
     <string name="allow_hint">허용(allow)이 보이지 않으면 아래 단축키·바로가기(shortcut) 스위치를 켜세요.</string>
-    <string name="restricted_hint">접근성에서 Readblio 가 흐리게 막혀 있으면(제한된 설정) 먼저 그것을 한 번 눌러 안내 창을 닫은 뒤, 앱 정보 › 오른쪽 위 ⋮ › 제한된 설정 허용을 하고 다시 켜 주세요.</string>
+    <string name="restricted_hint">접근성에서 Readblio 가 흐리게 막혀 있거나, 켤 때 \'제한된 설정\'·\'앱의 액세스가 거부됨\' 창이 뜨면, 창을 닫은 뒤 앱 정보 › 오른쪽 위 ⋮ › 제한된 설정 허용을 하고 다시 켜 주세요.</string>
     <string name="onboarding_title">Readblio 시작하기</string>
     <string name="onboarding_intro">책을 펴기만 하면 홈이 알아서 채워집니다. 두 가지만 켜 주세요.</string>
     <string name="onboarding_on">켜짐 ✓</string>
@@ -651,7 +651,7 @@
     <string name="onboarding_open_freeze">얼리기 설정 열기  ›</string>
     <string name="onboarding_books_boox">먼저 BOOX 설정 › 앱 및 알림 › 설정 잠금에서 Readblio 의 얼리기(freeze)를 끕니다. 켜 두면 자동 추가가 멈춥니다.</string>
     <string name="onboarding_books_r1">접근성 화면에서 Readblio 를 누릅니다. 바로 켜지면 끝입니다.</string>
-    <string name="onboarding_books_r2">\'제한된 설정\' 창이 뜨면 확인을 눌러 닫습니다. 안드로이드가 파일로 깐 앱을 막은 것입니다.</string>
+    <string name="onboarding_books_r2">\'제한된 설정\'·\'앱의 액세스가 거부됨\' 창이 뜨면 닫습니다. 안드로이드가 파일로 깐 앱을 막은 것입니다.</string>
     <string name="onboarding_books_r3">앱 정보에서 오른쪽 위 ⋮ › 제한된 설정 허용을 누릅니다.</string>
     <string name="onboarding_books_r4">다시 접근성 화면에서 Readblio › 사용을 켭니다.</string>
     <string name="onboarding_books_s1">접근성 화면을 엽니다.</string>
