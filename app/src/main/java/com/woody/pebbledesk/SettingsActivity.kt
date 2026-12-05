@@ -584,7 +584,12 @@ class SettingsActivity : EinkActivity() {
                 LockCover.changed(this)
                 renderLockScreen()
             }
-            row(getString(R.string.lock_cover_stop), null, last = true) { LockCover.clear(this); renderLockScreen() }
+            // 2단계(기기에서 그 파일을 잠금 화면으로 고르기)를 바로: BOOX 대기 화면 설정이 있는 기기만, 다른 앱을 여는 줄이라 맨 끝에
+            val screensaver = Device.booxScreensaverSettings(this)
+            row(getString(R.string.lock_cover_stop), null, last = screensaver == null) { LockCover.clear(this); renderLockScreen() }
+            if (screensaver != null) row(getString(R.string.lock_cover_device), null, next = true, last = true) {
+                runCatching { startActivity(screensaver) }.onFailure { e -> WatchLog.add(this, WatchLog.Kind.NOTE, arg = "lock screen settings failed ${e.javaClass.simpleName}") }
+            }
         }
         hint(R.string.lock_cover_hint)
     }

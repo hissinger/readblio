@@ -136,6 +136,19 @@ object Device {
     }
 
     /**
+     * BOOX 설정의 대기 화면(잠금 화면) 그림 고르기 화면을 여는 인텐트. 그 화면이 없는 기기(BOOX 가 아니거나 이 액션이 없는 펌웨어)거나
+     * 다른 앱이 열 수 없는 화면(exported 아님·권한 필요: 컴포넌트를 집은 인텐트는 그래도 찾아진다)이면 null.
+     * C69 처럼 이 화면을 설정에서 숨긴 OEM 기기가 있다: r/OnyxBooxC69 에서 Shortcut Maker·Key Mapper 로 이 인텐트를 열어 쓴다
+     * (2026-12-05 글, 루팅 없이). 이 앱에서 열리는지는 실기기 **(미확인)**.
+     */
+    fun booxScreensaverSettings(context: Context): Intent? {
+        val intent = Intent("onyx.settings.action.DREAM_STYLE_SETTING")
+            .setClassName(BOOX_LAUNCHER, "com.onyx.common.setting.ui.SettingContainerActivity")
+        val info = context.packageManager.resolveActivity(intent, 0)?.activityInfo ?: return null
+        return intent.takeIf { info.exported && info.permission == null }
+    }
+
+    /**
      * BOOX 런처를 띄워 둔다. 얼린 앱 열기 방송은 런처가 떠 있을 때만 받는데(실행 중에 등록하는 받는 곳),
      * 런처는 부팅 때 스스로 뜨지 않아 Readblio 가 기본 홈이면 꺼져 있을 수 있다.
      * 런처의 공개 데이터 창구에 연결만 해 두면(읽고 쓰지 않음) 안드로이드가 런처 프로세스를 띄우고 이 앱만큼 살려 둔다.
