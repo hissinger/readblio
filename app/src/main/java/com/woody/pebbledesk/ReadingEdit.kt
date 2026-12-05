@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter
 /**
  * 그날 메뉴: 머리 `10월 2일 (목)` / `4시간 0분` · 안내, 줄마다 책(책을 모르면 `책 모름` 과 앱 이름)과 시간(고쳤으면 아래 `고침 · 원래 3시간 40분`,
  * 원래 없던 책은 `직접 넣음`), 맨 아래 `+ 책 추가`. 줄을 누르면 시간 고치기([editReadingTime]), 닫히면 이 메뉴로 돌아온다. 고치면 [onChange].
+ * 1분 미만 줄(이북 앱·책을 몇 초 연 것)도 고칠 수 있게 보이고 시간은 `0.3분`([dayDuration]).
  * 오늘은 책별 시간만 보인다(고치지 않는다). 거르기(카테고리)와 상관없이 그날의 모든 책.
  */
 fun Context.showReadingDay(day: LocalDate, onChange: () -> Unit) {
@@ -31,7 +32,7 @@ fun Context.showReadingDay(day: LocalDate, onChange: () -> Unit) {
     val sheet = Sheet(this).header(date, if (entries.isEmpty()) getString(R.string.day_no_record) else "${duration(total)}\n${getString(R.string.day_edit_hint)}")
     entries.forEach { e ->
         val label = entryLabel(e, books)
-        sheet.item(label, right = duration(e.ms), sub = entrySub(e)) {
+        sheet.item(label, right = dayDuration(e.ms), sub = entrySub(e)) {
             editReadingTime(day, date, e, label, entries.filter { it !== e }.sumOf { it.ms }, onChange)
         }
     }
@@ -53,6 +54,10 @@ private fun Context.showTodayReading(date: String) {
     sheet.show()
 }
 
+/** 그날 메뉴의 줄 시간: 1분 미만은 `0.3분`(0.1분 단위 버림, 몇 초여도 0.1분), 그 밖은 [duration] */
+internal fun Context.dayDuration(ms: Long): String =
+    if (ms in 1 until 60_000) getString(R.string.dur_m_tenth, "0.${maxOf(1, ms / 6_000)}") else duration(ms)
+
 /** 읽고 있는 책·나간 책(id → 책) */
 private fun Context.knownBooks(): Map<String, ShelfBook> =
     BookShelf.history(this).associate { it.book.id to it.book } + BookShelf.list(this).associateBy { it.id }
@@ -67,7 +72,7 @@ private fun Context.entrySub(e: ReadingLog.DayEntry): String? = listOfNotNull(
     when {
         !e.edited -> null
         e.original == 0L -> getString(R.string.day_manual)
-        else -> getString(R.string.day_edited, duration(e.original))
+        else -> getString(R.string.day_edited, dayDuration(e.original))
     },
 ).joinToString(" · ").ifEmpty { null }
 
@@ -82,7 +87,7 @@ private fun Context.editReadingTime(day: LocalDate, date: String, e: ReadingLog.
         if (ReadingLog.setEdit(this, day, e.book, e.pkg, ms, e.original)) onChange()
     }
     val picker = TimePicker(this, minutes, (cap / 60_000).toInt()) { minutes = it }
-    val sub = if (e.original > 0) getString(R.string.day_original, date, duration(e.original)) else date
+    val sub = if (e.original > 0) getString(R.string.day_original, date, dayDuration(e.original)) else date
     val sheet = Sheet(this).header(label, sub).note(picker)
     if (e.ms > 0) sheet.item(getString(R.string.day_delete)) { save(0) }
     if (e.edited && e.original > 0) sheet.item(getString(R.string.day_restore)) { save(e.original) }

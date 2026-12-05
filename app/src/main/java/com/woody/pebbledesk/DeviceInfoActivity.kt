@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 /**
  * 기기 정보(설정 › 기기 정보). 다른 기기를 쓰는 사람이 이 화면을 사진으로 찍어 보내면 기기마다 다른 동작을 맞출 수 있게
  * 한 화면에 모은다: 기기·시스템 속성·설정 값·권한, 자동 추가 서비스 기록, 누른 버튼의 키 번호, 최근에 뜬 다른 화면,
- * 이 앱이 여는 시스템 화면 시험. 기기별 조사는 docs/DEVICES.md.
+ * 알림창·빠른 설정 펼치기 시험, 이 앱이 여는 시스템 화면 시험. 기기별 조사는 docs/DEVICES.md.
  */
 class DeviceInfoActivity : EinkActivity() {
     /** 사진으로 찍어 보내는 진단 화면이라 글자 · 간격 설정과 기기 글꼴 크기를 따르지 않는다. */
@@ -35,6 +35,13 @@ class DeviceInfoActivity : EinkActivity() {
 
     /** 시스템 화면 시험에서 연 화면: 결과를 쓸 곳, 화면 이름, 연 때. 돌아오면([onResume]) 걸린 시간을 쓴다. */
     private var opened: Triple<TextView, String, Long>? = null
+
+    /** 알림창 시험에서 펼친 것의 결과를 쓸 곳. [PANEL_WAIT_MS] 안에 이 화면이 초점을 잃으면 무언가 열린 것으로 본다. */
+    private var panelResult: TextView? = null
+    private val panelTimeout = Runnable {
+        panelResult?.text = getString(R.string.device_panel_not_opened)
+        panelResult = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,24 +118,22 @@ class DeviceInfoActivity : EinkActivity() {
         recentValue = text("", 14f, lines = 3).apply { setLineSpacing(0f, 1.15f) }
         list.addView(recentValue)
 
+        // 안드로이드 기본 알림창·빠른 설정 펼치기가 이 기기에서 열리는지(홈 상단 줄 누르기에 쓸 것을 고르려고, BOOX C69).
+        // 부른 뒤 이 화면이 초점을 잃으면 `열림`. 무엇이 열렸는지(알림창·제어 센터)는 사진으로 받는다.
+        section(list, R.string.device_section_panel)
+        testRow(list, listOf(R.string.device_panel_notifications, R.string.device_panel_quick)) { i, result ->
+            expandPanel(quick = i == 1, result)
+        }
+
         // 이 앱이 여는 시스템 화면이 열리는지(설정 앱이 멈추는 기기, Moaan MIX7S 의 사용 기록 화면). 연 화면 이름과 돌아오기까지 걸린 시간을 쓴다.
         // 제목 줄 오른쪽은 회전 고정 시험(누르면 켜고 끈다. 다음에 여는 화면부터, [EinkActivity]): 줄을 늘리지 않으려고 여기에 둔다.
         section(list, R.string.device_section_system, rotationLockText()) {
             prefs.rotationLock = !prefs.rotationLock
             it.text = rotationLockText()
         }
-        list.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            SYSTEM_SCREENS.forEach { (label, intentOf) ->
-                val result = text("", 13f, color = Ui.GRAY, lines = 2)
-                addView(vbox().apply {
-                    addView(text(getString(label) + " ›", 17f, Ui.bold))
-                    addView(result)
-                    setPadding(0, dp(6), dp(4), dp(6))
-                    setOnClickListener { openSystem(intentOf(this@DeviceInfoActivity), result) }
-                }, lp(0, WRAP, 1f))
-            }
-        })
+        testRow(list, SYSTEM_SCREENS.map { it.first }) { i, result ->
+            openSystem(SYSTEM_SCREENS[i].second(this), result)
+        }
         setContentView(root)
     }
 
@@ -141,6 +146,25 @@ class DeviceInfoActivity : EinkActivity() {
             result.text = getString(R.string.device_system_back, name, ((SystemClock.elapsedRealtime() - at) / 1000).toInt())
             opened = null
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) return
+        val result = panelResult ?: return
+        result.removeCallbacks(panelTimeout)
+        result.text = getString(R.string.device_panel_opened)
+        panelResult = null
+    }
+
+    /** 알림창([quick] 이면 빠른 설정)을 펼치고 [result] 에 결과를 쓴다: 부르지 못함 / 열림(초점을 잃음) / 안 열림. */
+    private fun expandPanel(quick: Boolean, result: TextView) {
+        panelResult?.let { it.removeCallbacks(panelTimeout); it.text = "" }
+        panelResult = null
+        if (!Device.expandPanel(this, quick)) { result.text = getString(R.string.device_panel_failed); return }
+        result.text = ""
+        panelResult = result
+        result.postDelayed(panelTimeout, PANEL_WAIT_MS)
     }
 
     /**
@@ -328,6 +352,22 @@ class DeviceInfoActivity : EinkActivity() {
 
     private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
 
+    /** 시험 버튼 한 줄: 칸마다 `이름 ›` 과 그 아래 결과 글자(두 줄까지). 누르면 [onClick] 에 칸 번호와 결과 글자 뷰. */
+    private fun testRow(list: LinearLayout, labels: List<Int>, onClick: (Int, TextView) -> Unit) {
+        list.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            labels.forEachIndexed { i, label ->
+                val result = text("", 13f, color = Ui.GRAY, lines = 2)
+                addView(vbox().apply {
+                    addView(text(getString(label) + " ›", 17f, Ui.bold))
+                    addView(result)
+                    setPadding(0, dp(6), dp(4), dp(6))
+                    setOnClickListener { onClick(i, result) }
+                }, lp(0, WRAP, 1f))
+            }
+        })
+    }
+
     private fun rotationLockText() = getString(R.string.device_rotation_lock, onOff(prefs.rotationLock))
 
     /** 절 제목. [moreText] 가 있으면 같은 줄 오른쪽 끝에 굵게 쓰고(줄을 늘리지 않는다) 줄을 누르면 그 글자 뷰로 [more] 를 부른다. */
@@ -348,6 +388,9 @@ class DeviceInfoActivity : EinkActivity() {
 
         private const val RECENT_MS = 10 * 60 * 1000L
         private const val RECENT_COUNT = 3
+
+        /** 알림창을 펼친 뒤 이 화면이 초점을 잃기를 기다리는 시간 */
+        private const val PANEL_WAIT_MS = 2000L
 
         /**
          * 이미 아는 기기의 키(크레마·메이북·Bigme). 없는 기기에서는 보이지 않는다. `ro.build.versionCode` 는 Bigme OTA 서버가 묻는 기기 코드

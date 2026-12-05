@@ -134,12 +134,8 @@ class SettingsActivity : EinkActivity() {
         // 화면(글자 · 간격 · 색 · 앱 아이콘 · 시계)은 하위 화면에 모아 첫 화면을 짧게 둔다(줄 간격을 키워도 잘리지 않게).
         row(getString(R.string.section_display), null, next = true) { open(PAGE_DISPLAY) }
         // 잠금 화면(책 표지 · 투명배경이미지): 화면 설정이 아니라 따로 쓰는 기능이라 첫 화면에(2026-12-01·12-02 사용자 결정).
-        // 값은 켜진 것만(`표지 · 투명`), 둘 다 아니면 `꺼짐`. 표지는 파일을 골랐으면, 투명은 읽는 화면 단추를 켰고 그림·폴더를 다 골랐으면 켜짐
-        val lockOn = listOfNotNull(
-            getString(R.string.lock_screen_cover_on).takeIf { LockCover.name(this) != null },
-            getString(R.string.lock_screen_art_on).takeIf { ScreenArt.ready(this) },
-        )
-        row(getString(R.string.lock_screen_pictures), lockOn.joinToString(" · ").ifEmpty { getString(R.string.off) }, on = lockOn.isNotEmpty(), next = true) {
+        // 값은 보이지 않는다(`꺼짐`·`표지 · 투명` 이 어느 쪽인지 헷갈려 2026-12-04 사용자 결정으로 뺌, 들어가서 본다)
+        row(getString(R.string.lock_screen_pictures), null, next = true) {
             open(PAGE_LOCK_SCREEN)
         }
         // 언어는 첫 화면에 둔다(다른 언어 화면에서도 바로 찾게). 언어 이름은 바꾸지 않는다(어느 언어에서도 알아볼 수 있게).

@@ -89,8 +89,11 @@ internal fun AccessibilityNodeInfo.count(pkg: String, ids: List<String>, stopAt:
 /** 화면 글자를 보통 글자로(YES24 eBook 서재 제목은 띄어쓰기가 줄바꿈 없는 공백 U+00A0 이다) */
 internal fun plain(text: CharSequence): String = text.toString().replace(' ', ' ').trim()
 
-/** 제목이 아니라 상태 글자(`4일`, `반납 4일 남음`, `D-3`, `만료`) — 교보도서관 표지 보기 칸은 제목 없이 이것만 있다 */
-internal val STATUS_ONLY = Regex("""^(반납\s*)?(\d+\s*일(\s*남음)?|D-?\d+|만료|오늘 반납)$""")
+/**
+ * 제목이 아니라 상태 글자(`4일`, `반납 4일 남음`, `D-3`, `만료`) — 교보도서관 표지 보기 칸은 제목 없이 이것만 있다.
+ * 교보도서관은 반납까지 하루가 안 남으면 `5시간`, 한 시간이 안 남으면 `30분` 으로 쓴다(2.2.6 서재 칸 코드. 그 글자가 책 제목으로 들어왔다, 2026-12-04 사용자 제보)
+ */
+internal val STATUS_ONLY = Regex("""^(반납\s*)?(\d+\s*(일|시간|분)(\s*남음)?|D-?\d+|만료|오늘 반납)$""")
 
 /** `한강 지음`, `한스 로슬링 지음 / 이창신 옮김`, `<정지원,염선형 저>/ 미래의창` → 지은이만 */
 internal fun authorName(text: String): String {
