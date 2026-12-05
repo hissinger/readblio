@@ -15,7 +15,7 @@ import java.net.URLEncoder
  * - 보관함 › 최근 본(`feature.main.MainActivity` 안, Compose 라 요소 이름이 없다): 칸 하나가 단추 둘이다. 왼쪽(표지·제목·작가, 누르면 작품 상세) 설명은
  *   `제목, 새 회차 업데이트, 매일10시무료 적용, 작가 차세나, 방금 본, 새 이야기 99+`, 오른쪽(누르면 바로 읽는 화면) 설명은 `이어보기 1화, 제목`([recentCells]).
  *   표지는 칸 왼쪽(칸 높이에 0.69 배 폭)이고 `매일10시무료` 시계 딱지가 겹치기도 한다. Compose 단추는 눌러도 누름 알림이 오지 않아(최근 본·상세 모두)
- *   누른 칸으로는 모르고, 상세는 1초마다 기억해 두고([DetailReader]) `이어보기` 로 바로 연 작품은 메뉴 제목으로 안다.
+ *   누른 칸으로는 모르고, 상세는 1초마다 기억해 두고([DetailReader]) `이어보기` 로 바로 연 작품은 열 때 뜨는 메뉴의 제목으로 안다([NaverSeriesReader]).
  * - 보관함 › 다운로드(같은 화면, 옛 뷰): 작품 칸 제목 `textview_title`·표지 `imageview_home_list_item_thumbnail`. 누르면 그 작품의 받은 화 목록
  *   (`locker.storage.volume.ContentFileStorageActivity`, 위 막대 `toolbar_title` 이 작품 제목, 화 칸 `volume_title`)이라 그 화면 전체를 그 작품의 칸 하나로 본다.
  * - 작품 상세(`feature.contents.home.ContentsHomeActivity`, Compose): 머리 단추 설명이 `제목 노블 현판 차세나`·`나츠메 우인장 [단행본] 코믹스 드라마 YUKI MIDORIKAWA`
@@ -181,6 +181,9 @@ object NaverSeriesOneStore : NaverSeriesApp("com.nhn.android.nbooks.full")
 /**
  * 네이버 시리즈의 판단: 작품 상세에서 읽는 화면을 열면 그 상세의 작품([DetailReader]), 최근 본·다운로드 칸은 누른 칸. 둘 다 모른 채 서재 화면에서 넘어오면
  * 책 모름으로 두고 메뉴 제목을 읽으면 열린 때부터 그 작품으로 한다(앞서 편 작품에 시간이 붙지 않게).
+ * 읽는 화면은 열 때마다 메뉴를 띄웠다가 본문을 다 불러오고 2초 뒤 닫으며 접근성에서도 지운다(26.112.1 `NovelViewerActivity`·`dismissSettingAfterFewSeconds`,
+ * 닫을 때 `importantForAccessibility` 4). 본문을 불러오는 동안은 내용 바뀜이 이어져 바탕의 잠잠한 뒤 읽기가 메뉴가 닫힌 뒤에야 돌기도 해서
+ * (최근 본 `이어보기` 로 연 작품이 들어오지 않았다), 들어온 때와 그 뒤 [EARLY_MS] 동안의 내용 바뀜마다 메뉴 제목을 바로 읽는다([readEarly]).
  * 책이 처음 들어오면 공개 검색에서 원본 표지를 받고, 작가를 모르면(다운로드 탭·메뉴 제목으로 들어온 작품) 검색의 작가를 붙인다.
  */
 private class NaverSeriesReader(private val series: NaverSeriesApp) : DetailReader(series, clickOnly = false, series::detail) {
@@ -200,6 +203,38 @@ private class NaverSeriesReader(private val series: NaverSeriesApp) : DetailRead
             ctx.unknownOpenAt = ctx.now
             ctx.unknown(ctx.now)
         }
+        // 새로 들어오면 처음부터, 같은 읽는 화면에 다시 들어오면(위에 뜬 창이 닫혔다) 아직 제목을 못 읽었을 때만 다시 서두른다:
+        // 다른 기기·앱에서 더 읽은 작품을 열면 그 위치로 갈지 묻는 창이 먼저 떠 그동안은 메뉴가 없고, 답하는 사이 마감이 지났다
+        if (!again) titleSeen = false
+        if (!titleSeen) {
+            earlyUntil = ctx.now + EARLY_MS
+            readEarly(ctx)
+        }
+    }
+
+    /** 열 때 뜬 메뉴를 서둘러 읽는 마감(이 때까지 제목을 못 읽었으면 바탕의 잠잠한 뒤 읽기·사용자가 띄운 메뉴로) */
+    private var earlyUntil = 0L
+    private var lastEarly = 0L
+    /** 이번 읽는 화면에서 메뉴 제목을 서둘러 읽었다 */
+    private var titleSeen = false
+
+    /** 읽는 화면이 막 열린 동안 내용이 바뀌면(본문을 불러오는 중) 메뉴 제목을 [EARLY_STEP_MS] 에 한 번 읽어 본다 */
+    override fun onContent(ctx: AppContext, source: () -> AccessibilityNodeInfo?) {
+        val now = ctx.now
+        if (now > earlyUntil || now - lastEarly < EARLY_STEP_MS) return
+        if (ctx.screen?.let { app.isViewer(ctx.context, it) } != true) return
+        readEarly(ctx)
+    }
+
+    /** 메뉴 제목이 보이면 바탕 규칙대로 적고(책 모름이면 열린 때부터 그 작품) 서두르기를 멈춘다 */
+    private fun readEarly(ctx: AppContext) {
+        lastEarly = ctx.now
+        val shown = readShown(ctx) ?: return
+        if (shown.title == null) return
+        earlyUntil = 0L
+        titleSeen = true
+        logShown(ctx, shown)
+        recordShown(ctx, shown)
     }
 
     /** 이번 연결에서 표지를 찾았거나 찾는 중인 책(같은 책을 겹쳐 찾지 않게. 실패하면 빼서 다음에 열 때 다시) */
@@ -239,6 +274,10 @@ private class NaverSeriesReader(private val series: NaverSeriesApp) : DetailRead
     companion object {
         /** 표지 원본을 찾아 본 책(prefs, 뒤에 책 id) */
         private const val COVER_PREF = "naverseries_cover_"
+        /** 읽는 화면이 열린 뒤 메뉴 제목을 서둘러 읽는 동안(본문 불러오기 + 메뉴가 닫히기까지 2초를 넉넉히) */
+        private const val EARLY_MS = 8_000L
+        /** 그동안 내용 바뀜마다 읽는 간격 */
+        private const val EARLY_STEP_MS = 300L
     }
 }
 
