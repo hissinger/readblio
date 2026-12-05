@@ -37,8 +37,8 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 이씨오 범용뷰어 3.0 `com.mackerly.eco.ecobookviewer3`(도서관 전자책 대출. Play 라이선스 확인이 있어 Play 스토어 없는 기기에서는 열리지 않음) | `com.mackerly.eco.viewer.ViewerActivity` | X (책 정보를 앱 안 화면끼리만 넘긴다) | 그냥 열면 내 서재(로그인한 도서관) | X | 없음(웹 뷰어 `epub.eco.co.kr` 로 그때그때 받는다) |
 | 북큐브 `com.bookcube.bookplayer`(북큐브네트웍스 전자책 서점·웹소설·웹툰. `도서관` 탭으로 공공·대학 전자도서관 대출도. 웹툰은 서점 웹 화면에서 바로 본다) | `com.bookcube.ui.Epub30ViewerActivity`·`PdfViewerActivityGL`(옛 PDF 뷰어 `PdfViewerActivity`. 메뉴는 따로 `EpubMenuActivity`·`PdfMenuActivityGL`) | ? | 그냥 열면 내서재(설정 › 앱 실행 시 메인 설정) | ? | `Android/data`(`bookimg`·`bookshelf`) |
 | PocketBook reader `com.obreey.reader`(Pocketbook International, 내 파일·PocketBook Cloud·스토어 책. 한국어 화면 없음) | `com.obreey.bookviewer.ReaderActivity`(책 종류와 상관없이 하나) | X (`LauncherBookOpenActivity` 는 PocketBook 안의 책 번호가 있어야, 파일은 `file://` 를 `StartActivity` 로) | O (그냥 열면 홈 탭) | ? | 사용자가 둔 곳(공유 저장소). 책 DB 는 안드로이드 11 부터 앱 전용 |
-| 네이버 시리즈 `com.nhn.android.nbooks`(네이버웹툰, 웹소설 NOVEL·만화 COMIX. 로그인 필요) | `com.naver.series.feature.viewer.novel.activity.NovelViewerActivity`(웹소설)·`…viewer.comic.ui.viewer.ComicViewerActivity`(만화) | ? (`ViewerSchemeProxyActivity` 가 있다, 미확인) | O `naverbooks://mylibrary/recent`(보관함 › 최근 본. 그냥 열면 홈 탭) | ? | 앱 전용 저장소(받은 화, 대여 기간이 있다) |
-| 카카오페이지 `com.kakao.page`(카카오엔터테인먼트, 웹툰·웹소설·책. 로그인 필요) | `com.kakaoent.presentation.viewer.image.UserComicViewerActivity`(웹툰)·`…viewer.ViewerActivity`(웹소설)·`…viewer.epub.activity.UserEpubViewer2Activity`(책, 미확인) | ? (링크 `link-page.kakao.com`·`kakaopage://open/…` 을 `SchemeActivity` 가 받는다, 작품 바로 열기는 미확인) | O `kakaopage://open/inven/recent`(보관함 › 최근 본. 그냥 열면 마지막 화면) | ? | 앱 전용 저장소(받은 화) |
+| 네이버 시리즈 `com.nhn.android.nbooks`·원스토어 판 `시리즈 완전판` `com.nhn.android.nbooks.full`(네이버웹툰, 웹소설 NOVEL·만화 COMIX. 로그인 필요. 원스토어 판은 2026-12-05 원스토어 쪽에서 26.112.1 로 Play 판과 같은 판) | `com.naver.series.feature.viewer.novel.activity.NovelViewerActivity`(웹소설)·`…viewer.comic.ui.viewer.ComicViewerActivity`(만화) | ? (`ViewerSchemeProxyActivity` 가 있다, 미확인) | O `naverbooks://mylibrary/recent`(보관함 › 최근 본. 그냥 열면 홈 탭) | ? | 앱 전용 저장소(받은 화, 대여 기간이 있다) |
+| 카카오페이지 `com.kakao.page`·원스토어 판 `KakaoPage: Complete Edition` `com.kakao.page.onestore`(카카오엔터테인먼트, 웹툰·웹소설·책. 로그인 필요. 원스토어 판은 2026-12-05 원스토어 쪽에서 7.34.0 으로 Play 판과 같은 판) | `com.kakaoent.presentation.viewer.image.UserComicViewerActivity`(웹툰)·`…viewer.ViewerActivity`(웹소설)·`…viewer.epub.activity.UserEpubViewer2Activity`(책, 미확인) | ? (링크 `link-page.kakao.com`·`kakaopage://open/…` 을 `SchemeActivity` 가 받는다, 작품 바로 열기는 미확인) | O `kakaopage://open/inven/recent`(보관함 › 최근 본. 그냥 열면 마지막 화면) | ? | 앱 전용 저장소(받은 화) |
 | Perfect Viewer `com.rookiestudio.perfectviewer`(Rookie001, 내 파일 만화 뷰어: 만화 압축 파일·PDF·EPUB·그림 폴더) | `com.rookiestudio.perfectviewer.viewer.TViewerMain`(앱을 열면 바로 뜨고 마지막 책을 이어 연다)·`TViewerMain1` | O (`file://` 를 `TStartup` 으로) | X (파일 탐색기 `TFileBrowser`·책장 `TBookshelf` 는 실행 화면이 아니다. 그냥 열면 마지막 책) | ? | 사용자가 둔 곳(공유 저장소). 기록 DB 는 저장소 쓰기 권한이 있으면 공유 저장소 `PerfectViewer/perfectviewer.db`, 없으면 앱 전용 |
 | 윌라 `kr.co.influential.youngkangapp`(인플루엔셜, 오디오북·전자책·오디오 웹소설·클래스 구독. 로그인 필요) | `kr.co.influential.youngkangapp.scene.activity.epub.ui.ViewerMainActivity`(전자책. 오디오북·웹소설은 `PlayerActivity`) | ? | 그냥 열면 홈 탭(E-ink 모드는 읽고 있는 책) | ? | 앱 전용 저장소(받은 책) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
@@ -178,6 +178,8 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 
 ### 네이버 시리즈 `com.nhn.android.nbooks`
 
+- **원스토어 판**: `시리즈 완전판` `com.nhn.android.nbooks.full`(원스토어 상품 0000700394, 2026-12-05 26.112.1). 판이 Play 판과 같아 같은 앱 파일에 패키지만 준 `NaverSeriesOneStore` 로 받는다(화면 이름은 같고 요소 이름의 앞만 그 패키지, Kotatsu Redo 와 같은 경우) 자동 추가 안내에는 따로 적지 않고 같은 안내를 쓴다. 1.9.5 까지는 Play 판 패키지만 받아 원스토어 판은 어느 길로 열어도 들어오지 않았다(iReader Neo 3 Ultra 사용자 제보). 고친 뒤 갤럭시 A23 에 Play 판과 함께 깔아(패키지가 달라 같이 깔린다) 보관함 › 최근 본 › 작품 화면 › 이어보기로 연 『탑아이돌의 막내 멤버가 되었다 [독점]』이 열린 때 들어오고 최근 본 칸도 읽히는 것을 확인했다(2026-12-05).
+
 - **권한**: 공통.
 - **할 것**: 작품은 보관함(최근 본·다운로드)이나 작품 화면에서 연다. 그 밖의 길(홈 탭 배너·알림 등)로 연 작품은 읽다가 메뉴(가운데 누르기)를 띄우면 들어온다. 웹소설·만화 모두 처음 열 때 메뉴가 잠깐 떠서 대개는 따로 할 것이 없다.
 - **책 한 권**: 작품 하나(화·권마다 따로 만들지 않는다, Mihon·Wattpad 와 같다). 진행률 대신 메뉴 위 막대의 화(`1화`, 단행본 `1권`)를 둔다(홈에 `1화 읽는 중`). 메뉴 아래의 %(웹소설)·쪽(`0/199`, 만화)은 그 화 안의 것이라 쓰지 않는다.
@@ -188,6 +190,8 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **홈에서 열기**: 보관함 › 최근 본(`naverbooks://mylibrary/recent`)을 연다. 읽던 화면으로 바로 돌아가지는 않는다(`이어보기` 한 번 더).
 
 ### 카카오페이지 `com.kakao.page`
+
+- **원스토어 판**: `KakaoPage: Complete Edition` `com.kakao.page.onestore`(원스토어 상품 0000768118, 2026-12-05 7.34.0.6616). 판이 Play 판과 같아 같은 앱 파일에 패키지만 준 `KakaoPageOneStore` 로 받는다(화면 이름은 같고 요소 이름의 앞만 그 패키지) 자동 추가 안내에는 따로 적지 않고 같은 안내를 쓴다. 홈에서 여는 `kakaopage://` 링크도 그 패키지로 보낸다. 갤럭시 A23 에 Play 판과 함께 깔아 보관함 › 최근 본 `이어보기` 로 연 『최강 패밀리가 왔다!』가 누른 칸으로 들어오고 메뉴에서 `1화` 를 읽는 것을 확인했다(2026-12-05).
 
 - **권한**: 공통.
 - **할 것**: 웹툰은 보관함(최근 본·내 서재·좋아요·구매 작품·다운로드)이나 작품 화면을 거쳐 연다(칸의 `이어보기` 도 된다). 홈 배너·알림 같은 다른 화면에서 연 웹툰은 메뉴에 작품 제목이 없어 들어오지 않는다(책 모름, 그동안의 시간은 하루 합계에만). 웹소설은 다른 화면에서 열어도 읽다가 메뉴(가운데 누르기)를 띄우면 들어온다. Readblio 홈에서 책을 누르면 보관함의 최근 본 화면이 열린다(아래 `홈에서 열기`).
