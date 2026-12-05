@@ -110,4 +110,14 @@ class NaverSeriesTest {
         assertEquals("comic", NaverSeries.kindOf("com.naver.series.feature.viewer.comic.ui.viewer.ComicViewerActivity"))
         assertNull(NaverSeries.kindOf("com.naver.series.feature.main.MainActivity"))
     }
+
+    @Test fun `원스토어 판은 패키지만 다르고 화면은 Play 판과 같다`() {
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals(NaverSeriesOneStore, ReaderApps.forPackage(context, "com.nhn.android.nbooks.full"))
+        assertEquals(NaverSeries, ReaderApps.forPackage(context, NaverSeries.pkg))
+        assertEquals(NaverSeries.shelves, NaverSeriesOneStore.shelves)
+        assertEquals(NaverSeries.viewers, NaverSeriesOneStore.viewers)
+        assertEquals(NaverSeries.classPrefix, NaverSeriesOneStore.classPrefix)
+        assertEquals(true, ReaderApps.isViewer(context, "com.nhn.android.nbooks.full", "com.naver.series.feature.viewer.novel.activity.NovelViewerActivity"))
+    }
 }

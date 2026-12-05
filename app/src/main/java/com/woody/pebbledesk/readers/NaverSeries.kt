@@ -25,9 +25,12 @@ import java.net.URLEncoder
  *   매니페스트에 남은 옛 EPUB 뷰어(`old.com.nhn.android.nbooks.viewer.activities.PocketViewer…`)는 지금 앱에서 열리는 길을 찾지 못해 넣지 않았다.
  * 표지는 책이 들어오면 시리즈 공개 검색(`series.naver.com/search`, 로그인 없이 제목만 보낸다)에서 같은 종류(웹소설·만화)·같은 제목인 작품의 원본 표지를 받는다([NaverSeriesReader.afterOpened], [cover]).
  * 그 전·인터넷이 안 될 때는 최근 본·다운로드 칸에서 자른 것(딱지째)이다.
+ * 원스토어 판(`시리즈 완전판`, [NaverSeriesOneStore])은 패키지만 다르다: 2026-12-05 원스토어 쪽에서 26.112.1 로 Play 판과 같은 판이라
+ * 화면 이름(코드 이름공간 `com.naver.series`)은 같고 요소 이름의 앞만 그 패키지로 본다(Kotatsu Redo 와 같은 경우. 2026-12-05 갤럭시 A23 에서 작품 화면 → 이어보기로 확인).
+ * 1.9.5 까지는 Play 판 패키지만 받아, 원스토어 판은 어느 길로 열어도 들어오지 않았다(iReader Neo 3 Ultra 사용자 제보).
  */
-object NaverSeries : ReaderApp(
-    pkg = "com.nhn.android.nbooks", classPrefix = "com.naver.series",
+open class NaverSeriesApp(pkg: String) : ReaderApp(
+    pkg = pkg, classPrefix = "com.naver.series",
     shelves = setOf(
         "com.naver.series.feature.main.MainActivity",
         "com.naver.series.feature.contents.home.ContentsHomeActivity",
@@ -144,21 +147,21 @@ object NaverSeries : ReaderApp(
         s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&").trim()
 
     /** 보관함 › 최근 본 */
-    private const val RECENT_LINK = "naverbooks://mylibrary/recent"
-    private const val VIEWER_TITLE = "viewer_title"
-    private const val VIEWER_VOLUME = "viewer_display_volume"
-    private const val STORAGE_LIST = "recyclerview"
-    private const val STORAGE_VOLUME = "volume_title"
-    private const val STORAGE_TITLE = "toolbar_title"
-    private const val AUTHOR = "작가 "
+    private val RECENT_LINK = "naverbooks://mylibrary/recent"
+    private val VIEWER_TITLE = "viewer_title"
+    private val VIEWER_VOLUME = "viewer_display_volume"
+    private val STORAGE_LIST = "recyclerview"
+    private val STORAGE_VOLUME = "volume_title"
+    private val STORAGE_TITLE = "toolbar_title"
+    private val AUTHOR = "작가 "
     /** 최근 본 칸의 표지 폭 ÷ 칸 높이(갤럭시 A23 에서 174 ÷ 253) */
-    private const val COVER_RATIO = 0.69
+    private val COVER_RATIO = 0.69
     private val CONTINUE = Regex("""이어보기\s+\S+,\s+(.+)""")
     private val TOTAL = Regex("""총\s*[\d,]+\s*(화|권)""")
     /** 종류는 앱 홈의 두 갈래(웹소설 노블·만화 코믹스), 장르는 한 낱말(`현판`·`드라마`) */
     private val DETAIL = Regex("""(.+)\s+(?:노블|코믹스)\s+\S+\s+(.+)""")
 
-    private const val SEARCH = "https://series.naver.com/search/search.series?t=all&fs=default&q="
+    private val SEARCH = "https://series.naver.com/search/search.series?t=all&fs=default&q="
     /** 결과 칸의 표지 그림(`…/001.jpg?type=m79`, 여러 줄에 걸친다)과 대체 글(제목 그대로) */
     private val RESULT_COVER = Regex("""<img\s+src="(https://[^"]+\.pstatic\.net/[^"]+)"[^>]*?\salt="([^"]*)"""")
     /** 결과 칸의 작품 주소 `/novel/detail.series?productNo=…`·`/comic/…` */
@@ -166,15 +169,21 @@ object NaverSeries : ReaderApp(
     private val RESULT_AUTHOR = Regex("""class="author">([^<]+)<""")
     private val SMALL_SIZE = Regex("""\?type=m\d+$""")
     /** 받을 표지 크기(검색 결과의 79px 대신 폭 약 440px. m260 은 173px 로 작고, 그 사이·위 크기는 없으며 크기를 빼면 원본 1500px·2.6MB) */
-    private const val COVER_SIZE = "m480"
+    private val COVER_SIZE = "m480"
 }
+
+/** 네이버 시리즈 Play 판 */
+object NaverSeries : NaverSeriesApp("com.nhn.android.nbooks")
+
+/** 네이버 시리즈 원스토어 판(`시리즈 완전판`, 패키지만 다르다) */
+object NaverSeriesOneStore : NaverSeriesApp("com.nhn.android.nbooks.full")
 
 /**
  * 네이버 시리즈의 판단: 작품 상세에서 읽는 화면을 열면 그 상세의 작품([DetailReader]), 최근 본·다운로드 칸은 누른 칸. 둘 다 모른 채 서재 화면에서 넘어오면
  * 책 모름으로 두고 메뉴 제목을 읽으면 열린 때부터 그 작품으로 한다(앞서 편 작품에 시간이 붙지 않게).
  * 책이 처음 들어오면 공개 검색에서 원본 표지를 받고, 작가를 모르면(다운로드 탭·메뉴 제목으로 들어온 작품) 검색의 작가를 붙인다.
  */
-private class NaverSeriesReader(app: NaverSeries) : DetailReader(app, clickOnly = false, app::detail) {
+private class NaverSeriesReader(private val series: NaverSeriesApp) : DetailReader(series, clickOnly = false, series::detail) {
     /** 이번 읽는 화면 진입에서 바탕 흐름이 상세·누른 칸의 책을 폈는가 */
     private var openedOnEnter = false
 
@@ -206,9 +215,9 @@ private class NaverSeriesReader(app: NaverSeries) : DetailReader(app, clickOnly 
         val title = book.seenTitle.ifBlank { book.title }
         val author = book.author
         // 책은 읽는 화면에서 들어오므로 지금 화면이 작품 종류(같은 제목의 웹소설·만화를 가른다)
-        val kind = NaverSeries.kindOf(ctx.screen)
+        val kind = series.kindOf(ctx.screen)
         ctx.inBackground({
-            val found = NaverSeries.cover(String(BookSearch.download(NaverSeries.searchUrl(title))), title, author, kind)
+            val found = series.cover(String(BookSearch.download(series.searchUrl(title))), title, author, kind)
             // 그림이 아닌 응답(오류 쪽 등)으로 표지를 덮지 않게 크기를 읽을 수 있는 것만
             found?.let { (url, who) -> BookSearch.download(url).takeIf(::isImage) to who }
         }) { result ->

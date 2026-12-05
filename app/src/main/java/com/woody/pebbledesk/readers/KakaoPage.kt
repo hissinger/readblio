@@ -19,9 +19,11 @@ import com.woody.pebbledesk.ShelfBook
  *   웹소설 `viewer.ViewerActivity`(메뉴가 Compose `viewerMenuLayout`: 첫 단추(`뒤로가기`·영어 `Go back`) 옆 글자가 `작품 제목 1화`). 둘 다 화면 캡처를 막는다.
  *   책(`epub.activity.UserEpubViewer2Activity`)·슬라이드(`slide.activity.UserSlideViewerActivity`)·톡(`talk.UserTalkViewerActivity`) 뷰어는 무료로 열 작품이 없어 보지 못했다.
  * 표지는 상세·보관함 칸에서 잘라 와 딱지가 함께 찍힌다(카카오페이지 웹 검색은 화면에서 그리고, 그 뒤의 검색 API 는 웹페이지에서 부를 때만 답해 쓰지 않는다).
+ * 원스토어 판(`KakaoPage: Complete Edition`, [KakaoPageOneStore])은 패키지만 다르다: 2026-12-05 원스토어 쪽에서 7.34.0 으로 Play 판과 같은 판이라
+ * 화면 이름(코드 이름공간 `com.kakaoent.presentation`)은 같고 요소 이름의 앞만 그 패키지로 본다(Kotatsu Redo 와 같은 경우. 2026-12-05 갤럭시 A23 에서 보관함 이어보기로 확인).
  */
-object KakaoPage : ReaderApp(
-    pkg = "com.kakao.page", classPrefix = "com.kakaoent.presentation",
+open class KakaoPageApp(pkg: String) : ReaderApp(
+    pkg = pkg, classPrefix = "com.kakaoent.presentation",
     shelves = setOf(
         "com.kakaoent.presentation.gnb.GnbActivity",
         DETAIL,
@@ -179,25 +181,31 @@ object KakaoPage : ReaderApp(
     }
 
     /** 보관함 › 최근 본(위 탭 `recent`·`study`·`like`·`paid`·`download`·`bookmark`, 7.34.0 SchemeActivity) */
-    private const val RECENT_LINK = "kakaopage://open/inven/recent"
-    private const val CELL = "layoutContents"
-    private const val SUBTITLE = "tvSubtitle"
+    private val RECENT_LINK = "kakaopage://open/inven/recent"
+    private val CELL = "layoutContents"
+    private val SUBTITLE = "tvSubtitle"
     /** 보관함 칸의 `이어보기` 단추와 그 묶음 */
     private val CONTINUE = setOf("ivIcon", "layoutEndItem")
-    private const val HEAD = "lay_info"
-    private const val SUMMARY = "lay_summary"
-    private const val COMIC_TITLE = "viewer_menu_title"
-    private const val NOVEL_MENU = "viewerMenuLayout"
+    private val HEAD = "lay_info"
+    private val SUMMARY = "lay_summary"
+    private val COMIC_TITLE = "viewer_menu_title"
+    private val NOVEL_MENU = "viewerMenuLayout"
     /** 보관함 칸 둘째 줄의 칸 사이(공백 셋) */
     private val GAP = Regex("""\s{2,}""")
     private val NOVEL_EPISODE = Regex("""(.+?)\s+((?:외전\s*)?\d+\s*화.*|프롤로그.*|에필로그.*)""")
 }
 
+/** 카카오페이지 Play 판 */
+object KakaoPage : KakaoPageApp("com.kakao.page")
+
+/** 카카오페이지 원스토어 판(`KakaoPage: Complete Edition`, 패키지만 다르다) */
+object KakaoPageOneStore : KakaoPageApp("com.kakao.page.onestore")
+
 /**
  * 카카오페이지의 판단: 작품 상세에서 읽는 화면을 열면 그 상세의 작품([DetailReader], 머리가 접혀도 상세에 있는 동안은 기억), 보관함 칸(`이어보기` 도)은 누른 칸.
  * 둘 다 모른 채 열리면 책 모름(웹툰은 메뉴에 작품 제목이 없어 모름 그대로, 웹소설은 메뉴 제목을 읽으면 열린 때부터 그 작품). 다음 편으로 넘어간 읽는 화면은 같은 작품.
  */
-private class KakaoPageReader(app: KakaoPage) : DetailReader(app, clickOnly = false, app::detail) {
+private class KakaoPageReader(private val kakao: KakaoPageApp) : DetailReader(kakao, clickOnly = false, kakao::detail) {
     /** 이번 읽는 화면 진입에서 바탕 흐름이 상세·누른 칸의 책을 폈는가 */
     private var openedOnEnter = false
 
@@ -229,7 +237,7 @@ private class KakaoPageReader(app: KakaoPage) : DetailReader(app, clickOnly = fa
     override fun onViewer(ctx: AppContext) {
         val windows = ctx.windows().takeIf { it.all.isNotEmpty() } ?: return ctx.noWindow()
         val known = ctx.recorder.recordedBook(ctx.pkg)?.let { it.seenTitle.ifBlank { it.title } }
-        val shown = KakaoPage.viewerInfo(windows, known)
+        val shown = kakao.viewerInfo(windows, known)
         logShown(ctx, shown)
         retryProgress(ctx, shown.progress)
         recordShown(ctx, shown)

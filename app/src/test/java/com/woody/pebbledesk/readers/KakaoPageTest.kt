@@ -206,4 +206,14 @@ class KakaoPageTest {
             Triple("Reader's Log", null, Rect(214, 1993, 450, 2050)),
         )))
     }
+
+    @Test fun `원스토어 판은 패키지만 다르고 화면은 Play 판과 같다`() {
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals(KakaoPageOneStore, ReaderApps.forPackage(context, "com.kakao.page.onestore"))
+        assertEquals(KakaoPage, ReaderApps.forPackage(context, KakaoPage.pkg))
+        assertEquals(KakaoPage.shelves, KakaoPageOneStore.shelves)
+        assertEquals(KakaoPage.viewers, KakaoPageOneStore.viewers)
+        assertEquals(KakaoPage.classPrefix, KakaoPageOneStore.classPrefix)
+        assertEquals(true, ReaderApps.isViewer(context, "com.kakao.page.onestore", "com.kakaoent.presentation.viewer.ViewerActivity"))
+    }
 }
