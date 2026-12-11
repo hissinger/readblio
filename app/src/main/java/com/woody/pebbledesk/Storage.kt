@@ -31,6 +31,9 @@ object Storage {
         return (context.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true).also { unlocked = it }
     }
 
+    /** 테스트: 잠금 해제를 기억한 것을 지워 다음 [isUnlocked] 가 시스템에 다시 묻게 한다 */
+    internal fun resetUnlockedForTest() { unlocked = false }
+
     /** 예전 버전은 일반(자격 증명) 저장소에 두었다. 있으면 옮기고 지운다. */
     private fun migrate(app: Context, device: Context) {
         device.moveSharedPreferencesFrom(app, HomePrefs.FILE)
