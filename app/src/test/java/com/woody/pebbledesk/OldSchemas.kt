@@ -2,7 +2,7 @@ package com.woody.pebbledesk
 
 import android.database.sqlite.SQLiteDatabase
 
-/** 릴리스된 판의 DB 표(그대로 만들어 올리기를 시험한다): 1.3.0~1.4.2 버전 1(review 표 없음), 1.5.0~1.5.3 버전 2, 1.5.4 버전 3, 1.5.5~1.6.0 버전 4, 1.6.1~1.7.2 버전 5, 1.7.3~1.7.6 버전 6, 1.7.7~1.7.8 버전 7, 1.7.9 버전 8, 1.7.10~1.9.1 버전 9, 1.9.2~1.9.3 버전 10 */
+/** 릴리스된 판의 DB 표(그대로 만들어 올리기를 시험한다): 1.3.0~1.4.2 버전 1(review 표 없음), 1.5.0~1.5.3 버전 2, 1.5.4 버전 3, 1.5.5~1.6.0 버전 4, 1.6.1~1.7.2 버전 5, 1.7.3~1.7.6 버전 6, 1.7.7~1.7.8 버전 7, 1.7.9 버전 8, 1.7.10~1.9.1 버전 9, 1.9.2~1.9.3 버전 10, 1.9.4~1.9.6 버전 11 */
 object OldSchemas {
     fun v1(db: SQLiteDatabase) = with(db) {
         execSQL("CREATE TABLE reading_day (day INTEGER NOT NULL, key TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (day, key))")
@@ -18,9 +18,15 @@ object OldSchemas {
         db.execSQL("CREATE TABLE review (book_id TEXT PRIMARY KEY, stars INTEGER NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
-    /** 버전 10: 지금 표에서 `reading_edit` 가 없다 */
-    fun v10(db: SQLiteDatabase) = with(db) {
+    /** 버전 11: 지금 표에서 `pace` 가 없다 */
+    fun v11(db: SQLiteDatabase) = with(db) {
         Db.create(this)
+        execSQL("DROP TABLE pace")
+    }
+
+    /** 버전 10: 버전 11 에서 `reading_edit` 가 없다 */
+    fun v10(db: SQLiteDatabase) = with(db) {
+        v11(this)
         execSQL("DROP TABLE reading_edit")
     }
 
