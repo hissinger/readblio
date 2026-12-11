@@ -51,6 +51,8 @@ object Pace {
     fun left(context: Context, book: ShelfBook, readMs: Long): Long? {
         val db = Db.get(context)
         val old = load(db, book.id)
+        // 잠금 해제 전(부팅 직후 홈)에는 오늘 읽은 시간을 세지 못해 [readMs] 가 오늘 몫만큼 적다: 속도는 그대로 두고 어림만
+        if (!Storage.isUnlocked(context)) return estimate(old, readMs, book.progress)
         val track = next(old, book.progress, readMs)
         if (track != old) save(db, book.id, track)
         return estimate(track, readMs, book.progress)
@@ -58,8 +60,10 @@ object Pace {
 
     /** 지난 속도 [old](처음이면 null)에서 진행률이 [percent], 읽은 시간이 [readMs] 가 되었을 때의 속도 */
     fun next(old: Track?, percent: Int, readMs: Long): Track {
-        // 처음 보는 책, 또는 읽은 시간이 줄었으면(새 회차·고친 읽은 시간) 여기서 새로 센다
-        if (old == null || readMs < old.atMs) return Track(percent, readMs, 0, 0)
+        // 처음 보는 책은 여기서부터 센다
+        if (old == null) return Track(percent, readMs, 0, 0)
+        // 읽은 시간이 줄었으면(새 회차·고친 읽은 시간) 그 구간은 버리고 여기서부터. 쌓인 속도는 같은 책을 읽은 빠르기라 그대로 둔다
+        if (readMs < old.atMs) return old.copy(atPercent = percent, atMs = readMs)
         val dp = percent - old.atPercent
         val dm = readMs - old.atMs
         return when {

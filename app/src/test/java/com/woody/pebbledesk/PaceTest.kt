@@ -81,9 +81,10 @@ class PaceTest {
         assertEquals(Track(5, 110 * min, 10, 100 * min), Pace.next(t, 5, 110 * min))
     }
 
-    @Test fun `읽은 시간이 줄면(새 회차·고친 시간) 새로 센다`() {
+    @Test fun `읽은 시간이 줄면(새 회차·고친 시간) 기준만 다시 잡고 쌓인 속도는 둔다`() {
         val t = track(10 to 0L, 20 to 100 * min)!!
-        assertEquals(Track(0, 0, 0, 0), Pace.next(t, 0, 0))
+        assertEquals(Track(0, 0, 10, 100 * min), Pace.next(t, 0, 0))
+        assertEquals(Track(20, 90 * min, 10, 100 * min), Pace.next(t, 20, 90 * min))
     }
 
     @Test fun `쌓인 시간이 5분이 안 되면 읽은 시간 전체로 어림한다`() {
