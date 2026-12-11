@@ -242,6 +242,12 @@ class BookShelfStoreTest {
         assertEquals(listOf("b-1" to true), BookShelf.history(app).map { it.book.id to it.hidden })
     }
 
+    @Test fun `지우면 그 책의 읽는 속도도 버리고 다른 책의 것은 그대로`() {
+        db.execSQL("INSERT INTO pace VALUES ('b-1', 20, 600000, 10, 600000), ('b-2', 30, 900000, 5, 300000)")
+        assertTrue(BookShelf.forget(app, "b-1", fromShelf = true))
+        assertEquals(listOf("b-2"), db.rows("SELECT book_id FROM pace") { it.getString(0) })
+    }
+
     @Test fun `나간 책을 지우면 지운 책으로 남고 표지를 버린다`() {
         BookShelf.remove(app, "b-1")
         assertTrue(BookShelf.forget(app, "b-1"))

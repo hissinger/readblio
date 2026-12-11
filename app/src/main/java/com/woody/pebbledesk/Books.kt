@@ -651,7 +651,7 @@ object BookShelf {
 
     /**
      * `Readblio에서 지우기`: 올해 읽은 책에서 지운다(다시 보이지 않게 나간 책에 지운 표시). [dropTime] 이면 그 책의 읽은 시간도 하루 합계·연속일에서 빼고
-     * ([PastBook.timeDropped], DB 의 읽은 시간 줄은 남긴다), 아니면 합계에 그대로. 표지와 책 파일 경로는 버린다.
+     * ([PastBook.timeDropped], DB 의 읽은 시간 줄은 남긴다), 아니면 합계에 그대로. 표지와 책 파일 경로, 읽는 속도([Pace])는 버린다.
      * 읽고 있는 책은 [fromShelf](읽고 있는 책의 상세에서 지움)일 때만 읽고 있는 책에서 빼며 함께 지운다(한 트랜잭션), 아니면(나간 책 상세를 연 사이
      * 이북 앱에서 다시 펴 읽고 있는 책이 됨) 지우지 않고 false.
      */
@@ -669,7 +669,10 @@ object BookShelf {
         atomic(context) {
             if (reading) leave(context, id)
             writeHistory(context, history(context).map { if (it.book.id == id) it.copy(hidden = true, leftAt = now, timeDropped = dropTime) else it })
-            Db.get(context).tx { delete("book_file", "book_id = ?", arrayOf(id)) }
+            Db.get(context).tx {
+                delete("book_file", "book_id = ?", arrayOf(id))
+                delete("pace", "book_id = ?", arrayOf(id))
+            }
         }
         dropFiles(context, id)
         return true

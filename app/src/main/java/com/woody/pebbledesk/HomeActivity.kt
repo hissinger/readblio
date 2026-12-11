@@ -1352,7 +1352,7 @@ class HomeActivity : EinkActivity() {
         if (book.chapter.isNotEmpty()) return MainExtras()
         val read = Pace.readMs(this, book)
         // 남은 시간을 셀 만큼 아직 읽지 않았으면 `계산 중`
-        val left = if (read == null || !book.percentShown) null else Pace.estimate(read, book.progress)?.let { leftText(it) } ?: getString(R.string.time_left_pending)
+        val left = if (read == null || !book.percentShown) null else Pace.left(this, book, read)?.let { leftText(it) } ?: getString(R.string.time_left_pending)
         return MainExtras(read?.let { duration(it) }, left)
     }
 

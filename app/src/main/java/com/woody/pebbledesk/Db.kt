@@ -41,12 +41,14 @@ import java.time.LocalDate
  * - `reading_edit`: 사용자가 고친 그날 읽은 시간(독서 기록 달력의 날 메뉴, [ReadingLog.setEdit]). `book_id` 가 있으면 그날 그 책(모든 앱 합쳐) 시간을 `ms` 로,
  *   `book_id` 가 "" 이면 그날 `pkg` 앱의 어떤 책인지 모르는 시간을 `ms` 로 본다. `reading_day` 는 그대로 두고 셀 때 덮어(`원래대로` 는 줄을 지운다),
  *   원래 시간이 없던 책(종이책)의 시간도 여기에만 있다. 버전 11에서 더했다.
+ * - `pace`: 책(id)마다 남은 시간 어림에 쓰는 읽는 속도([Pace]). 마지막으로 본 진행률·그때 읽은 시간(`at_progress`·`at_ms`)과 그사이 건너뛰지 않고
+ *   오른 진행률·그동안 읽은 시간의 합(`progress`·`ms`). 홈에서 셀 때 고쳐 쓰는 값이라 [tx] 로 쓰지 않는다(기록이 바뀐 것으로 세지 않게). 버전 12에서 더했다.
  * 처음 열 때 1.2.1 까지의 JSON 파일을 옮기고 `<이름>.migrated` 로 바꿔 둔다([importFiles]).
  * 낮은 버전으로 되돌리기(새 판 DB 위에 옛 판을 까는 것)는 지원하지 않는다. 안드로이드가 낮은 판 덮어 설치를 막고, 억지로 깔면 DB 를 열지 못한다.
  */
 object Db {
     private const val NAME = "pebble.db"
-    private const val VERSION = 11
+    private const val VERSION = 12
 
     @Volatile private var db: SQLiteDatabase? = null
 
@@ -105,6 +107,7 @@ object Db {
         addHomeHidden(db)
         multiCategory(db)
         createReadingEdit(db)
+        createPace(db)
     }
 
     /** [oldVersion] 의 DB 를 지금 버전으로(SQLiteOpenHelper 가 한 트랜잭션으로 돌린다. 마이그레이션 테스트도 쓴다) */
@@ -157,7 +160,13 @@ object Db {
         if (oldVersion < 10) multiCategory(db)
         // 사용자가 고친 읽은 시간
         if (oldVersion < 11) createReadingEdit(db)
+        // 남은 시간 어림에 쓰는 읽는 속도
+        if (oldVersion < 12) createPace(db)
     }
+
+    /** 버전 12: 책마다 남은 시간 어림에 쓰는 읽는 속도([Pace]) */
+    private fun createPace(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE pace (book_id TEXT PRIMARY KEY, at_progress INTEGER NOT NULL, at_ms INTEGER NOT NULL, progress INTEGER NOT NULL, ms INTEGER NOT NULL)")
 
     /** 버전 11: 사용자가 고친 그날 읽은 시간(책마다, 책을 모르면 앱마다. [ReadingLog.setEdit]) */
     private fun createReadingEdit(db: SQLiteDatabase) =
