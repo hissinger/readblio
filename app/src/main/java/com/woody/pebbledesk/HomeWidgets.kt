@@ -232,14 +232,42 @@ object WidgetFrames {
         return maxOf(0, r)
     }
 
+    /**
+     * 맞출 줄: [w] 말고 위젯들의 같은 방향 변(가로로 옮기면 왼쪽·오른쪽 변, 세로면 위·아래 변)과 그 변에서 [STEP] 바깥(위젯 사이 틈).
+     * 위젯 자리는 10dp 칸에 있지 않을 수 있다(기본 배치·칸이 낮아져 줄인 자리·이웃에 딱 붙은 자리): 10dp 씩 더하기만 하면 옆 위젯과 끝이 맞을 수 없었다
+     * (세로 최근 7일 아래 끝이 옆 위젯보다 5dp 위, 2026-12-18 사용자 지적)
+     */
+    private fun lines(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, horizontal: Boolean): List<Int> =
+        frames.filterKeys { it != w }.values.flatMap { o ->
+            if (horizontal) listOf(o.x, o.right, o.x - STEP, o.right + STEP) else listOf(o.y, o.bottom, o.y - STEP, o.bottom + STEP)
+        }
+
+    /**
+     * 변 [at] 을 [d] 만큼 옮길 때 실제로 옮길 만큼: 목표([at] + [d]) 에서 [STEP] 의 절반 안에 맞출 줄([lines])이 있으면 그 줄까지(가장 가까운 것, 같은 쪽으로 움직일 때만.
+     * 절반까지만: 지금 자리 바로 옆 줄에 붙어 1dp 만 움직이지 않게).
+     * 여러 변이 함께 움직이면([ats], 옮기기의 두 변) 줄에 가장 가까이 닿는 변으로.
+     */
+    private fun aligned(ats: List<Int>, d: Int, lines: List<Int>): Int {
+        if (d == 0) return 0
+        var best = d
+        var gap = STEP / 2 + 1
+        for (at in ats) for (l in lines) {
+            val dd = l - at
+            if (dd == 0 || (dd > 0) != (d > 0)) continue
+            val off = Math.abs(dd - d)
+            if (off < gap) { gap = off; best = dd }
+        }
+        return best
+    }
+
     /** [d] 를 그 쪽 [room] 안으로(막히면 이웃 위젯·칸 끝에 딱 붙는다) */
     private fun clampTo(d: Int, back: Int, ahead: Int) = d.coerceIn(-back, ahead)
 
     /** [w] 를 [dx]·[dy](dp) 만큼 옮긴다. 겹치거나 칸 밖이면 이웃 위젯·칸 끝에 붙는 데까지(가로 먼저, 다음 세로). */
     fun move(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
         var f = frames[w] ?: return frames
-        if (dx != 0) f = f.copy(x = f.x + clampTo(dx, room(frames, w, f, -1, 0, bw, bh), room(frames, w, f, 1, 0, bw, bh)))
-        if (dy != 0) f = f.copy(y = f.y + clampTo(dy, room(frames, w, f, 0, -1, bw, bh), room(frames, w, f, 0, 1, bw, bh)))
+        if (dx != 0) f = f.copy(x = f.x + clampTo(aligned(listOf(f.x, f.right), dx, lines(frames, w, true)), room(frames, w, f, -1, 0, bw, bh), room(frames, w, f, 1, 0, bw, bh)))
+        if (dy != 0) f = f.copy(y = f.y + clampTo(aligned(listOf(f.y, f.bottom), dy, lines(frames, w, false)), room(frames, w, f, 0, -1, bw, bh), room(frames, w, f, 0, 1, bw, bh)))
         return if (f == frames[w]) frames else frames + (w to f)
     }
 
@@ -284,10 +312,16 @@ object WidgetFrames {
         }
     }
 
-    /** 변 [edge] 를 [by](dp, 오른쪽·아래로 +) 만큼 옮긴다([edgeRange] 안에서. 끝은 이웃 위젯·칸 끝에 딱 붙는다) */
-    fun resizeEdge(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, edge: Int, by: Int, minW: Int, minH: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
+    /**
+     * 변 [edge] 를 [by](dp, 오른쪽·아래로 +) 만큼 옮긴다([edgeRange] 안에서. 끝은 이웃 위젯·칸 끝에 딱 붙는다).
+     * [snap] 이면 옮긴 변을 다른 위젯의 변에 맞춘다([aligned]), 아니면 [by] 그대로(내용이 최소보다 작아져 그만큼만 키울 때)
+     */
+    fun resizeEdge(
+        frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, edge: Int, by: Int, minW: Int, minH: Int, bw: Int, bh: Int, snap: Boolean = true,
+    ): Map<HomeWidget, WidgetFrame> {
         val f = frames[w] ?: return frames
-        val d = by.coerceIn(edgeRange(frames, w, edge, minW, minH, bw, bh))
+        val at = when (edge) { RIGHT -> f.right; BOTTOM -> f.bottom; LEFT -> f.x; else -> f.y }
+        val d = (if (snap) aligned(listOf(at), by, lines(frames, w, edge == RIGHT || edge == LEFT)) else by).coerceIn(edgeRange(frames, w, edge, minW, minH, bw, bh))
         if (d == 0) return frames
         val t = when (edge) {
             RIGHT -> f.copy(w = f.w + d)
@@ -382,7 +416,7 @@ object WidgetFrames {
     /** 끌어 놓기: 그 자리가 비었으면 바로 그 자리로, 아니면 [move] 처럼 막히기 전까지 */
     fun moveTo(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
         val f = frames[w] ?: return frames
-        val t = f.copy(x = f.x + dx, y = f.y + dy)
+        val t = f.copy(x = f.x + aligned(listOf(f.x, f.right), dx, lines(frames, w, true)), y = f.y + aligned(listOf(f.y, f.bottom), dy, lines(frames, w, false)))
         return if (free(frames, w, t, bw, bh)) frames + (w to t) else move(frames, w, dx, dy, bw, bh)
     }
 

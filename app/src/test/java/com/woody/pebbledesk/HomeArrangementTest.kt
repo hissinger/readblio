@@ -104,6 +104,22 @@ class HomeArrangementTest {
         assertEquals(flush, WidgetFrames.resize(flush, MAIN, 0, 10, 100, 100, W, H))
     }
 
+    @Test fun `10dp 씩 옮기다 옆 위젯의 끝이 5dp 안이면 거기에 맞춘다`() {
+        // 2026-12-18 사용자 배치: 세로 최근 7일 아래 끝 600, 옆 함께 읽는 책 아래 끝 605
+        val f = mapOf(
+            HomeWidget.GRASS to WidgetFrame(20, 190, 530, 140), STREAK to WidgetFrame(20, 340, 60, 260),
+            ALSO to WidgetFrame(90, 339, 461, 266), FAV to WidgetFrame(20, 615, 531, 105),
+        )
+        assertEquals(WidgetFrame(20, 340, 60, 265), WidgetFrames.resizeEdge(f, STREAK, WidgetFrames.BOTTOM, 10, 50, 50, 571, 720)[STREAK])
+        assertEquals(WidgetFrame(90, 339, 461, 261), WidgetFrames.resizeEdge(f, ALSO, WidgetFrames.BOTTOM, -10, 50, 50, 571, 720)[ALSO])
+        // 맞출 끝이 5dp 보다 멀면 10dp 그대로
+        assertEquals(WidgetFrame(20, 340, 60, 250), WidgetFrames.resizeEdge(f, STREAK, WidgetFrames.BOTTOM, -10, 50, 50, 571, 720)[STREAK])
+        // 옮기기는 막히면 맞출 줄보다 이웃에 붙는 것이 먼저: 최근 7일을 위로 10 이면 독서 달력에 딱 붙는다
+        assertEquals(WidgetFrame(20, 330, 60, 260), WidgetFrames.move(f, STREAK, 0, -10, 571, 720)[STREAK])
+        // 두 변 중 줄에 더 가까이 닿는 쪽으로: 함께 읽는 책을 위로 10 이면 위 끝이 독서 달력 아래 끝(330, 1dp 차이)에 맞는다(아래 끝 600 은 5dp 차이)
+        assertEquals(WidgetFrame(90, 330, 461, 266), WidgetFrames.move(f, ALSO, 0, -10, 571, 720)[ALSO])
+    }
+
     @Test fun `왼쪽·위 변을 옮기면 자리와 크기가 함께, 맞은편 변은 그대로`() {
         // 왼쪽으로 30 넓히려 해도 칸 끝까지 20 만
         assertEquals(WidgetFrame(0, 0, 480, 200), WidgetFrames.resizeEdge(start, MAIN, WidgetFrames.LEFT, -30, 100, 100, W, H)[MAIN])
