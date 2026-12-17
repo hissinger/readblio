@@ -1068,13 +1068,18 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private fun drawGrass(canvas: Canvas, s: ReadingSummary?, gridLeft: Float, gridTop: Float, gridRight: Float, gridBottom: Float) {
         val today = LocalDate.now()
         val levels = if (Palette.current.color) GRASS_GREEN else GRASS_GRAY
-        val gap = context.dpf(3)
         val h = gridBottom - gridTop
         val w = gridRight - gridLeft
-        // 맨 위 한 줄은 달 이름(그 달 1일이 든 열 위에 `12월`)
-        val monthRow = context.dpf(GRASS_MONTH_DP)
-        val cell = minOf((h - monthRow - 6 * gap) / 7, context.dpf(GRASS_CELL_MAX_DP))
-        if (cell < context.dpf(3)) return
+        val minCell = context.dpf(GRASS_CELL_MIN_DP)
+        // 맨 위 한 줄은 달 이름(그 달 1일이 든 열 위에 `12월`). 낮은 칸에서는 칸이 먼저: 칸이 너무 작아지면 달 이름 줄을 빼고,
+        // 그래도 작으면 칸 사이를 칸의 1/4 로 줄인다(80dp 위젯이 빈칸으로 그려졌다, 2026-12-17)
+        var gap = context.dpf(3)
+        var monthRow = context.dpf(GRASS_MONTH_DP)
+        fun fit() = minOf((h - monthRow - 6 * gap) / 7, context.dpf(GRASS_CELL_MAX_DP))
+        var cell = fit()
+        if (cell < minCell) { monthRow = 0f; cell = fit() }
+        if (cell < minCell) { cell = h / (7 + 6 * GRASS_TIGHT_GAP); gap = cell * GRASS_TIGHT_GAP }
+        if (cell < minCell) return
         val cols = ((w + gap) / (cell + gap)).toInt()
         if (cols < 1) return
         val left = gridLeft + (w - (cols * cell + (cols - 1) * gap)) / 2
@@ -1087,7 +1092,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val gridY = gridTop + monthRow + maxOf(0f, (h - monthRow - (7 * cell + 6 * gap)) / 2)
         val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
         var labelEnd = Float.NEGATIVE_INFINITY
-        for (c in 0 until cols) {
+        if (monthRow > 0f) for (c in 0 until cols) {
             // 그 달 1일이 든 열(첫 열은 1일이 없어도 그 달), 앞 이름과 겹치면 건너뛴다
             val top = first.plusDays(c * 7L)
             val start = (0..6).map { top.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 } ?: if (c == 0) top else continue
@@ -1186,6 +1191,9 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         private const val FLAME_RATIO = 0.78f
         /** 독서 달력의 달 이름 줄 높이 */
         private const val GRASS_MONTH_DP = 16f
+        /** 독서 달력 칸의 가장 작은 크기(dp)와 낮은 칸에서 줄인 칸 사이(칸에 견준 비율) */
+        private const val GRASS_CELL_MIN_DP = 3f
+        private const val GRASS_TIGHT_GAP = 0.25f
         private const val GRASS_BOTTOM_DP = 6f
         /** 독서 달력 칸 색(안 읽음 · 목표 절반 미만 · 목표 미만 · 두 배 미만 · 그 이상): 흑백은 회색 단계, 컬러 테마는 GitHub 잔디 같은 초록(2026-12-17 사용자 결정) */
         private val GRASS_GRAY = intArrayOf(0xFFEDEDED.toInt(), 0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
