@@ -425,8 +425,6 @@
     <string name="widget_corner_round">둥글게</string>
     <string name="widget_fill">배경색</string>
     <string name="widget_pad">내부 여백</string>
-    <string name="widget_bg_fade">연하게</string>
-    <string name="widget_bg_fade_title">배경 연하게</string>
     <string name="widget_cover">표지</string>
     <string name="photo_frame_title">보일 자리</string>
     <string name="photo_frame_hint">틀을 끌어 놓거나, 보일 곳을 누르세요</string>
