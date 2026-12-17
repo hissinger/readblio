@@ -209,6 +209,9 @@ class HomeActivity : EinkActivity() {
     /** 마지막으로 센 읽은 시간 요약([updateReading])과 그것을 그리는 통계 위젯들 */
     private var summary: ReadingSummary? = null
     private val statViews = mutableListOf<StatWidget>()
+    /** 홈의 숫자 통계 위젯과 그 값(위젯이 있을 때만 센다: 올해 완독은 모든 책 기록을 모은다) */
+    private val numberViews = mutableListOf<NumberWidget>()
+    private var numbers: NumberValues? = null
     /** 직접 배치에서 맨 앞 책을 그리는 폭(px, 여백 포함 = 홈 폭에 해당). 0 이면 홈 폭. [mainInfoWidth] 가 쓴다. */
     private var customMainW = 0
     /** 직접 배치를 마지막으로 그린 잣대(편집의 크기 바꾸기·위젯 넣기가 쓴다) */
@@ -974,12 +977,21 @@ class HomeActivity : EinkActivity() {
 
     private fun findApp(key: String): AppEntry? = AppStore.find(this, key, apps)
 
+    /** 숫자 통계 위젯의 값(통계에서 뺀 카테고리의 책은 빼고). 사용 기록 권한이 없으면 null */
+    private fun numberValues(): NumberValues? {
+        val filter = StatsFilter.of(this)
+        val days = ReadingLog.days(this, ReadingLog.readerPackages(this))?.let(filter::days) ?: return null
+        return NumberStats.compute(days, NumberStats.finishedYear(this, filter), prefs.readingGoals(), ReadingLog.since(this))
+    }
+
     /** 하단 가운데의 `오늘 42분 · 5일째`(바형 화면은 `오늘` 없이). 사용 기록 액세스가 없으면(= 오늘 읽은 시간 꺼짐) 비운다. */
     private fun updateReading() {
         // 하루 합계(통계에서 뺀 카테고리의 책은 빼고). 권한이 없으면 null.
         val summary = ReadingLog.summary(this, ReadingLog.readerPackages(this))
         this.summary = summary
         statViews.forEach { it.summary = summary }
+        numbers = if (numberViews.isEmpty()) null else numberValues()
+        numberViews.forEach { it.values = numbers }
         // 긴 것부터: `오늘 42분 · 5일째` → `42분 · 5일째` → `42분`(연속일은 이틀째부터). 바형은 `42분 · 5일째` 부터
         val lines = summary?.let {
             val time = duration(it.todayMs)
@@ -1072,6 +1084,7 @@ class HomeActivity : EinkActivity() {
             root.addView(favRows, root.indexOfChild(hero) + 1, lp(MATCH, WRAP))
         }
         statViews.clear()
+        numberViews.clear()
     }
 
     /** 가로 홈의 책 칸과 자주 쓰는 앱 사이 선(세로 홈이면 null) */
@@ -1148,6 +1161,7 @@ class HomeActivity : EinkActivity() {
             topWidgets.keys.removeAll(redo)
             if (HomeWidget.FAV in redo) (favRows.parent as? ViewGroup)?.removeView(favRows)
             statViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
+            numberViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
             editOverlay?.let(area::removeView)
             editOverlay = null
         }
@@ -1240,6 +1254,12 @@ class HomeActivity : EinkActivity() {
                 HomeWidget.ALSO -> ContentWidget(this, w, st, wide, alsoWidget(cw, chh, st).widget(), cw, outer)
                 HomeWidget.FAV -> ContentWidget(this, w, st, wide, favWidget(chh, st).widget(), cw, outer)
                 HomeWidget.PHOTO -> PhotoWidget(this, w, st, wide)
+                HomeWidget.QUOTE -> QuoteWidget(this, w, st, wide)
+                HomeWidget.NUM -> NumberWidget(this, w, st, wide).apply {
+                    numberViews += this
+                    values = numbers ?: numberValues().also { numbers = it }
+                    setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
+                }
                 HomeWidget.TOP -> ContentWidget(this, w, st, wide, topWidgetView(w, st).widget(), cw, outer)
                 else -> statWidget(w, st)
             }
@@ -1306,6 +1326,7 @@ class HomeActivity : EinkActivity() {
         alsoView = null
         fillAlso = null
         statViews.clear()
+        numberViews.clear()
         topWidgets.clear()
         editOverlay = null
         customBoxes.clear()
@@ -1889,17 +1910,20 @@ class HomeActivity : EinkActivity() {
             sheet.show()
         }
         /**
-         * 컬러 테마의 배경 색 고르기: 색 칸([SwatchGrid])을 누르거나 `없음`, `직접 입력` 은 `#RRGGBB`. 고르거나 `취소` 하면 이 메뉴로
+         * 컬러 테마의 색 고르기(배경 색·문구 글자 색): 색 칸([SwatchGrid])을 누르거나 [none](`없음`·`기본`), 글자 색은 검정 · 흰색도, `직접 입력` 은 `#RRGGBB`.
+         * 고르거나 `취소` 하면 [back]
          */
-        fun colorSheet(put: (Int?) -> Unit) {
-            val back = { styleSheet(w, before, beforeFrame, beforeFav, common = true) }
-            val cur = now().fill
+        fun colorSheet(title: Int, cur: Int?, none: Int, back: () -> Unit, put: (Int?) -> Unit) {
             fun hex(c: Int) = "#" + WidgetStyle.hex(c)
             var dialog: android.app.Dialog? = null
             // 색 칸은 메뉴 줄이 아니라 누르면 메뉴가 저절로 닫히지 않는다: 닫고 고른다
-            val sheet = Sheet(this).header(getString(R.string.widget_fill))
+            val sheet = Sheet(this).header(getString(title))
                 .note(SwatchGrid(this, cur) { c -> dialog?.dismiss(); put(c); back() })
-            sheet.item(getString(R.string.widget_fill_none), bold = cur == null, right = if (cur == null) "✓" else null) { if (cur != null) put(null); back() }
+            sheet.item(getString(none), bold = cur == null, right = if (cur == null) "✓" else null) { if (cur != null) put(null); back() }
+            // 글자 색에는 색 칸에 없는 검정 · 흰색도
+            if (title == R.string.widget_text_color) for ((name, c) in listOf(R.string.widget_text_black to Ui.BLACK, R.string.widget_text_white to Color.WHITE)) {
+                sheet.item(getString(name), bold = cur == c, right = if (cur == c) "✓" else null) { if (cur != c) put(c); back() }
+            }
             sheet.item(getString(R.string.widget_fill_custom), right = cur?.takeIf { it !in WidgetStyle.SWATCHES }?.let(::hex)) {
                 Sheet(this).header(getString(R.string.widget_fill_custom), getString(R.string.widget_fill_custom_hint))
                     .input(cur?.let(::hex) ?: "#", check = { t -> getString(R.string.widget_fill_custom_wrong).takeIf { WidgetStyle.parseHex(t) == null } }) { t ->
@@ -1943,6 +1967,75 @@ class HomeActivity : EinkActivity() {
             if (w.isPhoto) {
                 own.item(getString(R.string.widget_photo_pick), heading = getString(R.string.widget_photo)) { pickPhoto(w) }
                 if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
+            }
+            val back = { styleSheet(w, before, beforeFrame, beforeFav) }
+            /** 색: 흑백 테마는 진하기 `− 100% +`, 컬러 테마는 색 고르기 */
+            fun colorOf(color: (WidgetStyle) -> Int?, default: Int, withColor: (WidgetStyle, Int?) -> WidgetStyle) {
+                if (Palette.current.color) {
+                    fun colorName() = color(now())?.let { "#" + WidgetStyle.hex(it) } ?: getString(R.string.widget_text_color_default)
+                    own.item(getString(R.string.widget_text_color), right = colorName()) {
+                        colorSheet(R.string.widget_text_color, color(now()), R.string.widget_text_color_default, back) { v -> set(withColor(now(), v)) }
+                    }
+                } else {
+                    // 흑백 테마: 배경 색과 같이 회색 진하기 `− 100% +`(5% 씩, 0 이면 흰색. 처음은 글 검정 · 출처 회색)
+                    fun pctNow() = (WidgetStyle.grayPct(color(now()) ?: default) + WidgetStyle.GRAY_STEP / 2) / WidgetStyle.GRAY_STEP * WidgetStyle.GRAY_STEP
+                    own.stepper(getString(R.string.widget_text_color), Sheet.Steps(
+                        now = { "${pctNow()}%" },
+                        can = { d -> pctNow() + d * WidgetStyle.GRAY_STEP in 0..100 },
+                        by = { d -> set(withColor(now(), WidgetStyle.gray(pctNow() + d * WidgetStyle.GRAY_STEP))) },
+                    ))
+                }
+            }
+            /** 문구 위젯의 글 · 출처 마다 `크기 − 100% +` 와 색(흑백은 진하기, 컬러는 색 고르기) */
+            fun sizeAndColor(scale: (WidgetStyle) -> Int, withScale: (WidgetStyle, Int) -> WidgetStyle,
+                             color: (WidgetStyle) -> Int?, default: Int, withColor: (WidgetStyle, Int?) -> WidgetStyle) {
+                own.stepper(getString(R.string.widget_text_size), Sheet.Steps(
+                    now = { "${scale(now())}%" },
+                    can = { d -> scale(now()) + d * WidgetStyle.SCALE_STEP in WidgetStyle.SCALE_MIN..WidgetStyle.SCALE_MAX },
+                    by = { d -> set(withScale(now(), scale(now()) + d * WidgetStyle.SCALE_STEP)) },
+                ))
+                colorOf(color, default, withColor)
+            }
+            if (w.base == HomeWidget.NUM) {
+                // 통계 고르기: 하나(고르면 이 메뉴로)
+                fun statName() = getString(NumberStat.entries.getOrElse(now().stat) { NumberStat.TODAY }.label)
+                own.item(getString(R.string.widget_number_stat), right = statName(), heading = getString(R.string.widget_number)) {
+                    val sheet = Sheet(this).header(getString(R.string.widget_number_stat))
+                    NumberStat.entries.forEachIndexed { i, ns ->
+                        // 메뉴 줄은 누르면 닫히고(체크 줄은 남는다) 이 메뉴로
+                        val on = now().stat == i
+                        sheet.item(getString(ns.label), bold = on, right = if (on) "✓" else null) { if (!on) set(now().copy(stat = i)); back() }
+                    }
+                    sheet.footer(getString(R.string.cancel)) { back() }.onBack(back).show()
+                }
+                // 크기는 칸 크기로 저절로(사용자 결정), 색만
+                colorOf({ it.textColor }, Ui.BLACK) { v, c -> v.copy(textColor = c) }
+                // 이름: 켬·끔(누르면 닫지 않고 바뀐다, 제목 값을 쓴다)·색
+                fun labelName() = getString(if (now().title) R.string.on else R.string.off)
+                own.item(getString(R.string.widget_number_label), right = labelName(), heading = getString(R.string.widget_number_label), stay = ::labelName) {
+                    set(now().copy(title = !now().title))
+                }
+                colorOf({ it.noteColor }, Ui.GRAY) { v, c -> v.copy(noteColor = c) }
+            }
+            if (w.base == HomeWidget.QUOTE) {
+                // `문구`: 글(여러 줄)·크기·색·정렬(글·출처 함께), `출처`: 글(한 줄)·크기·색. 비워 저장하면 지운다(2026-12-17 사용자 결정: 크기·색은 각각)
+                fun short(t: String) = t.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }?.let { if (it.length > 12) it.take(12) + "…" else it }
+                own.item(getString(R.string.widget_quote_text), right = short(now().text), heading = getString(R.string.widget_quote)) {
+                    Sheet(this).header(getString(R.string.widget_quote_text)).textInput(now().text) { t -> set(now().copy(text = t)); back() }.onBack(back).show()
+                }
+                sizeAndColor({ it.textScale }, { v, x -> v.copy(textScale = x) }, { it.textColor }, Ui.BLACK) { v, c -> v.copy(textColor = c) }
+                fun alignName() = getString(when (now().textAlign) {
+                    WidgetStyle.ALIGN_LEFT -> R.string.align_left
+                    WidgetStyle.ALIGN_CENTER -> R.string.align_center
+                    else -> R.string.align_right
+                })
+                own.item(getString(R.string.widget_align), right = alignName(), stay = ::alignName) {
+                    set(now().copy(textAlign = (now().textAlign + 1) % 3))
+                }
+                own.item(getString(R.string.widget_quote_text), right = short(now().note), heading = getString(R.string.widget_quote_note)) {
+                    Sheet(this).header(getString(R.string.widget_quote_note)).input(now().note, allowEmpty = true) { t -> set(now().copy(note = t)); back() }.onBack(back).show()
+                }
+                sizeAndColor({ it.noteScale }, { v, x -> v.copy(noteScale = x) }, { it.noteColor }, Ui.GRAY) { v, c -> v.copy(noteColor = c) }
             }
             if (w.base == HomeWidget.TOP) {
                 // 시계 · 상태 줄마다 크기(− 100% +, 10% 씩 50 ~ 200%) · 정렬(누를 때마다 왼쪽 → 가운데 → 오른쪽)
@@ -2019,7 +2112,7 @@ class HomeActivity : EinkActivity() {
         if (Palette.current.color) {
             // 컬러 테마: 색 칸·`#RRGGBB` 로 고른다(테마 색면은 어느 색인지 알 수 없어 넣지 않는다, 2026-12-17 사용자 결정)
             sheet.item(getString(R.string.widget_bg_color), right = st.fill?.let { "#" + WidgetStyle.hex(it) } ?: getString(R.string.widget_fill_none),
-                heading = getString(R.string.widget_bg)) { colorSheet { v -> set(now().copy(fill = v)) } }
+                heading = getString(R.string.widget_bg)) { colorSheet(R.string.widget_fill, now().fill, R.string.widget_fill_none, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(now().copy(fill = v)) } }
         } else {
             // 흑백 테마: 회색 진하기 `− 20% +`(5% 씩, 0 이면 없음). 컬러 테마에서 고른 색은 같은 밝기의 회색에서 시작한다
             fun grayNow() = now().fill?.let { (WidgetStyle.grayPct(it) + WidgetStyle.GRAY_STEP / 2) / WidgetStyle.GRAY_STEP * WidgetStyle.GRAY_STEP } ?: 0

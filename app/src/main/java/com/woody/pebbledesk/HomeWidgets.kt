@@ -35,6 +35,10 @@ enum class HomeWidget(val key: String, val label: Int) {
     TOP("top", R.string.widget_top_name),
     /** 이달 달력(제목은 `12월`, 요일 줄과 날짜, 오늘은 검정 동그라미). 한 주 시작은 위젯마다([WidgetStyle.weekStart], 2026-12-17 사용자 결정) */
     CAL("cal", R.string.widget_calendar),
+    /** 사용자가 적은 문구(여러 줄, 글자 크기·정렬은 위젯마다 [WidgetStyle.text], 2026-12-17 사용자 결정) */
+    QUOTE("quote", R.string.widget_quote),
+    /** 숫자로 보이는 통계(위젯마다 [NumberStat] 하나, 큰 숫자 아래 작은 이름. 2026-12-17 사용자 결정) */
+    NUM("num", R.string.widget_number),
     /** 사진 위젯 둘째부터(사진 위젯은 여러 개, [PHOTOS]. 2026-12-17 사용자 결정). 사진은 위젯마다 따로([WidgetPhoto.fileOf]) */
     PHOTO2("photo2", R.string.widget_photo),
     PHOTO3("photo3", R.string.widget_photo),
@@ -61,7 +65,17 @@ enum class HomeWidget(val key: String, val label: Int) {
     CAL3("cal3", R.string.widget_calendar),
     CAL4("cal4", R.string.widget_calendar),
     CAL5("cal5", R.string.widget_calendar),
-    CAL6("cal6", R.string.widget_calendar);
+    CAL6("cal6", R.string.widget_calendar),
+    QUOTE2("quote2", R.string.widget_quote),
+    QUOTE3("quote3", R.string.widget_quote),
+    QUOTE4("quote4", R.string.widget_quote),
+    QUOTE5("quote5", R.string.widget_quote),
+    QUOTE6("quote6", R.string.widget_quote),
+    NUM2("num2", R.string.widget_number),
+    NUM3("num3", R.string.widget_number),
+    NUM4("num4", R.string.widget_number),
+    NUM5("num5", R.string.widget_number),
+    NUM6("num6", R.string.widget_number);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -79,6 +93,8 @@ enum class HomeWidget(val key: String, val label: Int) {
             GRASS to listOf(GRASS, GRASS2, GRASS3, GRASS4, GRASS5, GRASS6),
             TOP to listOf(TOP, TOP2, TOP3, TOP4, TOP5, TOP6),
             CAL to listOf(CAL, CAL2, CAL3, CAL4, CAL5, CAL6),
+            QUOTE to listOf(QUOTE, QUOTE2, QUOTE3, QUOTE4, QUOTE5, QUOTE6),
+            NUM to listOf(NUM, NUM2, NUM3, NUM4, NUM5, NUM6),
         )
         private val BASE: Map<HomeWidget, HomeWidget> = COPIES.flatMap { (k, l) -> l.map { it to k } }.toMap()
     }
@@ -486,6 +502,14 @@ data class WidgetStyle(
     val statusScale: Int = 100, val statusAlign: Int = ALIGN_RIGHT,
     /** 달력 위젯의 한 주 시작(일요일 · 월요일). null 이면 설정 › 독서 › 한 주 시작 */
     val weekStart: DayOfWeek? = null,
+    /**
+     * 큰 글(문구 위젯의 글 · 숫자 통계 위젯의 숫자)과 작은 글(문구 위젯의 출처 · 숫자 통계 위젯의 이름)의 색(null 이면 큰 글 검정 · 작은 글 회색)과
+     * 문구 위젯의 크기(%, 숫자 통계 위젯은 칸 크기로 저절로). [text]·[note] 는 문구 위젯의 글(여러 줄)·출처(비우면 없음), [textAlign] 은 문구 위젯의 정렬(글·출처 함께)
+     */
+    val text: String = "", val textScale: Int = 100, val textAlign: Int = ALIGN_CENTER, val textColor: Int? = null,
+    val note: String = "", val noteScale: Int = 100, val noteColor: Int? = null,
+    /** 숫자 통계 위젯이 보이는 통계([NumberStat] 순번) */
+    val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
 ) {
@@ -499,7 +523,11 @@ data class WidgetStyle(
     fun withPad(p: Int) = copy(padTop = p, padRight = p, padBottom = p, padLeft = p)
 
     /** 그릴 배경 색(없으면 null, 흑백 테마면 같은 밝기의 회색으로) */
-    fun fillColor(): Int? = fill?.let { if (Palette.current.color) it else gray(grayPct(it)) }
+    fun fillColor(): Int? = fill?.let(::shown)
+
+    /** 문구 위젯의 글·출처를 그릴 색(정하지 않았으면 검정·회색, 흑백 테마면 같은 밝기의 회색으로) */
+    fun textInk(): Int = shown(textColor ?: Ui.BLACK)
+    fun noteInk(): Int = shown(noteColor ?: Ui.GRAY)
 
     companion object {
         /** [shelfText]: 홈 책 칸 글자 단계와 같은 번호(③ · ② · ①) */
@@ -549,6 +577,9 @@ data class WidgetStyle(
             return Math.round((255 - l) * 100f / 255)
         }
 
+        /** 그릴 색: 컬러 테마는 그대로, 흑백 테마는 같은 밝기의 회색 */
+        fun shown(c: Int): Int = if (Palette.current.color) c else gray(grayPct(c))
+
         /** 진하기 [pct]% 의 회색 */
         fun gray(pct: Int): Int {
             val v = 255 - Math.round(255 * pct.coerceIn(0, 100) / 100f)
@@ -576,6 +607,17 @@ object WidgetStyles {
                 t.startsWith("za") -> t.drop(2).toIntOrNull()?.let { st = st.copy(clockAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
                 t.startsWith("zs") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
                 t.startsWith("zb") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
+                // 문구 위젯: zq 글자 크기 · zr 정렬 · q 글(UTF-8 을 URL 용 Base64 로: 저장 구분자 `;` `:` `,` 가 글에 있어도 깨지지 않게)
+                t.startsWith("zq") -> t.drop(2).toIntOrNull()?.let { st = st.copy(textScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
+                t.startsWith("zr") -> t.drop(2).toIntOrNull()?.let { st = st.copy(textAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
+                t.startsWith("q") -> decode(t.drop(1))?.let { st = st.copy(text = it) }
+                // 출처: u 글 · zu 크기, 색: zv 글 · zw 출처
+                t.startsWith("u") -> decode(t.drop(1))?.let { st = st.copy(note = it) }
+                t.startsWith("zu") -> t.drop(2).toIntOrNull()?.let { st = st.copy(noteScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
+                t.startsWith("zv") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(textColor = it) }
+                t.startsWith("zw") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(noteColor = it) }
+                // 숫자 통계: e 통계 순번
+                t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
                 t == "i" -> st = st.copy(image = true)
                 t == "s0" -> st = st.copy(shadow = false)
                 t.startsWith("zt") -> t.drop(2).toIntOrNull()?.let { st = st.copy(shelfText = it.coerceIn(WidgetStyle.SHELF_FULL, WidgetStyle.SHELF_BAR)) }
@@ -612,6 +654,10 @@ object WidgetStyles {
             "pb${st.padBottom}".takeIf { st.padBottom > 0 }, "pl${st.padLeft}".takeIf { st.padLeft > 0 },
         )
 
+    /** 문구 위젯의 글: UTF-8 을 URL 용 Base64 로(저장 구분자 `;` `:` `,` 가 글에 있어도 깨지지 않게) */
+    private fun encode(t: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(t.toByteArray(Charsets.UTF_8))
+    private fun decode(t: String) = runCatching { String(java.util.Base64.getUrlDecoder().decode(t), Charsets.UTF_8) }.getOrNull()
+
     fun format(m: Map<String, WidgetStyle>): String = m.filterValues { it != WidgetStyle() }.entries.joinToString(";") { (k, st) ->
         k + ":" + listOfNotNull(
             "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) },
@@ -619,6 +665,12 @@ object WidgetStyles {
             "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME }, st.weekStart?.let { "d${it.value}" },
             "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
             "zs${st.statusScale}".takeIf { st.statusScale != 100 }, "zb${st.statusAlign}".takeIf { st.statusAlign != WidgetStyle.ALIGN_RIGHT },
+            st.text.takeIf { it.isNotEmpty() }?.let { "q" + encode(it) },
+            "zq${st.textScale}".takeIf { st.textScale != 100 }, "zr${st.textAlign}".takeIf { st.textAlign != WidgetStyle.ALIGN_CENTER },
+            st.textColor?.let { "zv" + WidgetStyle.hex(it) },
+            st.note.takeIf { it.isNotEmpty() }?.let { "u" + encode(it) },
+            "zu${st.noteScale}".takeIf { st.noteScale != 100 }, st.noteColor?.let { "zw" + WidgetStyle.hex(it) },
+            "e${st.stat}".takeIf { st.stat != 0 },
         ).joinToString(",")
     }
 }
@@ -684,6 +736,141 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
  */
 class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style, land) {
     init { addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer }) }
+}
+
+/**
+ * 문구 위젯: 사용자가 적은 글과 그 아래 작은 출처 줄을 함께 내용 칸 가운데(위아래)에, 정한 정렬로. 글·출처마다 크기(글 20sp · 출처 14sp 가 100%)·색.
+ * 칸에 들지 않으면 출처는 그대로 두고 글을 드는 줄까지만 그려 마지막 줄 끝을 `…` 로(크기를 저절로 줄이지 않는다). 글이 없으면 회색 `문구를 적어 주세요`.
+ */
+class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
+    private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = context.spf(TEXT_SP * style.textScale / 100f) }
+    private val notePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk()
+    }
+
+    override fun drawContent(canvas: Canvas, w: Int, h: Int) {
+        val px = context.dp(PAD_DP)
+        val tw = w - 2 * px
+        if (tw <= 0 || h <= 0) return
+        val empty = style.text.isBlank()
+        textPaint.color = if (empty) Ui.LIGHT_GRAY else style.textInk()
+        val text = if (empty) context.getString(R.string.widget_quote_empty) else style.text
+        val align = when (style.textAlign) {
+            WidgetStyle.ALIGN_LEFT -> android.text.Layout.Alignment.ALIGN_NORMAL
+            WidgetStyle.ALIGN_RIGHT -> android.text.Layout.Alignment.ALIGN_OPPOSITE
+            else -> android.text.Layout.Alignment.ALIGN_CENTER
+        }
+        fun layout(t: String, paint: android.text.TextPaint, max: Int) = android.text.StaticLayout.Builder.obtain(t, 0, t.length, paint, tw)
+            .setAlignment(align).setMaxLines(max).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+        /** [l] 의 줄 가운데 [room] 높이에 드는 줄까지만(하나도 들지 않으면 null) */
+        fun fit(l: android.text.StaticLayout, t: String, paint: android.text.TextPaint, room: Int): android.text.StaticLayout? =
+            if (l.height <= room) l
+            else (0 until l.lineCount).lastOrNull { l.getLineBottom(it) <= room }?.let { layout(t, paint, it + 1) }
+        val note = style.note.takeIf { it.isNotBlank() }?.let { fit(layout(it, notePaint, 1), it, notePaint, h) }
+        val gap = if (note != null) context.dp(NOTE_GAP_DP) else 0
+        val body = fit(layout(text, textPaint, Int.MAX_VALUE), text, textPaint, h - (note?.height ?: 0) - gap)
+        val total = (body?.height ?: 0) + gap + (note?.height ?: 0)
+        canvas.save()
+        canvas.translate(px.toFloat(), ((h - total) / 2).toFloat())
+        body?.draw(canvas)
+        if (note != null) {
+            canvas.translate(0f, ((body?.height ?: 0) + gap).toFloat())
+            note.draw(canvas)
+        }
+        canvas.restore()
+    }
+
+    companion object {
+        /** 100% 일 때 글·출처 글자 크기(sp), 좌우 안쪽·글과 출처 사이(dp) */
+        private const val TEXT_SP = 20f
+        private const val NOTE_SP = 14f
+        private const val PAD_DP = 8
+        private const val NOTE_GAP_DP = 6
+    }
+}
+
+/**
+ * 숫자 통계 위젯: 고른 통계([WidgetStyle.stat]) 하나를 큰 숫자로, 그 아래 작은 이름(위젯 메뉴 `이름` 을 끄면 없음, [WidgetStyle.title]). 2026-12-17 사용자 결정.
+ * 글자 크기는 칸 크기(위젯 크기 − 내부 여백)로 정한다(사용자 결정): 숫자는 칸 높이의 [NUM_OF_H], 칸 폭에 들도록 줄이고, 이름은 숫자의 [LABEL_RATIO]
+ * (이름이 칸 높이에 들지 않으면 숫자만, 칸 폭보다 길면 끝을 `…`). 숫자는 값(숫자·`/`)과 단위(`분`·`일째`·`권`)를 나눠 단위를 값의 [UNIT_RATIO] 크기로,
+ * 기준선을 맞춘다(사용자 결정). 색은 숫자·이름 따로([WidgetStyle.textInk]·[WidgetStyle.noteInk]).
+ * 가로로 길면(폭이 높이의 2.5배 이상, 이름이 있을 때) 한 줄로 이름 왼쪽 · 숫자 오른쪽.
+ */
+class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
+    var values: NumberValues? = null
+        set(v) { if (v != field) { field = v; invalidate() } }
+    private val stat: NumberStat = NumberStat.entries.getOrElse(style.stat) { NumberStat.TODAY }
+    private val numPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.textInk() }
+    private val unitPaint = android.text.TextPaint(numPaint)
+    private val labelPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.noteInk() }
+
+    /** 숫자 글자 크기를 [size] 로(단위·이름도 따라서) */
+    private fun sizes(size: Float) {
+        numPaint.textSize = size; unitPaint.textSize = size * UNIT_RATIO; labelPaint.textSize = size * LABEL_RATIO
+    }
+
+    /** 값과 단위로 나눈 조각들(`1시간 20분` → `1`·`시간 `·`20`·`분`) */
+    private fun runs(s: String): List<Pair<String, android.text.TextPaint>> =
+        NumberStats.parts(s).map { (t, value) -> t to if (value) numPaint else unitPaint }
+
+    private fun width(s: String) = runs(s).sumOf { (t, p) -> p.measureText(t).toDouble() }.toFloat()
+
+    /** 숫자 글을 [x](왼쪽)부터 기준선 [base] 에 */
+    private fun drawNum(canvas: Canvas, s: String, x: Float, base: Float) {
+        var at = x
+        for ((t, p) in runs(s)) { canvas.drawText(t, at, base, p); at += p.measureText(t) }
+    }
+
+    private fun cut(s: String, room: Float) =
+        android.text.TextUtils.ellipsize(s, labelPaint, maxOf(0f, room), android.text.TextUtils.TruncateAt.END).toString()
+
+    /** 숫자 크기를 [want] 로 하되 [text] 가 [room] 폭에 들도록 줄인다 */
+    private fun fit(want: Float, text: String, room: Float) {
+        sizes(want)
+        val wide = width(text)
+        if (wide > room && wide > 0) sizes(want * room / wide)
+    }
+
+    override fun drawContent(canvas: Canvas, w: Int, h: Int) {
+        val px = context.dpf(PAD_DP)
+        val tw = w - 2 * px
+        if (tw <= 0 || h <= 0) return
+        val text = NumberStats.text(context, stat, values)
+        val label = context.getString(stat.label)
+        if (style.title && w >= h * WIDE_RATIO) {
+            // 가로로 길면 한 줄: 이름 왼쪽, 숫자 오른쪽(숫자는 높이에 맞추고 폭의 반을 넘지 않게)
+            fit(h * WIDE_NUM_OF_H, text, tw / 2)
+            val nw = width(text)
+            drawNum(canvas, text, px + tw - nw, (h - numPaint.descent() - numPaint.ascent()) / 2)
+            val room = tw - nw - px
+            if (room > 0) canvas.drawText(cut(label, room), px, (h - labelPaint.descent() - labelPaint.ascent()) / 2, labelPaint)
+            return
+        }
+        fit(h * NUM_OF_H, text, tw)
+        val numH = numPaint.descent() - numPaint.ascent()
+        val labelH = labelPaint.descent() - labelPaint.ascent()
+        val gap = numH * GAP_RATIO
+        val withLabel = style.title && numH + gap + labelH <= h
+        val top = (h - (numH + if (withLabel) gap + labelH else 0f)) / 2
+        drawNum(canvas, text, px + (tw - width(text)) / 2, top - numPaint.ascent())
+        if (withLabel) {
+            val l = cut(label, tw)
+            canvas.drawText(l, px + (tw - labelPaint.measureText(l)) / 2, top + numH + gap - labelPaint.ascent(), labelPaint)
+        }
+    }
+
+    companion object {
+        /** 좌우 안쪽(dp), 한 줄로 놓는 폭 ÷ 높이 */
+        private const val PAD_DP = 8f
+        private const val WIDE_RATIO = 2.5f
+        /** 숫자 글자 크기 ÷ 칸 높이: 위아래(숫자 위 · 이름 아래) 모양, 한 줄(이름 왼쪽 · 숫자 오른쪽) 모양 */
+        private const val NUM_OF_H = 0.5f
+        private const val WIDE_NUM_OF_H = 0.7f
+        /** 단위 · 이름 글자 크기, 숫자와 이름 사이 ÷ 숫자 글자 크기 */
+        private const val UNIT_RATIO = 0.5f
+        private const val LABEL_RATIO = 0.28f
+        private const val GAP_RATIO = 0.1f
+    }
 }
 
 /**
@@ -1475,6 +1662,19 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                     val cy = top + rh * (k / 7 + 0.5f)
                     if (k == 18) canvas.drawCircle(cx, cy, d * 1.3f, fill) else canvas.drawCircle(cx, cy, d / 2, pale)
                 }
+            }
+            HomeWidget.NUM -> {
+                // 큰 숫자와 그 아래 이름 막대
+                clock.textSize = h * 0.5f
+                canvas.drawText("42", l + w / 2 + clock.measureText("42") / 2, t + h * 0.6f, clock)
+                bar(l + w * 0.3f, t + h * 0.78f, w * 0.4f, h * 0.1f, pale)
+            }
+            HomeWidget.QUOTE -> {
+                // 큰 따옴표와 가운데 맞춘 글 두 줄
+                clock.textSize = h * 0.55f
+                canvas.drawText("\u201C", l + w / 2 + clock.measureText("\u201C") / 2, t + h * 0.5f, clock)
+                bar(l + w * 0.15f, t + h * 0.58f, w * 0.7f, h * 0.1f, pale)
+                bar(l + w * 0.3f, t + h * 0.78f, w * 0.4f, h * 0.1f, pale)
             }
             HomeWidget.TOP -> {
                 // 큰 시계와 그 아래 상태 줄(오른쪽 정렬)
