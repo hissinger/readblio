@@ -746,6 +746,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private
      */
     private fun drawGrass(canvas: Canvas, s: ReadingSummary?, gridLeft: Float, gridTop: Float, gridRight: Float, gridBottom: Float) {
         val today = LocalDate.now()
+        val levels = if (Palette.current.color) GRASS_GREEN else GRASS_GRAY
         val gap = context.dpf(3)
         val h = gridBottom - gridTop
         val w = gridRight - gridLeft
@@ -787,13 +788,13 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private
             val ms = history.getOrNull(history.lastIndex - back) ?: 0L
             val goal = goals(day).takeIf { it > 0 } ?: 30
             val min = ms / 60_000f
-            grass.color = when {
-                ms <= 0L -> GRASS_EMPTY
-                min < goal / 2f -> GRASS_LEVELS[0]
-                min < goal -> GRASS_LEVELS[1]
-                min < goal * 2f -> GRASS_LEVELS[2]
-                else -> GRASS_LEVELS[3]
-            }
+            grass.color = levels[when {
+                ms <= 0L -> 0
+                min < goal / 2f -> 1
+                min < goal -> 2
+                min < goal * 2f -> 3
+                else -> 4
+            }]
             canvas.drawRect(x, y, x + cell, y + cell, grass)
         }
     }
@@ -816,8 +817,9 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private
         /** 독서 달력의 달 이름 줄 높이 */
         private const val GRASS_MONTH_DP = 16f
         private const val GRASS_BOTTOM_DP = 6f
-        private const val GRASS_EMPTY = 0xFFEDEDED.toInt()
-        private val GRASS_LEVELS = intArrayOf(0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
+        /** 독서 달력 칸 색(안 읽음 · 목표 절반 미만 · 목표 미만 · 두 배 미만 · 그 이상): 흑백은 회색 단계, 컬러 테마는 GitHub 잔디 같은 초록(2026-12-17 사용자 결정) */
+        private val GRASS_GRAY = intArrayOf(0xFFEDEDED.toInt(), 0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
+        private val GRASS_GREEN = intArrayOf(0xFFEBEDF0.toInt(), 0xFF9BE9A8.toInt(), 0xFF40C463.toInt(), 0xFF30A14E.toInt(), 0xFF216E39.toInt())
         /** 독서 달력 처음 높이(dp) */
         const val GRASS_HEIGHT_DP = 140
 
