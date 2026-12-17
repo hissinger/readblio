@@ -1311,6 +1311,8 @@ class HomeActivity : EinkActivity() {
             HomeWidget.FAV -> FAV_MIN_W_DP
             HomeWidget.GRASS -> GRASS_MIN_W_DP
             in HomeWidget.PHOTOS -> PHOTO_MIN_DP
+            // 최근 7일은 세로로 세울 수 있게 좁게(제목이 잘리면 사용자가 제목을 끈다, 2026-12-17 사용자 결정)
+            HomeWidget.STREAK -> STREAK_MIN_W_DP
             else -> STAT_MIN_W_DP
         }
 
@@ -2553,6 +2555,7 @@ class HomeActivity : EinkActivity() {
         private const val ALSO_MIN_W_DP = 120
         private const val FAV_MIN_W_DP = 150
         private const val STAT_MIN_W_DP = 100
+        private const val STREAK_MIN_W_DP = 40
         /** 독서 잔디 가장 좁은 너비, 사진 위젯 가장 작은 크기·처음 높이(dp) */
         private const val GRASS_MIN_W_DP = 120
         private const val PHOTO_MIN_DP = 60

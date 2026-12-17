@@ -701,24 +701,34 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private
         }
         when (kind) {
             HomeWidget.STREAK -> {
-                // 칸 가득 지난 7일 불꽃(오늘이 맨 오른쪽, 연속일 값은 없다):
+                // 칸 가득 지난 7일 불꽃(오늘이 맨 오른쪽, 세로면 맨 아래. 연속일 값은 없다):
                 // 5분 이상 읽은 날은 채운 불꽃, 아니면 회색 테두리 불꽃. 불꽃은 남은 높이·폭에 드는 만큼 크게([FLAME_DP] 까지)
                 val areaTop = head + context.dpf(6)
                 val areaBottom = ch - context.dpf(6)
-                val slot = w / 7
-                val fh = minOf(context.dpf(FLAME_DP), areaBottom - areaTop, slot * 0.62f / FLAME_RATIO)
+                // 남은 칸이 폭보다 높으면 세로: 위에서 아래로(오늘이 맨 아래), 고양이 발바닥은 걸어간 자국처럼 왼쪽·오른쪽 지그재그
+                val vertical = areaBottom - areaTop > w
+                val paw = style.mark == WidgetStyle.MARK_PAW
+                // 모양의 폭 ÷ 높이(불꽃은 좁고, 발바닥·원은 정사각)
+                val ratio = if (paw || style.mark == WidgetStyle.MARK_RING) 1f else FLAME_RATIO
+                val slot = (if (vertical) areaBottom - areaTop else w) / 7
+                val fh = if (vertical) minOf(context.dpf(FLAME_DP), slot * 0.86f, w * (if (paw) 0.5f else 0.9f) / ratio)
+                else minOf(context.dpf(FLAME_DP), areaBottom - areaTop, slot * 0.62f / FLAME_RATIO)
                 if (fh > 0) {
                     // 제목(·구분선) 아래 남은 칸의 가운데(모든 위젯 공통): 선이 없으면 칸이 위로 넓어져 그만큼 올라간다
                     val cy = (areaTop + areaBottom) / 2
+                    val cx = px + w / 2
+                    // 지그재그로 가운데에서 비키는 만큼: 두 발바닥 사이가 발바닥 폭의 0.2 배, 폭이 모자라면 가운데로 붙인다
+                    val zig = minOf(fh * 0.6f, (w - fh) / 2).coerceAtLeast(0f)
                     val days = s?.last7 ?: emptyList()
                     for (i in 0 until 7) {
                         val ms = days.getOrNull(i) ?: 0
                         val day = LocalDate.now().minusDays((6 - i).toLong())
-                        val x = px + slot * (i + 0.5f)
+                        val x = if (!vertical) px + slot * (i + 0.5f) else if (paw) cx + if (i % 2 == 0) -zig else zig else cx
+                        val y = if (vertical) areaTop + slot * (i + 0.5f) else cy
                         when (style.mark) {
-                            WidgetStyle.MARK_PAW -> drawPaw(canvas, x, cy, fh, goalFrac(ms, day))
-                            WidgetStyle.MARK_RING -> drawGoalRing(canvas, x, cy, fh, ms, day)
-                            else -> drawFlame(canvas, x, cy, fh, goalFrac(ms, day))
+                            WidgetStyle.MARK_PAW -> drawPaw(canvas, x, y, fh, goalFrac(ms, day))
+                            WidgetStyle.MARK_RING -> drawGoalRing(canvas, x, y, fh, ms, day)
+                            else -> drawFlame(canvas, x, y, fh, goalFrac(ms, day))
                         }
                     }
                 }
