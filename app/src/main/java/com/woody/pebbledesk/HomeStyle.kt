@@ -17,11 +17,15 @@ import java.time.LocalDate
  * - [BASIC] 맨 앞 책 + 책 목록(표지 아래 제목·앱 이름·진행률). 처음 값.
  * - [COVER] 맨 앞 책 + 책 목록(표지 아래 진행률 막대만).
  * - [LIBRARY] 책 목록만(맨 앞 책 포함, 표지 아래 제목·진행률).
+ * - [CUSTOM] 직접 배치: 사용자가 위젯([HomeWidget]: 시계 · 상태·맨 앞 책·함께 읽는 책·자주 쓰는 앱·최근 7일·독서 달력·사진)의 자리·크기를
+ *   10dp 씩 정한다([WidgetFrames], 홈 편집).
+ *   세로 홈만이고 가로 홈은 기본 모양으로 그린다.
  */
 enum class HomeStyle(val key: String, val label: Int) {
     BASIC("basic", R.string.home_style_basic),
     COVER("cover", R.string.home_style_cover),
-    LIBRARY("library", R.string.home_style_library);
+    LIBRARY("library", R.string.home_style_library),
+    CUSTOM("custom", R.string.home_style_custom);
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: BASIC
@@ -145,6 +149,13 @@ class HomeStyleThumb(context: Context, private val style: HomeStyle, private val
                 val w = (inner - 3 * 2.5f) / 4
                 for (i in 0 until 4) cover(left + i * (w + 2.5f), top + 30, w)
             }
+            HomeStyle.CUSTOM -> {
+                // 처음 배치처럼 맨 앞 책, 그 아래 최근 7일(한 줄 전체), 작은 표지 줄
+                mainBook()
+                box(left, top + 29, inner, 7f, Ui.DIVIDER)
+                val w = (inner - 3 * 2.5f) / 4
+                for (i in 0 until 4) cover(left + i * (w + 2.5f), top + 39, w * 0.7f)
+            }
             HomeStyle.LIBRARY -> {
                 val w = inner / 3 - 4.7f
                 for (r in 0 until 2) for (i in 0 until 3) {
@@ -205,8 +216,16 @@ fun Context.chooseHomeStyle(prefs: HomePrefs, onChange: () -> Unit) {
         setSp(sp)
         fitLines(sp, width)
     }
+    // 직접 배치면 홈 편집으로(홈을 띄워 편집을 연다)
+    val edit = text(getString(R.string.home_edit), 20f, Ui.bold).apply {
+        setPadding(0, dp(8), 0, dp(8))
+        setOnClickListener {
+            startActivity(android.content.Intent(this@chooseHomeStyle, HomeActivity::class.java).putExtra(HomeActivity.EXTRA_EDIT, true))
+        }
+    }
     // 지금 값으로 그림·이름·한 권 줄을 다시 칠한다(바뀐 것만 다시 그려진다)
     fun refresh() {
+        edit.visibility = if (prefs.homeStyle == HomeStyle.CUSTOM) View.VISIBLE else View.GONE
         val style = prefs.homeStyle
         val big = prefs.oneBookBig
         styles.forEachIndexed { i, s ->
@@ -214,7 +233,8 @@ fun Context.chooseHomeStyle(prefs: HomePrefs, onChange: () -> Unit) {
             thumbs[i].picked = on
             names[i].markPicked(getString(s.label), on, THUMB_LABEL_SP, w)
         }
-        val usable = style != HomeStyle.LIBRARY
+        // 직접 배치는 위젯을 고른 대로 그려 이 값을 쓰지 않는다
+        val usable = style == HomeStyle.BASIC || style == HomeStyle.COVER
         oneLabel.setTextColor(if (usable) Ui.BLACK else Ui.LIGHT_GRAY)
         oneHint.setTextColor(if (usable) Ui.GRAY else Ui.LIGHT_GRAY)
         choices.forEach { c ->
@@ -263,7 +283,7 @@ fun Context.chooseHomeStyle(prefs: HomePrefs, onChange: () -> Unit) {
         }
     }
     refresh()
-    Sheet(this).header(getString(R.string.home_style)).note(row).note(oneBook).show()
+    Sheet(this).header(getString(R.string.home_style)).note(row).note(oneBook).note(edit).show()
 }
 
 private const val THUMB_DP = 148

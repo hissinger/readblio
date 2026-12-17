@@ -224,10 +224,36 @@ class TopBarView(context: Context) : View(context) {
     private val lineGap = context.dp(16)
     private val logoHeight = context.dp(32)
     /** 상태 줄 아이콘·원문자는 상태 글자처럼 글자 배율을 따른다 */
-    private val iconSize = context.dp(19 * Ui.textScale)
+    private var iconSize = context.dp(19 * Ui.textScale)
     private val sepGap = context.dpf(5)
-    private val clockCap = capHeight(clockPaint)
-    private val statusCap = capHeight(statusPaint)
+    private var clockCap = capHeight(clockPaint)
+    private var statusCap = capHeight(statusPaint)
+
+    /**
+     * 홈 `직접` 의 상단 위젯([HomeWidget.TOP])으로 쓸 때: 시계·상태 줄의 크기(%, 100 이 기본 모양)와 정렬([WidgetStyle.ALIGN_LEFT] 등).
+     * 높이는 위젯이 정하고 시계와 상태 줄 두 줄 묶음을 그 가운데에 둔다(위젯 내용은 가운데, 2026-12-17 사용자 결정). 들지 않으면 상태 줄을 빼고 시계만.
+     * 로고는 시계가 오른쪽일 때만(왼쪽 자리가 빌 때) 그린다.
+     */
+    fun asWidget(clockScale: Int, clockAlign: Int, statusScale: Int, statusAlign: Int) {
+        widget = true
+        this.clockAlign = clockAlign
+        this.statusAlign = statusAlign
+        clockPaint.textSize = context.spf(CLOCK_SP) * clockScale / 100f
+        statusPaint.textSize = context.spf(STATUS_SP) * statusScale / 100f
+        ringTextPaint.textSize = context.spf(11f) * statusScale / 100f
+        iconSize = context.dp(19 * Ui.textScale * statusScale / 100f)
+        ringScale = statusScale / 100f
+        clockCap = capHeight(clockPaint)
+        statusCap = capHeight(statusPaint)
+        requestLayout()
+        invalidate()
+    }
+    private var widget = false
+    private var clockAlign = WidgetStyle.ALIGN_RIGHT
+    private var statusAlign = WidgetStyle.ALIGN_RIGHT
+    private var ringScale = 1f
+    /** 상태 줄 폭을 재는 동안: 그리지 않고 자리만 센다 */
+    private var measuring = false
 
     /**
      * 높이는 글자 100%·기기 글꼴 100% 일 때로 고정한다(홈 틀이 글자 설정에 따라 움직이지 않게).
@@ -281,40 +307,49 @@ class TopBarView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), fixedHeight)
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), if (widget) MeasureSpec.getSize(heightMeasureSpec) else fixedHeight)
+    }
+
+    /** 위젯일 때 시계 글자 위 자리·상태 줄을 그릴지: 두 줄 묶음을 높이 가운데에, 들지 않으면 시계만 가운데 */
+    private fun widgetLayout(): Pair<Int, Boolean> {
+        val block = clockCap + lineGap + statusCap + statusPaint.fontMetricsInt.descent
+        return if (block <= height) (height - block) / 2 to true else maxOf(0, (height - clockCap) / 2) to false
+    }
+
+    /** 폭 [w] 를 정렬 [align] 에 따라 [left]~[right] 안에 둘 때의 왼쪽 끝 */
+    private fun startX(align: Int, w: Float, left: Float, right: Float) = when (align) {
+        WidgetStyle.ALIGN_LEFT -> left
+        WidgetStyle.ALIGN_CENTER -> (left + right - w) / 2
+        else -> right - w
     }
 
     override fun onDraw(canvas: Canvas) {
         val left = context.dp(Ui.MARGIN).toFloat()
         val right = width - context.dp(Ui.MARGIN).toFloat()
-        val clockBase = (drawPadTop + clockCap).toFloat()
+        val (padTop, statusShown) = if (widget) widgetLayout() else drawPadTop to showStatus
+        val clockBase = (padTop + clockCap).toFloat()
 
-        // 로고: 아랫선을 시계 글자 아랫선에 맞춘다.
-        logo?.let {
+        // 로고: 아랫선을 시계 글자 아랫선에 맞춘다(위젯이면 시계가 오른쪽일 때만).
+        logo?.takeIf { !widget || clockAlign == WidgetStyle.ALIGN_RIGHT }?.let {
             val w = logoHeight * it.intrinsicWidth / it.intrinsicHeight.coerceAtLeast(1)
             it.setBounds(left.toInt() - context.dp(2), clockBase.toInt() - logoHeight, left.toInt() + w, clockBase.toInt())
             it.draw(canvas)
         }
 
+        // 시계(12시간이면 작은 오전·오후: 한국어는 앞, 영어는 뒤). 묶음 폭을 재고 정렬대로 놓는다
         val time = timeFormat.format(now)
         val gap = context.dpf(6)
-        if (use24Hour) {
-            canvas.drawText(time, right - clockPaint.measureText(time), clockBase, clockPaint)
-        } else if (english) {
-            val ampm = ampmEn.format(now)
-            val ampmW = statusPaint.measureText(ampm)
-            canvas.drawText(ampm, right - ampmW, clockBase, statusPaint)
-            canvas.drawText(time, right - ampmW - gap - clockPaint.measureText(time), clockBase, clockPaint)
-        } else {
-            val ampm = ampmKo.format(now)
-            val timeLeft = right - clockPaint.measureText(time)
-            canvas.drawText(time, timeLeft, clockBase, clockPaint)
-            canvas.drawText(ampm, timeLeft - gap - statusPaint.measureText(ampm), clockBase, statusPaint)
-        }
+        val timeW = clockPaint.measureText(time)
+        val ampm = if (use24Hour) null else if (english) ampmEn.format(now) else ampmKo.format(now)
+        val ampmW = ampm?.let { statusPaint.measureText(it) + gap } ?: 0f
+        var cx = startX(if (widget) clockAlign else WidgetStyle.ALIGN_RIGHT, timeW + ampmW, left, right)
+        if (ampm != null && !english) { canvas.drawText(ampm, cx, clockBase, statusPaint); cx += ampmW }
+        canvas.drawText(time, cx, clockBase, clockPaint)
+        if (ampm != null && english) canvas.drawText(ampm, cx + timeW + gap, clockBase, statusPaint)
 
-        // 상태 줄: 오른쪽부터 왼쪽으로 쌓는다.
-        val s = status?.takeIf { showStatus } ?: return
-        val base = clockBase + drawLineGap + statusCap
+        // 상태 줄: 오른쪽부터 왼쪽으로 쌓는다(위젯이면 먼저 폭을 재어 정렬대로 오른쪽 끝을 정한다).
+        val s = status?.takeIf { statusShown } ?: return
+        val base = clockBase + (if (widget) lineGap else drawLineGap) + statusCap
         val mid = base - statusCap / 2f
         val items = ArrayList<(Float) -> Float>().apply {
             add { x -> drawText(canvas, dateFormat.format(now), x, base) }
@@ -327,7 +362,16 @@ class TopBarView(context: Context) : View(context) {
             if (s.light) add { x -> drawIcon(canvas, "light", x, mid) }
             if (s.refreshEvery > 0) add { x -> drawRing(canvas, s.refreshEvery, x, mid) }
         }
+        val dotW = 2 * sepGap + 2 * context.dpf(1.6f)
         var x = right
+        if (widget && statusAlign != WidgetStyle.ALIGN_RIGHT) {
+            // 폭 재기: 그리지 않고([measuring]) 한 번 쌓아 왼쪽 끝을 얻는다
+            var px = 0f
+            measuring = true
+            items.asReversed().forEachIndexed { i, draw -> if (i > 0) px -= dotW; px = draw(px) }
+            measuring = false
+            x = startX(statusAlign, -px, left, right) - px
+        }
         items.asReversed().forEachIndexed { i, draw ->
             if (i > 0) {
                 x -= sepGap
@@ -342,7 +386,7 @@ class TopBarView(context: Context) : View(context) {
     /** 오른쪽 끝을 [right] 에 맞춰 쓰고 왼쪽 끝을 돌려준다. */
     private fun drawText(canvas: Canvas, text: String, right: Float, base: Float): Float {
         val w = statusPaint.measureText(text)
-        canvas.drawText(text, right - w, base, statusPaint)
+        if (!measuring) canvas.drawText(text, right - w, base, statusPaint)
         return right - w
     }
 
@@ -350,17 +394,19 @@ class TopBarView(context: Context) : View(context) {
         val d = icons.getValue(name)
         val half = size / 2f
         d.setBounds((right - size).toInt(), (mid - half).toInt(), right.toInt(), (mid + half).toInt())
-        d.draw(canvas)
+        if (!measuring) d.draw(canvas)
         return right - size
     }
 
     /** 원문자(⑮): 크레마 상단바처럼 원 안에 숫자 */
     private fun drawRing(canvas: Canvas, n: Int, right: Float, mid: Float): Float {
-        val r = context.dpf(9.5f * Ui.textScale)
+        val r = context.dpf(9.5f * Ui.textScale * ringScale)
         val cx = right - r - ringPaint.strokeWidth / 2
-        canvas.drawCircle(cx, mid, r, ringPaint)
-        val b = Rect().also { ringTextPaint.getTextBounds("0", 0, 1, it) }
-        canvas.drawText(n.toString(), cx, mid + b.height() / 2f, ringTextPaint)
+        if (!measuring) {
+            canvas.drawCircle(cx, mid, r, ringPaint)
+            val b = Rect().also { ringTextPaint.getTextBounds("0", 0, 1, it) }
+            canvas.drawText(n.toString(), cx, mid + b.height() / 2f, ringTextPaint)
+        }
         return cx - r - ringPaint.strokeWidth / 2
     }
 

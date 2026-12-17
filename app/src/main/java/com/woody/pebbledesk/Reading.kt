@@ -18,8 +18,14 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** 오늘 읽은 시간과 연속 독서일(오늘까지, 오늘 아직 안 읽었으면 어제까지) */
-data class ReadingSummary(val todayMs: Long, val streak: Int)
+/**
+ * 홈의 읽은 시간 요약: 오늘 읽은 시간·연속일, `직접 배치` 통계 위젯([StatWidget])이 쓰는 오늘까지 7일([last7], 오래된 날부터)의 읽은 시간.
+ */
+data class ReadingSummary(
+    val todayMs: Long, val streak: Int, val last7: List<Long> = emptyList(),
+    /** 독서 달력: 오늘까지 [StatWidget.GRASS_DAYS] 일(오래된 날부터)과 기록이 시작된 날 */
+    val history: List<Long> = emptyList(), val since: LocalDate? = null,
+)
 
 /**
  * 읽은 시간 한 칸: 이북 앱([pkg]), 그 앱에서 편 책의 제목([title], 그 앱에서 편 책을 몰랐으면 ""), 그 시간이 붙은 책 id([book],
@@ -560,7 +566,13 @@ object ReadingLog {
 
     /** 홈 하단: 오늘 읽은 시간·연속일. 통계에서 뺀 카테고리의 책은 빼고 센다(독서 기록의 `전체`와 같게, [StatsFilter]). */
     fun summary(context: Context, packages: Set<String>): ReadingSummary? =
-        days(context, packages)?.let(StatsFilter.of(context)::days)?.let { ReadingSummary(it.total(LocalDate.now()), streak(it)) }
+        days(context, packages)?.let(StatsFilter.of(context)::days)?.let {
+            val today = LocalDate.now()
+            ReadingSummary(
+                it.total(today), streak(it), StatWidget.last7(it, today),
+                StatWidget.lastDays(it, today, StatWidget.GRASS_DAYS), since(context),
+            )
+        }
 
     /** 하루 [MIN_DAY_MS] 이상 읽은 날이 이어진 수. 오늘 아직 안 읽었으면 어제까지. */
     fun streak(days: ReadingDays, today: LocalDate = LocalDate.now()): Int {

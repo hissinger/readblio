@@ -36,6 +36,7 @@ import android.text.Spanned
 import android.text.SpannableStringBuilder
 import android.view.Gravity
 import android.view.MotionEvent
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -50,6 +51,8 @@ import kotlin.math.pow
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
 class HomeActivity : EinkActivity() {
     private lateinit var topBar: TopBarView
+    /** 홈 `직접` 의 상단 위젯([HomeWidget.TOP])의 그림(없으면 null). 시계·상태는 [topBar] 와 같이 고친다 */
+    private var topWidget: TopBarView? = null
     /**
      * 홈 틀(상단·책 자리·함께 읽는 책 줄·자주 쓰는 앱)을 글자 · 간격 설정과 상관없이 고정하는가. 기기가 앱의 밀도를 덮어써
      * 화면이 작아졌으면(BOOX 앱 최적화의 앱별 DPI) 고정하지 않고 글자 · 간격대로 잡는다(글자를 줄여 함께 읽는 책 줄을 맞출 수 있게).
@@ -94,6 +97,8 @@ class HomeActivity : EinkActivity() {
     private var gridColumns = HomePrefs.FAV_COLUMNS.first()
     /** 자주 쓰는 앱 격자에 이름을 보이는가([HomePrefs.favNames]). [refresh] 가 정한다 */
     private var gridNames = true
+    /** 직접 모양 자주 쓰는 앱 위젯에서 정한 아이콘 크기(dp, 0 이면 저절로) */
+    private var favIconDp = 0
 
     /** 가로 홈 오른쪽 칸이 좁아 격자를 3칸으로 두는가 */
     private val narrowPane by lazy { wide && resources.displayMetrics.widthPixels - heroPaneWidth() - 2 * dp(Ui.MARGIN) < dp(GRID_NARROW_DP) }
@@ -110,7 +115,7 @@ class HomeActivity : EinkActivity() {
      * 자주 쓰는 앱 제목 줄과 그 기본 높이, 지금 그 위 여백에서 줄여 책 자리에 준 높이(px). 큰 표지 모양에서 맨 앞 책이 최대보다 작을 때만 줄인다([buildHero]).
      * 책 자리 높이([heroHeight])는 이만큼 커져 있어, 모양은 늘 줄이기 전 높이로 고른다(줄였다 폈다 오가지 않게).
      */
-    private var favHeader: View? = null
+    private var favHeader: LinearLayout? = null
     private var favHeaderH = 0
     private var favTrim = 0
     /** 자주 쓰는 앱 제목 줄: 왼쪽 제목, 오른쪽 끝에 페이지(여러 쪽일 때만) */
@@ -142,6 +147,49 @@ class HomeActivity : EinkActivity() {
 
     /** 하단 가운데: 오늘 읽은 시간 · 연속 독서일(켜 두었고 권한이 있을 때만) */
     private lateinit var readingText: TextView
+    /** 하단 줄의 평소 칸(모든 앱 · 오늘 읽은 시간 · 설정)과 홈 편집 중의 단추 줄 */
+    private lateinit var footerMain: FrameLayout
+    private lateinit var editBar: LinearLayout
+
+    /** `직접 배치` 홈 모양으로 그리는가(세로 홈만, 가로는 기본 모양으로) */
+    private val custom get() = homeStyle == HomeStyle.CUSTOM && !wide
+
+    /**
+     * 홈 편집 중의 값(DESIGN.md `직접`): 고치는 위젯 자리(dp, null 이면 처음 자리로 그린 뒤 그것)·꾸미기, 편집을 열 때의 기기 상단 바(취소하면 되돌린다),
+     * 고른 위젯([selected])과 그 크기 손잡이([handle], 변 [WidgetEditOverlay.EDGE_RIGHT] 등). 편집 중이 아니면 null.
+     */
+    private class EditState(
+        var frames: Map<HomeWidget, WidgetFrame>?, var styles: Map<String, WidgetStyle>, val statusBar: Boolean, val fav: FavLook,
+    ) {
+        var selected: HomeWidget? = null
+        var handle: Int? = null
+        /** 고른 위젯에 크기 손잡이를 보이는지(아니면 옮기기 단추) */
+        var sizing = false
+        /** 미리 보기: 편집 층·단추 줄 없이 저장될 홈을 보인다(아무 데나 누르거나 뒤로 가기면 편집으로) */
+        var preview = false
+    }
+    private var editing: EditState? = null
+    /** 직접 배치를 칸에 맞춰 줄인 자리와 그때의 책 자리 높이(px): 그 높이로 그릴 때 저장한다([buildCustom]) */
+    private var fittedFrames: Pair<Int, Map<HomeWidget, WidgetFrame>>? = null
+
+    /** 자주 쓰는 앱 보기 설정(설정 › 자주 쓰는 앱과 같은 값): 격자 · 격자 칸 수 · 앱 이름. 홈 편집의 앱 위젯 메뉴가 바꾸고, 취소하면 되돌린다 */
+    private data class FavLook(val grid: Boolean, val columns: Int, val names: Boolean)
+    private fun favLook() = FavLook(prefs.favGrid, prefs.favColumns, prefs.favNames)
+    private fun setFavLook(v: FavLook) {
+        if (v == favLook()) return
+        prefs.favGrid = v.grid
+        prefs.favColumns = v.columns
+        prefs.favNames = v.names
+        editChanged()
+    }
+
+    /** 마지막으로 센 읽은 시간 요약([updateReading])과 그것을 그리는 통계 위젯들 */
+    private var summary: ReadingSummary? = null
+    private val statViews = mutableListOf<StatWidget>()
+    /** 직접 배치에서 맨 앞 책을 그리는 폭(px, 여백 포함 = 홈 폭에 해당). 0 이면 홈 폭. [mainInfoWidth] 가 쓴다. */
+    private var customMainW = 0
+    /** 직접 배치를 마지막으로 그린 잣대(편집의 크기 바꾸기·위젯 넣기가 쓴다) */
+    private var customMetrics: CustomMetrics? = null
 
     private var apps: List<AppEntry> = emptyList()
     /**
@@ -219,6 +267,8 @@ class HomeActivity : EinkActivity() {
         refresh()
         // 읽은 시간은 다른 앱에서 돌아올 때만 바뀐다(레이아웃 때의 refresh 에서는 다시 세지 않는다).
         updateReading()
+        // 설정 › 화면 › 홈 모양의 `홈 편집하기 ›` 로 띄웠으면 편집을 연다
+        if (intent.getBooleanExtra(EXTRA_EDIT, false)) { intent.removeExtra(EXTRA_EDIT); startEdit() }
         // 시작하기를 띄웠으면 그것이 자동 추가를 설명한다. 화면 크기 안내 · 자동 추가 안내 · 책 파일 읽기 안내 순(앞의 것이 뜨면 뒤의 것은 다음에 돌아올 때. 가운데 창이 겹치지 않게)
         // 새 판 창이 떠 있으면 다른 안내는 다음에 돌아올 때(가운데 창이 겹치지 않게)
         if (!OnboardingActivity.showOnce(this, prefs) && updateDialog?.isShowing != true) {
@@ -456,8 +506,10 @@ class HomeActivity : EinkActivity() {
      */
     override fun onStart() {
         super.onStart()
-        topBar.use24Hour = prefs.clock24h
-        topBar.dateStyle = prefs.dateStyle
+        for (bar in listOfNotNull(topBar, topWidget)) {
+            bar.use24Hour = prefs.clock24h
+            bar.dateStyle = prefs.dateStyle
+        }
         registerReceiver(statusReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -495,16 +547,26 @@ class HomeActivity : EinkActivity() {
     /** 홈 버튼을 다시 누르면 첫 페이지로(자주 쓰는 앱·함께 읽는 책 모두) */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // 편집하러 왔으면 [onResume] 이 편집을 연다(쪽은 그대로)
+        if (intent.getBooleanExtra(EXTRA_EDIT, false)) { setIntent(intent); return }
         if (::favRows.isInitialized) favRows.showPage(0)
         showAlso(0)
     }
 
     /** 홈에서 뒤로 가기는 아무것도 하지 않는다. */
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() = Unit
+    override fun onBackPressed() {
+        // 편집 중이면 고른 것을 놓고, 고른 것이 없으면 편집을 취소한다
+        val e = editing ?: return
+        if (e.preview) { setPreview(false); return }
+        if (e.selected != null || e.handle != null) { e.selected = null; e.handle = null; editPicked() } else endEdit(save = false)
+    }
 
     /** 함께 읽는 책 줄에서 시작한 밀기는 책을, 그 밖은 자주 쓰는 앱을 넘긴다. 책이 한 쪽뿐이면 자주 쓰는 앱. */
     override fun onSwipe(toLeft: Boolean): Boolean {
+        if (editing != null) return false
+        // 직접 배치에서 자주 쓰는 앱을 뺐으면 홈에 없다
+        if (!(touchOnAlso && alsoCount > 1) && !favRows.isAttachedToWindow) return false
         val rows: Paged = if (touchOnAlso && alsoCount > 1) alsoPaged else favRows
         if (rows.pageCount <= 1) return false
         if (toLeft) rows.next() else rows.prev()
@@ -516,12 +578,18 @@ class HomeActivity : EinkActivity() {
      * 그 줄이 한 쪽뿐이거나 그려져 있지 않으면(칸에 들지 않음) 키를 먹지 않는다.
      */
     override fun onPageKey(next: Boolean): Boolean = when {
+        editing != null -> false
         prefs.pageKeysAlso -> alsoView?.let(::drawn) == true && alsoPaged.turn(next)
         ::favRows.isInitialized -> favRows.turn(next)
         else -> false
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // 미리 보기 중에는 위젯·하단 줄이 눌리지 않고, 손을 떼면 편집으로 돌아간다
+        if (editing?.preview == true) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP) setPreview(false)
+            return true
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) touchOnAlso = alsoView?.let { touches(it, ev) } == true
         return super.dispatchTouchEvent(ev)
     }
@@ -547,15 +615,27 @@ class HomeActivity : EinkActivity() {
      */
     override fun applyStatusBar() {
         val show = prefs.showStatusBar
-        topBar.visibility = if (show) View.GONE else View.VISIBLE
         (topBar.parent as View).setPadding(0, if (show) dp(STATUS_BAR_GAP_DP) else 0, 0, 0)
+        applyTopFrame()
         super.applyStatusBar()
+    }
+
+    /**
+     * 홈 `직접` 에서는 틀의 상단을 빼고 그 자리까지 위젯 칸으로 쓴다(상단은 위젯 [HomeWidget.TOP], 2026-12-17 사용자 결정).
+     * 기기 상단 바를 보이면 틀의 상단은 어느 모양이든 빼고 홈 위에 띠를 둔다([applyStatusBar], 상단 바와 위젯이 겹치지 않게).
+     */
+    private fun applyTopFrame() {
+        if (!::topBar.isInitialized) return
+        val v = if (custom || prefs.showStatusBar) View.GONE else View.VISIBLE
+        if (topBar.visibility != v) topBar.visibility = v
     }
 
     /** 화면이 꺼져 있을 때는 그리지 않는다(슬립화면 위에 덧그리지 않도록). 켜지면 SCREEN_ON 으로 다시 부른다. */
     private fun updateStatus() {
         if (!::topBar.isInitialized || !getSystemService(PowerManager::class.java).isInteractive) return
-        topBar.update(DeviceStatus.read(this, lostWifi))
+        val status = DeviceStatus.read(this, lostWifi)
+        topBar.update(status)
+        topWidget?.update(status)
     }
 
     private fun buildViews() {
@@ -584,7 +664,11 @@ class HomeActivity : EinkActivity() {
         // 높이가 정해지면(보통 처음 한 번) 이번 그리기를 건너뛰고 그 높이에 맞춰 책 자리를 채운 뒤 그린다.
         // (다음 차례로 미루면 빈 자리를 한 번 그린 뒤 다시 그리게 되어 전자잉크가 깜빡인다.)
         hero.viewTreeObserver.addOnPreDrawListener {
-            if (hero.height == heroHeight) true else { shownHero = null; refresh(); false }
+            if (hero.height == heroHeight) {
+                fittedFrames?.let { (h, f) -> if (h == hero.height) editing?.let { it.frames = f } ?: run { prefs.homeFrames = f } }
+                fittedFrames = null
+                true
+            } else { shownHero = null; refresh(); false }
         }
 
         // 자주 쓰는 앱: 책 수와 상관없이 늘 목록 세 줄(격자는 그 높이 안에 두 줄) 높이. 낮게([HomePrefs.favShort])면 목록 두 줄 · 격자 한 줄
@@ -603,8 +687,12 @@ class HomeActivity : EinkActivity() {
 
         root.addView(hline(1, inset = false))
         val footer = FrameLayout(this)
+        footerMain = FrameLayout(this)
+        footer.addView(footerMain, FrameLayout.LayoutParams(MATCH, MATCH))
+        editBar = hbox().apply { visibility = View.GONE; setPadding(dp(Ui.MARGIN) / 2, 0, dp(Ui.MARGIN) / 2, 0) }
+        footer.addView(editBar, FrameLayout.LayoutParams(MATCH, MATCH))
         // 왼쪽 모든 앱(사각형 넷)·오른쪽 설정(톱니)은 거울처럼 같은 칸이다
-        footer.addView(footerIcon(R.drawable.ic_all_apps, R.string.all_apps, Gravity.START) {
+        footerMain.addView(footerIcon(R.drawable.ic_all_apps, R.string.all_apps, Gravity.START) {
             startActivity(AppListActivity.intent(this, AppListActivity.Mode.ALL))
         })
         readingText = text("", 15f, color = Ui.GRAY).apply {
@@ -612,8 +700,8 @@ class HomeActivity : EinkActivity() {
             setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
         }
-        footer.addView(readingText, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.CENTER))
-        footer.addView(footerIcon(R.drawable.ic_settings, R.string.settings, Gravity.END) {
+        footerMain.addView(readingText, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.CENTER))
+        footerMain.addView(footerIcon(R.drawable.ic_settings, R.string.settings, Gravity.END) {
             startActivity(Intent(this, SettingsActivity::class.java))
         })
         root.addView(footer.widget(), lp(MATCH, dp(Ui.FOOTER_DP)))
@@ -655,7 +743,10 @@ class HomeActivity : EinkActivity() {
         short = prefs.favShort && !wide
         gridColumns = if (narrowPane) GRID_NARROW_COLUMNS else prefs.favColumns
         gridNames = prefs.favNames
+        favIconDp = if (custom) ((editing?.styles ?: prefs.homeStyles)[HomeWidget.FAV.key]?.icon ?: 0) else 0
 
+        // 홈 모양을 바꾸면 틀의 상단을 빼거나 되돌린다(높이가 바뀌면 그리기 전에 다시 부른다)
+        applyTopFrame()
         heroHeight = hero.height
         // 배경 사진(설정에서 고르거나 진하기를 바꾸고 돌아오면 바탕을 다시 그린다). 사진이 있으면 맨 앞 책 색면을 칠하지 않는다(책 자리를 다시 만든다).
         val wall = Wallpaper.spec(this, prefs.wallpaperStrength, Palette.current.color)
@@ -669,21 +760,17 @@ class HomeActivity : EinkActivity() {
         // 맨 앞 책의 읽은·남은 시간(다른 앱에서 읽고 오면 달라진다)
         // 보이는 글자로 비교한다(몇 초 더 읽어 분이 그대로면 다시 그리지 않게). 서재 모양은 맨 앞 책 글자 칸이 없다
         mainExtras = books.firstOrNull()?.takeIf { homeStyle != HomeStyle.LIBRARY }?.let(::mainExtras) ?: MainExtras()
-        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null)
+        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null,
+            custom, prefs.homeFrames, prefs.homeStyles, WidgetPhoto.photoStamps(this), WidgetPhoto.backgroundStamps(this), Palette.current, grid)
         // 아이콘이 바뀌었을 수 있는 앱(그사이 업데이트된 앱)이 보이는 자리만 다시 그린다(다른 앱 업데이트로 홈 전체가 깜빡이지 않게).
         if (reading?.pkg in changedPkgs || heroState != shownHero) {
             shownHero = heroState
             buildHero(books, reading)
         }
-        val favState = listOf(favs, icons, packs, favs.map { ownIcons[it.key] }, grid, short, gridColumns, gridNames)
+        val favState = listOf(favs, icons, packs, favs.map { ownIcons[it.key] }, grid, short, gridColumns, gridNames, favIconDp)
         if (favs.none { it.pkg in changedPkgs } && favState == shownFavs) return
         shownFavs = favState
-        // 격자 한 줄은 목록 세 줄 높이를 두 줄로 나눈 높이(낮게면 그 한 줄만). 가로는 높이에 들어가는 만큼.
-        when {
-            wide -> favRows.setShape(if (grid) PagedRows.GRID_AUTO else 0, 0)
-            grid -> favRows.setShape(favGridRows(short), FAV_ROWS, favRows.listHeightPx(FAV_ROWS) / GRID_ROWS)
-            else -> favRows.setShape(0, favListRows(short))
-        }
+        shapeFavs(grid)
         favRows.setRows(
             if (favs.isEmpty()) listOf {
                 text(getString(R.string.favorites_empty), 18f, color = Ui.LIGHT_GRAY, lines = 2).apply {
@@ -701,13 +788,28 @@ class HomeActivity : EinkActivity() {
             }
             else favs.map { app ->
                 {
-                    appRow(app, app.label, Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons).apply {
+                    appRow(app, app.label, favIconDp.takeIf { it > 0 } ?: Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons).apply {
                         setOnClickListener { AppStore.launch(this@HomeActivity, app) }
                         setOnLongClickListener { showAppMenu(app, rename = true) { refresh() }; true }
                     }
                 }
             }
         )
+    }
+
+    /** 자주 쓰는 앱 줄 모양: 격자 한 줄은 목록 세 줄 높이를 두 줄로 나눈 높이(낮게면 그 한 줄만). 가로는 높이에 들어가는 만큼. */
+    private fun shapeFavs(grid: Boolean) = when {
+        // 직접 모양은 위젯을 그릴 때 줄 수를 정했다([buildCustom])
+        custom -> Unit
+        wide -> favRows.setShape(if (grid) PagedRows.GRID_AUTO else 0, 0)
+        grid -> favRows.setShape(favGridRows(short), FAV_ROWS, favRows.listHeightPx(FAV_ROWS) / GRID_ROWS)
+        else -> favRows.setShape(0, favListRows(short))
+    }
+
+    /** 자주 쓰는 앱 위젯 높이(px, 세로): 제목 줄 + 선 + 줄들([shapeFavs] 와 같은 셈) */
+    private fun favHeight(grid: Boolean): Int {
+        val rows = if (grid) favGridRows(short) * (favRows.listHeightPx(FAV_ROWS) / GRID_ROWS) else favRows.listHeightPx(favListRows(short))
+        return (favHeaderH - favTrim) + dp(1) + rows
     }
 
     /**
@@ -740,11 +842,13 @@ class HomeActivity : EinkActivity() {
         val labelH = text("가", 13f).run { measure(0, 0); measuredHeight }
         // 한 쪽이 한 줄이면(격자 1줄) 위아래 모두 바깥 여백
         val pads = if (first && last) 2 * GRID_OUTER_DP else GRID_OUTER_DP + inner
-        val byHeight = (favRows.rowHeightPx - dp(pads + GRID_LABEL_GAP_DP) - labelH).coerceIn(dp(32), dp(GRID_ICON_MAX_DP))
+        val byHeight = (favRows.rowHeightPx - dp(pads + GRID_LABEL_GAP_DP) - labelH).coerceIn(dp(GRID_ICON_MIN_DP), dp(GRID_ICON_MAX_DP))
         // 칸 폭(좌우 여백·칸 사이 간격을 뺀 폭을 칸 수로)
         val rowWidth = favRows.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val cell = (rowWidth - 2 * dp(Ui.MARGIN) - (gridColumns - 1) * dp(GAP_DP)) / gridColumns
-        val icon = if (gridNames) minOf(byHeight, maxOf(dp(32), (cell * GRID_ICON_WIDTH_RATIO).toInt()))
+        // 직접 모양에서 정한 크기면 그대로(줄에 들지 않으면 잘린다)
+        val icon = if (favIconDp > 0) dp(favIconDp)
+            else if (gridNames) minOf(byHeight, maxOf(dp(32), (cell * GRID_ICON_WIDTH_RATIO).toInt()))
             else minOf(byHeight, cell - dp(GRID_ICON_SIDE_DP))
         if (!gridNames) {
             // 이름 없이: 위·줄 사이·아래 여백을 같게(한 줄만 남은 마지막 쪽은 pos 0 이라 앞 쪽 첫 줄 자리)
@@ -810,12 +914,23 @@ class HomeActivity : EinkActivity() {
         return header to page
     }
 
+    /**
+     * 구역 제목 줄([pagedHeader]) 아래 선과의 사이: 선이 있으면 [TITLE_LINE_GAP_DP], 선을 끄면(직접 모양의 기본 설정) 0 으로 그만큼 내용이 올라온다.
+     * 줄 높이는 부르는 쪽이 같은 만큼 줄인다.
+     */
+    private fun lineGap(header: ViewGroup, line: Boolean) {
+        val pad = if (line) dp(TITLE_LINE_GAP_DP) else 0
+        for (i in 0 until header.childCount) header.getChildAt(i).let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, pad) }
+    }
+
     private fun findApp(key: String): AppEntry? = AppStore.find(this, key, apps)
 
     /** 하단 가운데의 `오늘 42분 · 5일째`(바형 화면은 `오늘` 없이). 사용 기록 액세스가 없으면(= 오늘 읽은 시간 꺼짐) 비운다. */
     private fun updateReading() {
         // 하루 합계(통계에서 뺀 카테고리의 책은 빼고). 권한이 없으면 null.
         val summary = ReadingLog.summary(this, ReadingLog.readerPackages(this))
+        this.summary = summary
+        statViews.forEach { it.summary = summary }
         // 긴 것부터: `오늘 42분 · 5일째` → `42분 · 5일째` → `42분`(연속일은 이틀째부터). 바형은 `42분 · 5일째` 부터
         val lines = summary?.let {
             val time = duration(it.todayMs)
@@ -876,6 +991,8 @@ class HomeActivity : EinkActivity() {
     private fun buildHero(books: List<ShelfBook>, reading: AppEntry?) {
         // 세로면 상단 아래 여백을 줄인다(바로 아래 위젯 안 여백과 겹쳐 비어 보였다. 높이가 바뀌면 책 자리 높이가 바뀌어 다시 그린다, [hero] preDraw)
         topBar.compactBottom = !wide
+        if (custom) return buildCustom(books, reading)
+        restoreFavs()
         // 모양은 자주 쓰는 앱 제목 위 여백을 줄이기 전 높이로 고른다. 줄일 때만 [buildHeroIn] 이 [heroHeight] 를 늘려 둔다
         if (heroHeight > 0) heroHeight -= favTrim
         trimWanted = 0
@@ -888,12 +1005,852 @@ class HomeActivity : EinkActivity() {
     }
     private var trimWanted = 0
 
+    /** 자주 쓰는 앱을 평소 자리(책 자리 아래)로. 직접 배치가 위젯 사이로 옮겼거나 뺐으면 되돌린다. */
+    private fun restoreFavs() {
+        customMainW = 0
+        favHeader?.let { lineGap(it, true); it.visibility = View.VISIBLE; it.layoutParams.height = favHeaderH - favTrim }
+        favLine.visibility = View.VISIBLE
+        favRows.setPadding(favRows.paddingLeft, 0, favRows.paddingRight, favRows.paddingBottom)
+        if (wide) return
+        if (favRows.parent !== root) {
+            (favRows.parent as? ViewGroup)?.removeView(favRows)
+            root.addView(favRows, root.indexOfChild(hero) + 1, lp(MATCH, WRAP))
+        }
+        statViews.clear()
+    }
+
+    /** 편집 중 위젯 위의 층(편집 중이 아니면 null) */
+    private var editOverlay: WidgetEditOverlay? = null
+
+    /**
+     * `직접`(DESIGN.md `직접`): 상단·하단 줄 사이 위젯 칸에 위젯마다 사용자가 정한 자리·크기([WidgetFrames], dp)로 그린다. 빈 곳은 그대로 둔다.
+     * 처음(정한 것이 없음)은 [defaultFrames]. 칸이 줄어 밖으로 나간 위젯은 안으로 밀어 넣는다(저장 값은 편집에서 바꿀 때까지 그대로).
+     * 위젯 안 내용은 크기에 맞춘다. 맨 앞 책이 없으면 함께 읽는 책이 모든 책(`읽고 있는 책`). 자주 쓰는 앱 목록([favRows])은 그 자리로 옮겨 쓴다.
+     * 편집 중이면 위에 [WidgetEditOverlay].
+     */
+    private fun buildCustom(books: List<ShelfBook>, reading: AppEntry?) {
+        hero.removeAllViews()
+        (favRows.parent as? ViewGroup)?.removeView(favRows)
+        mainLevel = MAIN_NORMAL
+        alsoView = null
+        fillAlso = null
+        statViews.clear()
+        topWidget = null
+        editOverlay = null
+        // 자주 쓰는 앱 제목 위 여백은 [FAV_TITLE_TOP_TRIM_DP] 만(위젯 사이는 사용자가 띄운다)
+        val trim = dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
+        trimWanted = trim
+        if (favTrim != trim) favHeader?.let { h ->
+            favTrim = trim
+            h.layoutParams.height = favHeaderH - trim
+            h.requestLayout()
+        }
+        val e = editing
+        val height = hero.height
+        val width = hero.width
+        if (height <= 0 || width <= 0) { setPages(emptyList(), 0, alsoPerPage); return }
+        val styles = e?.styles ?: prefs.homeStyles
+        val m = CustomMetrics(width, height, styles)
+        // 편집 중에는 편집의 자리만(`기본 배치로 되돌리기` 면 null → 처음 자리). 편집을 열 때 저장된 자리를 넣어 둔다
+        val stored = (if (e != null) e.frames else prefs.homeFrames) ?: defaultFrames(m, reading)
+        // [WidgetFrames.STEP] 보다 작은 위젯은 보이지도 고르지도 못하니 뺀다(1.9.6 이후 시험판의 처음 배치가 남긴 1dp 함께 읽는 책)
+        val kept = stored.filterValues { it.w >= WidgetFrames.STEP && it.h >= WidgetFrames.STEP }
+        // 칸이 낮아졌으면 겹치지 않게 줄인 자리로 그리고, 그 높이로 실제로 그릴 때 저장한다([fittedFrames]).
+        // 바로 넣지 않는 것은 홈 모양을 막 `직접` 으로 바꾼 첫 그리기의 칸이 아직 앞 모양의 책 자리 높이라서다(그 높이로 줄인 자리가 저장됐다)
+        val frames = WidgetFrames.fitBoard(kept, m.bw, m.bh) { w -> minHDp(m, w, kept.getValue(w).w, reading) }
+        e?.frames = kept
+        // 다 줄여도 들지 않아 칸 안으로 밀어 넣은(겹친) 자리는 저장하지 않는다(가려진 위젯이 그대로 남는다)
+        fittedFrames = if (frames != kept && !WidgetFrames.overlapping(frames) && (e != null || prefs.homeFrames != null)) height to frames else null
+        customMetrics = m
+        val hasMain = HomeWidget.MAIN in frames
+        if (HomeWidget.ALSO !in frames) setPages(emptyList(), 0, alsoPerPage)
+        val outer = m.outer
+        val title = getString(if (hasMain) R.string.also_reading else R.string.now_reading)
+        fun px(f: WidgetFrame) = Rect(dp(f.x), dp(f.y), dp(f.right), dp(f.bottom))
+        fun mainWidget(boxW: Int, boxH: Int): View {
+            customMainW = boxW + 2 * outer
+            val capW = m.mainCapW(boxW)
+            if (boxH < m.mainFrame() + m.need(reading, MAIN_NORMAL, capW)) mainLevel = MAIN_MIN
+            val roomH = maxOf(0, boxH - m.mainFrame())
+            val coverW = minOf(capW, roomH * 2 / 3)
+            return if (books.isEmpty()) skeleton(coverW)
+            else mainBook(books.first(), reading, coverW, roomH).apply { setPadding(paddingLeft, dp(heroPad), paddingRight, m.mainBottom()) }
+        }
+        fun alsoWidget(boxW: Int, boxH: Int, st: WidgetStyle): View {
+            val list = if (hasMain) books.drop(1) else books
+            val shelf = m.shelf(boxW, st.shelfText)
+            val g = dp(WIDGET_GAP_DP)
+            val plan = HomeLayout.split(HomeLayout.Input(boxH + g, g, null, shelf))
+            return shelfWidget(list, plan, shelf, title, shelf.texts, shelf.innerW, level = st.shelfText)?.also { v ->
+                // 제목 줄 · 구분선 끄기(기본 설정): 첫째가 제목 줄, 둘째가 선([shelfSection])
+                (v as? ViewGroup)?.let { sec ->
+                    val line = st.showLine(true)
+                    sec.getChildAt(0)?.let { h ->
+                        h.visibility = if (st.title) View.VISIBLE else View.GONE
+                        if (!line && h is ViewGroup) { lineGap(h, false); h.layoutParams.height -= dp(TITLE_LINE_GAP_DP) }
+                    }
+                    sec.getChildAt(1)?.visibility = if (line) View.VISIBLE else View.GONE
+                }
+            } ?: View(this) // 함께 읽는 책이 없으면 위젯을 비워 둔다(제목·구분선도 그리지 않는다, 2026-12-17 사용자 결정)
+        }
+        // 줄 수는 위젯 높이에 드는 만큼(앱이 든 줄까지)
+        fun favWidget(boxH: Int, st: WidgetStyle): View {
+            val line = st.showLine(true)
+            favHeader?.let { h ->
+                h.visibility = if (st.title) View.VISIBLE else View.GONE
+                lineGap(h, line)
+                h.layoutParams.height = favHeaderH - favTrim - if (line) 0 else dp(TITLE_LINE_GAP_DP)
+            }
+            favLine.visibility = if (line) View.VISIBLE else View.GONE
+            // 앱이 든 줄보다 많은 줄은 두지 않는다(빈 줄 몫까지 자리를 잡아 아이콘이 아래로 내려가 보였다)
+            val favCount = favoriteApps(apps, prefs).size
+            val lines = maxOf(1, if (m.grid) (favCount + gridColumns - 1) / gridColumns else favCount)
+            val n = minOf(favFit(boxH, m, st), lines)
+            // 격자: 줄이 위젯에 다 들면 남는 높이를 줄마다 나눠 아이콘이 위젯 가운데에 오게(남는 높이가 아래에 몰려 아이콘이 내려가 보였다),
+            // 들지 않으면 그 줄 높이 그대로 잘린다
+            val avail = boxH - m.favHead(st)
+            // (이름이 있으면 줄 묶음 모양이라 늘리지 않는다: 늘리면 첫 줄이 아래로 붙어 제목과 사이가 벌어졌다)
+            // 이름이 없으면 칸이 줄보다 낮아도 칸 높이를 나눠 아이콘을 줄인다(작은 아이콘까지)
+            val rowPx = if (!gridNames && avail >= n * dp(GRID_ICON_MIN_DP)) avail / n else m.gridRowPx
+            if (m.grid) favRows.setShape(n, n, rowPx) else favRows.setShape(0, n)
+            // 내용은 제목(·구분선) 아래 남은 칸의 가운데에(모든 위젯 공통): 줄 묶음이 칸보다 작으면 위에 남는 높이의 절반
+            val used = if (m.grid) n * rowPx else favRows.listHeightPx(n)
+            favRows.setPadding(favRows.paddingLeft, maxOf(0, (avail - used) / 2), favRows.paddingRight, favRows.paddingBottom)
+            return favRows
+        }
+        fun statWidget(w: HomeWidget, st: WidgetStyle) = StatWidget(this, w, st, prefs.firstDayOfWeek).apply {
+            summary = this@HomeActivity.summary
+            statViews += this
+            if (w == HomeWidget.GRASS || w == HomeWidget.STREAK) goals = prefs.readingGoals()
+            setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
+        }
+        fun topWidgetView(st: WidgetStyle) = TopBarView(this).apply {
+            asWidget(st.clockScale, st.clockAlign, st.statusScale, st.statusAlign)
+            use24Hour = prefs.clock24h
+            dateStyle = prefs.dateStyle
+            update(DeviceStatus.read(this@HomeActivity, lostWifi))
+            setOnClickListener { Device.openQuickSettings(this@HomeActivity) }
+            setOnLongClickListener { startEdit(); true }
+            topWidget = this
+        }
+        val area = FrameLayout(this)
+        // 맨 앞 책부터 그린다(맨 앞 책 폭 [customMainW] 를 먼저 정하게)
+        for ((w, f) in frames.entries.sortedBy { it.key.ordinal }) {
+            val r = px(f)
+            val st = styles[w.key] ?: WidgetStyle()
+            // 내용 칸: 꾸미기의 내부 여백 안쪽
+            val cw = r.width() - dp(st.padLeft + st.padRight)
+            val chh = r.height() - dp(st.padTop + st.padBottom)
+            val box: WidgetBox = when (w) {
+                HomeWidget.MAIN -> ContentWidget(this, w, st, mainWidget(cw, chh).widget(), cw, outer)
+                HomeWidget.ALSO -> ContentWidget(this, w, st, alsoWidget(cw, chh, st).widget(), cw, outer)
+                HomeWidget.FAV -> ContentWidget(this, w, st, favWidget(chh, st).widget(), cw, outer)
+                in HomeWidget.PHOTOS -> PhotoWidget(this, w, st)
+                HomeWidget.TOP -> ContentWidget(this, w, st, topWidgetView(st).widget(), cw, outer)
+                else -> statWidget(w, st)
+            }
+            box.setOnLongClickListener { startEdit(); true }
+            area.addView(box, FrameLayout.LayoutParams(r.width(), r.height()).apply { leftMargin = r.left; topMargin = r.top })
+        }
+        if (e != null && !e.preview) {
+            val overlay = WidgetEditOverlay(this)
+            overlay.boxes = frames.map { (w, f) -> editBox(w, f, frames, m, reading) }
+            overlay.selected = e.selected?.ordinal
+            overlay.picked = e.handle
+            overlay.sizing = e.sizing
+            overlay.onTapBox = { i -> val w = HomeWidget.entries[i]; e.handle = null; e.selected = if (e.selected == w) null else w; editPicked() }
+            overlay.onTapHandle = { k -> e.handle = if (e.handle == k) null else k; editPicked() }
+            overlay.onTapEmpty = { e.selected = null; e.handle = null; editPicked() }
+            overlay.onArrow = { i, dir ->
+                val s = WidgetEditOverlay.STEP_DP
+                val (dx, dy) = when (dir) { WidgetEditOverlay.UP -> 0 to -s; WidgetEditOverlay.DOWN -> 0 to s; WidgetEditOverlay.LEFT -> -s to 0; else -> s to 0 }
+                val w = HomeWidget.entries[i]
+                e.selected = w
+                val now = e.frames ?: frames
+                editFrames(WidgetFrames.step(now, w, dx, dy, m.bw, m.bh) { o -> minWDp(m, o) to minHDp(m, o, now.getValue(o).w, reading) })
+            }
+            overlay.onMove = { i, dx, dy ->
+                val w = HomeWidget.entries[i]
+                e.selected = w
+                e.handle = null
+                editFrames(WidgetFrames.moveTo(e.frames ?: frames, w, dx, dy, m.bw, m.bh))
+            }
+            overlay.onSwap = { a, b ->
+                e.selected = HomeWidget.entries[a]
+                e.handle = null
+                val now = e.frames ?: frames
+                editFrames(WidgetFrames.swap(now, HomeWidget.entries[a], HomeWidget.entries[b], m.bw, m.bh) { w ->
+                    val f = now.getValue(w)
+                    minWDp(m, w) to minHDp(m, w, f.w, reading)
+                })
+            }
+            overlay.onResize = { k, by -> resizeSelected(k, by) }
+            area.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+            editOverlay = overlay
+        }
+        hero.addView(area, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    /** 위젯 [w] 의 꾸미기 내부 여백(dp, 편집 중이면 편집의 것) */
+    private fun styleOf(w: HomeWidget) = (editing?.styles ?: prefs.homeStyles)[w.key] ?: WidgetStyle()
+
+    /** 가장 좁은 너비·가장 낮은 높이(dp): 내용의 최소에 내부 여백 둘레를 더한다 */
+    private fun minWDp(m: CustomMetrics, w: HomeWidget) = m.minWDp(w) + styleOf(w).let { it.padLeft + it.padRight }
+    private fun minHDp(m: CustomMetrics, w: HomeWidget, boxWDp: Int, reading: AppEntry?) =
+        styleOf(w).let { st -> m.minHDp(w, boxWDp - st.padLeft - st.padRight, reading) + st.padTop + st.padBottom }
+
+    /** 편집 층의 위젯 하나: 자리(px), 갈 수 있는 화살표, 크기 손잡이 범위 */
+    private fun editBox(w: HomeWidget, f: WidgetFrame, frames: Map<HomeWidget, WidgetFrame>, m: CustomMetrics, reading: AppEntry?): WidgetEditOverlay.Box {
+        val s = WidgetEditOverlay.STEP_DP
+        val arrows = listOf(
+            WidgetEditOverlay.LEFT to (-s to 0), WidgetEditOverlay.UP to (0 to -s),
+            WidgetEditOverlay.DOWN to (0 to s), WidgetEditOverlay.RIGHT to (s to 0),
+        ).filter { (_, d) ->
+            WidgetFrames.step(frames, w, d.first, d.second, m.bw, m.bh) { o -> minWDp(m, o) to minHDp(m, o, frames.getValue(o).w, reading) } != frames
+        }.map { it.first }
+        val minW = minOf(f.w, minWDp(m, w))
+        val minH = minOf(f.h, minHDp(m, w, f.w, reading))
+        val edges = listOf(WidgetFrames.RIGHT, WidgetFrames.BOTTOM, WidgetFrames.LEFT, WidgetFrames.TOP).map { k ->
+            WidgetFrames.edgeRange(frames, w, k, minW, minH, m.bw, m.bh).let { r -> dp(r.first)..dp(r.last) }
+        }
+        return WidgetEditOverlay.Box(w.ordinal, Rect(dp(f.x), dp(f.y), dp(f.right), dp(f.bottom)), arrows, edges)
+    }
+
+    /**
+     * 직접 배치의 잣대: 위젯 칸 크기(px·dp [bw]·[bh]), 위젯마다 최소 크기와 크기에 따라 달라지는 것(맨 앞 책 표지 상한·책 목록 칸 수).
+     * 상자는 화면 여백 안쪽 [BOX_PAD_DP] 바깥까지(처음 자리), 내용은 상자 안 [BOX_PAD_DP].
+     */
+    private inner class CustomMetrics(val width: Int, val height: Int, val styles: Map<String, WidgetStyle>) {
+        val bw = (width / dpf(1)).toInt()
+        val bh = (height / dpf(1)).toInt()
+        val outer = dp(Ui.MARGIN - BOX_PAD_DP)
+        val grid = prefs.favGrid
+        private val alsoTitleH = pagedHeader(getString(R.string.also_reading), FAV_TITLE_TOP_TRIM_DP) { alsoPaged }.first.layoutParams.height
+        private fun styleOf(w: HomeWidget) = styles[w.key] ?: WidgetStyle()
+        /** 책 목록: 제목 줄 + 선(기본 설정에서 끄면 뺀다) + 표지 위 여백 */
+        val headerH: Int get() = styleOf(HomeWidget.ALSO).let { st ->
+            (if (st.title) alsoTitleH - (if (st.showLine(true)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(true)) dp(1) else 0) + dp(SHELF_CELL_TOP_DP)
+        }
+        /** 자주 쓰는 앱: 제목 줄 + 선(기본 설정에서 끄면 뺀다), 격자 한 줄은 기본 홈과 같은 높이 */
+        fun favHead(st: WidgetStyle = styleOf(HomeWidget.FAV)) =
+            (if (st.title) favHeaderH - favTrim - (if (st.showLine(true)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(true)) dp(1) else 0)
+        val gridRowPx = favRows.listHeightPx(FAV_ROWS) / GRID_ROWS
+
+        fun mainBottom() = maxOf(dp(fieldBottom), dpf(SHADOW_DP + SHADOW_BLUR_DP).toInt() + 1)
+        /** 맨 앞 책 위젯에서 표지 높이 말고 드는 것: 위 여백 · 테두리 · 아래 여백(그림자·색면) */
+        fun mainFrame() = dp(heroPad) + dp(2) + mainBottom()
+        fun mainCapW(boxW: Int): Int = minOf(
+            if (tall) width / 2 - dp(Ui.MARGIN) - dp(MAIN_CENTER_INSET_DP) - dp(2) else Int.MAX_VALUE, mainMaxW(),
+            ((boxW - 2 * dp(BOX_PAD_DP)) * MAIN_COVER_RATIO).toInt(),
+        )
+        fun need(reading: AppEntry?, level: MainLevel, capW: Int) = frameText { mainNeedHeight(reading, level, capW) }
+
+        /** 함께 읽는 책 위젯: 상자 폭 [boxW] 에 드는 칸 수, 2줄까지, 글자는 위젯에서 고른 단계 [level]([WidgetStyle.shelfText]) 하나 */
+        fun shelf(boxW: Int, level: Int): HomeLayout.Shelf {
+            val inner = boxW - 2 * dp(BOX_PAD_DP)
+            val gap = dp(SHELF_COVER_GAP_DP)
+            val cols = (SHELF_MAX_COLS downTo 1).firstOrNull { n -> (inner - (n - 1) * gap) / n - dp(2) >= dp(ALSO_CELL_BIG_MIN_DP) } ?: 1
+            return HomeLayout.Shelf(
+                headerH = headerH, innerW = inner, colGap = gap, texts = listOf(shelfTexts(inner)[level]), startText = 0, cols = cols,
+                capW = Int.MAX_VALUE, minW = dp(SHELF_COVER_MIN_DP), rowGap = dp(LIB_ROW_GAP_DP), maxRows = 2,
+            )
+        }
+
+        /** 가장 좁은 너비(dp): 맨 앞 책(표지 + 글자 칸) · 책 목록(표지 한 칸) · 자주 쓰는 앱 · 통계 */
+        fun minWDp(w: HomeWidget) = when (w) {
+            HomeWidget.MAIN -> MAIN_MIN_W_DP
+            HomeWidget.ALSO -> ALSO_MIN_W_DP
+            HomeWidget.FAV -> FAV_MIN_W_DP
+            HomeWidget.GRASS -> GRASS_MIN_W_DP
+            in HomeWidget.PHOTOS -> PHOTO_MIN_DP
+            else -> STAT_MIN_W_DP
+        }
+
+        /** 가장 낮은 높이(px): 맨 앞 책은 가장 줄인 글자가 드는 높이, 책 목록은 가장 작은 표지 한 줄, 자주 쓰는 앱은 한 줄 */
+        fun minH(w: HomeWidget, boxW: Int, reading: AppEntry?): Int = when (w) {
+            HomeWidget.MAIN -> mainFrame() + need(reading, MAIN_MIN, mainCapW(boxW))
+            HomeWidget.ALSO -> headerH + dp(SHELF_COVER_MIN_DP) * 3 / 2 + dp(2) + shelf(boxW, styleOf(HomeWidget.ALSO).shelfText).texts.single()
+            // 격자에 앱 이름이 없으면 아이콘 한 줄(가장 작은 아이콘 + 위아래 여백)까지 줄인다(이름 칸 몫까지 남아 더 줄지 않았다, 2026-12-17)
+            HomeWidget.FAV -> favHead() + if (!grid) favRows.listHeightPx(1) else if (!gridNames) dp(GRID_ICON_MIN_DP + 2 * GRID_OUTER_DP) else gridRowPx
+            in HomeWidget.PHOTOS -> dp(PHOTO_MIN_DP)
+            HomeWidget.GRASS -> StatWidget.grassMinHeight(this@HomeActivity)
+            else -> dp(StatWidget.MIN_DP)
+        }
+
+        /** [minH] 를 [WidgetFrames.STEP] 단위 dp 로 올림 */
+        fun minHDp(w: HomeWidget, boxWDp: Int, reading: AppEntry?): Int {
+            val d = Math.ceil(minH(w, dp(boxWDp), reading) / dpf(1).toDouble()).toInt()
+            return (d + WidgetFrames.STEP - 1) / WidgetFrames.STEP * WidgetFrames.STEP
+        }
+    }
+
+    /**
+     * 처음 자리(정한 것이 없을 때, `기본 배치로 되돌리기`): 시계 · 상태 / 맨 앞 책 / 최근 7일 / 함께 읽는 책 / 자주 쓰는 앱을 위에서부터(시계 · 상태와 맨 앞 책은 붙여) 사이 10dp 로.
+     * 통계 96dp, 자주 쓰는 앱은 지금 줄 수 높이, 맨 앞 책과 함께 읽는 책은 남는 높이를 기본 모양처럼 나눈다([HomeLayout]).
+     */
+    private fun defaultFrames(m: CustomMetrics, reading: AppEntry?): Map<HomeWidget, WidgetFrame> {
+        val gapDp = WIDGET_GAP_DP
+        val gap = dp(gapDp)
+        val boxW = m.width - 2 * m.outer
+        val statH = dp(StatWidget.HEIGHT_DP)
+        val favH = favHeight(m.grid)
+        // 상단 위젯은 기본 모양의 상단 높이(맨 앞 책과 붙인다)
+        val topH = topBarDp
+        val flex = m.height - dp(topH) - statH - favH - 3 * gap
+        val capW = m.mainCapW(boxW)
+        val shelf = m.shelf(boxW, styleOf(HomeWidget.ALSO).shelfText)
+        fun plan(level: MainLevel) = HomeLayout.split(HomeLayout.Input(flex - dp(heroPad) - m.mainBottom() + 2 * gap, gap,
+            HomeLayout.Main(m.need(reading, level, capW), capW, minOf(capW, mainMaxW()) * 3 / 2), shelf))
+        var p = plan(MAIN_NORMAL)
+        if (p.rows == 0 || p.text > shelf.startText) plan(MAIN_MIN).let { t -> if (t.rows > 0 && (p.rows == 0 || t.text < p.text)) p = t }
+        val mainH = maxOf(m.minH(HomeWidget.MAIN, boxW, reading), m.mainFrame() + p.mainBoxH)
+        fun d(px: Int) = Math.round(px / dpf(1))
+        val x = d(m.outer)
+        val w = m.bw - 2 * x
+        val y1 = topH + d(mainH) + gapDp
+        val y2 = y1 + d(statH) + gapDp
+        val y3 = m.bh - d(favH)
+        val alsoH = y3 - gapDp - y2
+        return linkedMapOf(
+            HomeWidget.TOP to WidgetFrame(x, 0, w, topH),
+            HomeWidget.MAIN to WidgetFrame(x, topH, w, d(mainH)),
+            HomeWidget.STREAK to WidgetFrame(x, y1, w, d(statH)),
+            HomeWidget.FAV to WidgetFrame(x, y3, w, d(favH)),
+        ).apply {
+            // 함께 읽는 책은 남는 높이가 그 최소만큼 될 때만(책이 한 권이면 맨 앞 책이 다 차지해 1dp 짜리 보이지 않는 위젯이 생겨 다른 위젯을 막았다, 2026-12-17)
+            if (alsoH >= minHDp(m, HomeWidget.ALSO, w, reading)) put(HomeWidget.ALSO, WidgetFrame(x, y2, w, alsoH))
+        }
+    }
+
+    /**
+     * 기본 모양의 상단 높이(dp, [WidgetFrames.STEP] 으로 올림): 상단 위젯의 처음·최소 높이. 편집 층이 물을 때마다 뷰를 만들어 재지 않게
+     * 한 번만(높이는 글자 100% 로 고정이라 바뀌지 않는다)
+     */
+    private val topBarDp: Int by lazy {
+        val bar = TopBarView(this).apply { compactBottom = true }
+        bar.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val d = Math.ceil(bar.measuredHeight / dpf(1).toDouble()).toInt()
+        (d + WidgetFrames.STEP - 1) / WidgetFrames.STEP * WidgetFrames.STEP
+    }
+
+    /** 편집 중 자리가 바뀌었다(같으면 아무것도 안 함) */
+    private fun editFrames(f: Map<HomeWidget, WidgetFrame>) {
+        val e = editing ?: return
+        if (f == e.frames) return
+        e.frames = f
+        editChanged()
+    }
+
+    /** 고른 위젯의 변 [edge] 를 [byDp] 만큼(오른쪽·아래로 +): 최소 밑으로, 다른 위젯·칸 밖으로는 가지 않는다(끝은 딱 붙는다) */
+    private fun resizeSelected(edge: Int, byDp: Int) {
+        val e = editing ?: return
+        val w = e.selected ?: return
+        val m = customMetrics ?: return
+        val frames = e.frames ?: return
+        val f = frames[w] ?: return
+        editFrames(WidgetFrames.resizeEdge(frames, w, edge, byDp, minWDp(m, w), minHDp(m, w, f.w, null), m.bw, m.bh))
+    }
+
+    /** 홈 편집을 연다(직접 세로 홈만): 하단 줄을 편집 단추로 바꾸고 위젯 위에 편집 층을 덮는다 */
+    private fun startEdit() {
+        if (!custom || editing != null) return
+        editing = EditState(prefs.homeFrames, prefs.homeStyles, prefs.showStatusBar, favLook())
+        footerMain.visibility = View.INVISIBLE
+        editBar.visibility = View.VISIBLE
+        renderEditBar()
+        shownHero = null
+        refresh()
+    }
+
+    /** 편집을 닫는다. [save] 면 자리·꾸미기를 저장하고, 아니면 편집 중 바꾼 기기 상단 바를 되돌린다. */
+    private fun endEdit(save: Boolean) {
+        val e = editing ?: return
+        editing = null
+        if (save) {
+            e.frames?.let { prefs.homeFrames = it }
+            prefs.homeStyles = e.styles
+            val frames = e.frames ?: prefs.homeFrames
+            WidgetPhoto.dropBackgrounds(this, e.styles.filter { (k, st) -> st.image && (frames == null || HomeWidget.of(k) in frames) }.keys)
+            // 뺀 사진 위젯의 사진도 지운다(같은 자리에 새로 넣으면 빈 사진부터)
+            frames?.let { WidgetPhoto.dropPhotos(this, it.keys) }
+        } else {
+            if (prefs.showStatusBar != e.statusBar) { prefs.showStatusBar = e.statusBar; applyStatusBar() }
+            setFavLook(e.fav)
+            WidgetPhoto.dropBackgrounds(this, prefs.homeStyles.filterValues { it.image }.keys)
+            // 처음 배치(저장된 자리 없음)에는 사진 위젯이 없다
+            WidgetPhoto.dropPhotos(this, prefs.homeFrames?.keys.orEmpty())
+        }
+        editBar.visibility = View.GONE
+        footerMain.visibility = View.VISIBLE
+        shownHero = null
+        refresh()
+    }
+
+    /** 미리 보기를 켜고 끈다: 켜면 편집 층·단추 줄을 거두고 원래 하단 줄을 보인다 */
+    private fun setPreview(on: Boolean) {
+        val e = editing ?: return
+        if (e.preview == on) return
+        e.preview = on
+        e.selected = null
+        e.handle = null
+        editBar.visibility = if (on) View.GONE else View.VISIBLE
+        footerMain.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        renderEditBar()
+        shownHero = null
+        refresh()
+    }
+
+    /** 자리·꾸미기가 바뀌었다: 위젯을 다시 그리고 단추 줄을 맞춘다 */
+    private fun editChanged() {
+        renderEditBar()
+        shownHero = null
+        refresh()
+    }
+
+    /** 고른 것만 바뀌었다: 편집 층과 단추 줄만 다시 그린다 */
+    private fun editPicked() {
+        val e = editing ?: return
+        editOverlay?.apply {
+            selected = e.selected?.ordinal
+            picked = e.handle
+            sizing = e.sizing
+            invalidate()
+        }
+        renderEditBar()
+    }
+
+    /**
+     * 편집 중 하단 줄: 아무것도 고르지 않았으면 `+ 위젯 · 상단 · 미리 보기 · 취소 · 완료`, 위젯을 골랐으면 `빼기 · 확인`(옮기기는 화살표·끌기),
+     * 크기 손잡이를 골랐으면 `◀ · ▶`(높이는 `▲ · ▼`, 누를 때마다 10dp. 크기 글자는 보이지 않는다) `· 확인`.
+     */
+    private fun renderEditBar() {
+        val e = editing ?: return
+        editBar.removeAllViews()
+        fun button(label: String, bold: Boolean = false, action: () -> Unit) {
+            editBar.addView(text(label, 16f, if (bold) Ui.bold else Ui.regular, Ui.BLACK).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { action() }
+            }, lp(0, MATCH, 1f))
+        }
+        val sel = e.selected
+        val k = e.handle
+        val step = WidgetEditOverlay.STEP_DP
+        when {
+            sel != null && k != null -> {
+                val wide = k == WidgetEditOverlay.EDGE_RIGHT || k == WidgetEditOverlay.EDGE_LEFT
+                button(if (wide) "◀" else "▲") { resizeSelected(k, -step) }
+                button(if (wide) "▶" else "▼") { resizeSelected(k, step) }
+                button(getString(R.string.widget_ok), bold = true) { e.handle = null; editPicked() }
+            }
+            // 옮기기 · 크기 중 하나만 위젯에 보인다(지금 것은 굵게), 편집(꾸미기) · 삭제
+            sel != null -> {
+                button(getString(R.string.widget_mode_move), bold = !e.sizing) { if (e.sizing) { e.sizing = false; editPicked() } }
+                button(getString(R.string.widget_mode_size), bold = e.sizing) { if (!e.sizing) { e.sizing = true; editPicked() } }
+                button(getString(R.string.widget_edit)) { styleSheet(sel) }
+                button(getString(R.string.widget_delete)) { confirmRemove(sel) }
+                button(getString(R.string.widget_ok), bold = true) { e.selected = null; editPicked() }
+            }
+            else -> {
+                button(getString(R.string.widget_add)) { addWidgetSheet() }
+                button(getString(R.string.widget_top)) { topSheet() }
+                button(getString(R.string.widget_preview)) { setPreview(true) }
+                button(getString(R.string.cancel)) { endEdit(save = false) }
+                button(getString(R.string.widget_done), bold = true) { endEdit(save = true) }
+            }
+        }
+    }
+
+    /** 위젯 지우기 아이콘: 묻고 나서 뺀다 */
+    private fun confirmRemove(w: HomeWidget) {
+        Sheet(this).header(getString(R.string.widget_remove_title, getString(w.label)))
+            .footer(getString(R.string.cancel)) {}
+            .done(getString(R.string.widget_delete)) { removeWidget(w) }
+            .show()
+    }
+
+    /** 위젯을 홈에서 뺀다(다른 위젯은 그대로) */
+    private fun removeWidget(w: HomeWidget) {
+        val e = editing ?: return
+        e.frames = e.frames?.minus(w)
+        if (e.selected == w) { e.selected = null; e.handle = null }
+        editChanged()
+    }
+
+    /** `+ 위젯`: 홈에 없는 위젯(누르면 위에서부터 처음 드는 빈 곳에 넣고 고른다)과 맨 아래 `기본 배치로 되돌리기` */
+    private fun addWidgetSheet() {
+        val e = editing ?: return
+        val m = customMetrics ?: return
+        val frames = e.frames ?: return
+        // 위젯 종류마다 한 칸(사진은 여섯 자리를 한 칸으로, 비어 있는 첫 자리에 넣는다). 넣을 수 없는(홈에 있는·사진 여섯 개) 칸은 흐리게 뒤로(2026-12-17 사용자 결정)
+        val kinds = HomeWidget.entries.filter { !it.isPhoto || it == HomeWidget.PHOTO }.map { k ->
+            k to if (k.isPhoto) HomeWidget.PHOTOS.firstOrNull { it !in frames } else k.takeIf { it !in frames }
+        }.sortedBy { it.second == null }
+        // 아래 줄 오른쪽은 `닫기` 대신 `취소`(아무것도 넣지 않고 닫는다, 2026-12-17 사용자 결정)
+        val sheet = Sheet(this).header(getString(R.string.widget_add_title)).done(getString(R.string.cancel)) {}
+        var dialog: android.app.Dialog? = null
+        fun add(w: HomeWidget) {
+            val x0 = Math.round(m.outer / dpf(1))
+            val minW = minWDp(m, w)
+            // 처음 크기: 여백 안 폭 전체(안 되면 가장 좁게), 높이는 통계 96dp · 자주 쓰는 앱 지금 줄 수 · 나머지는 최소
+            val full = m.bw - 2 * x0
+            val minH = minHDp(m, w, full, null)
+            val h = startHeightDp(m, w, minH)
+            val f = WidgetFrames.place(frames, w, full, h, minH, x0, m.bw, m.bh)
+                ?: WidgetFrames.place(frames, w, minW, maxOf(h, minHDp(m, w, minW, null)), minHDp(m, w, minW, null), x0, m.bw, m.bh)
+            if (f == null) {
+                android.widget.Toast.makeText(this, R.string.widget_no_room, android.widget.Toast.LENGTH_LONG).show()
+                return
+            }
+            e.frames = frames + (w to f)
+            e.selected = w
+            e.handle = null
+            editChanged()
+            // 사진이 아직 없으면 바로 고르게
+            if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w))) pickPhoto(w)
+        }
+        // 그림 칸으로 한 줄에 셋(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
+        sheet.note(vbox().apply {
+            setPadding(0, dp(4), 0, 0)
+            val lines = kinds.chunked(ADD_COLUMNS)
+            lines.forEachIndexed { li, line ->
+                addView(hbox().apply {
+                    for (i in 0 until ADD_COLUMNS) {
+                        val cell = line.getOrNull(i)
+                        // 빈 칸은 Space(높이 0): 빈 View 는 높이를 모를 때 화면 높이를 다 차지해 아래 `취소` 가 밀려 안 보였다
+                        addView(if (cell == null) android.widget.Space(context) else vbox().apply {
+                            val (kind, target) = cell
+                            addView(WidgetThumb(context, kind, target != null), lp(MATCH, WRAP))
+                            addView(text(getString(kind.label), 16f, color = if (target != null) Ui.BLACK else Ui.LIGHT_GRAY).apply {
+                                gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                            }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+                            contentDescription = getString(kind.label)
+                            isEnabled = target != null
+                            if (target != null) setOnClickListener { dialog?.dismiss(); add(target) }
+                        }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(ADD_GAP_DP) })
+                    }
+                }, lp(MATCH, WRAP).apply { if (li < lines.lastIndex) bottomMargin = dp(14) })
+            }
+        })
+        sheet.item(getString(R.string.widget_default)) {
+            e.frames = null
+            e.styles = emptyMap()
+            e.selected = null
+            e.handle = null
+            editChanged()
+        }
+        dialog = sheet.show()
+    }
+
+    /** 위젯을 넣을 때 처음 높이(dp): 통계 96dp · 자주 쓰는 앱 지금 줄 수 · 나머지는 최소 [minH] */
+    private fun startHeightDp(m: CustomMetrics, w: HomeWidget, minH: Int): Int = maxOf(minH, when (w) {
+        HomeWidget.FAV -> Math.round(favHeight(m.grid) / dpf(1))
+        HomeWidget.STREAK -> StatWidget.HEIGHT_DP
+        HomeWidget.GRASS -> StatWidget.GRASS_HEIGHT_DP
+        in HomeWidget.PHOTOS -> PHOTO_HEIGHT_DP
+        HomeWidget.TOP -> topBarDp
+        else -> minH
+    })
+
+    /** 보일 자리 글자: 가운데 그대로면 `가운데`, 아니면 `직접`(확대했으면 `직접 · 150%`) */
+    private fun focusName(f: PhotoFocus): String = when {
+        f == PhotoFocus() -> getString(R.string.photo_frame_centered)
+        f.zoom == 100 -> getString(R.string.photo_frame_custom)
+        else -> getString(R.string.photo_frame_custom) + " · " + f.zoom + "%"
+    }
+
+    /**
+     * 위젯 [w] 사진의 틀 옮기기 화면([PhotoFrame]): 사진 위젯은 그 사진(내용 칸 비율), 다른 위젯은 배경 사진(위젯 상자 비율).
+     * 확인하면 그 위젯 꾸미기의 보일 자리([WidgetStyle.focus])를 바꾼다.
+     */
+    private fun openFrame(w: HomeWidget) {
+        val e = editing ?: return
+        val f = e.frames?.get(w) ?: return
+        val st = e.styles[w.key] ?: WidgetStyle()
+        val photo = w.isPhoto
+        val bw = if (photo) f.w - st.padLeft - st.padRight else f.w
+        val bh = if (photo) f.h - st.padTop - st.padBottom else f.h
+        if (bw <= 0 || bh <= 0) return
+        val file = java.io.File(Storage.of(this).filesDir, if (photo) WidgetPhoto.fileOf(w) else WidgetPhoto.background(w.key))
+        if (!file.isFile) return
+        PhotoFrame.show(this, getString(w.label) + " · " + getString(R.string.photo_frame_title), file, bw.toFloat() / bh, st.focus, Palette.current.color) { focus ->
+            val now = e.styles[w.key] ?: WidgetStyle()
+            e.styles = e.styles + (w.key to now.copy(focus = focus))
+            editChanged()
+        }
+    }
+
+    /** 사진을 고르는 사진 위젯([pickPhoto] → [onActivityResult]) */
+    private var pickPhotoFor: HomeWidget = HomeWidget.PHOTO
+
+    /** 사진 위젯 [w] 의 사진을 고른다([PickImage.chooser]). 결과는 [onActivityResult]. */
+    private fun pickPhoto(w: HomeWidget) {
+        pickPhotoFor = w
+        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_PHOTO) }.isFailure)
+            android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** 배경 사진을 고르는 위젯([pickBackground] → [onActivityResult]) */
+    private var pickBgFor: HomeWidget? = null
+
+    /** 위젯 [w] 의 배경 사진을 고른다. 고르면 그 위젯 꾸미기의 배경 사진을 켠다. */
+    private fun pickBackground(w: HomeWidget) {
+        pickBgFor = w
+        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_BG) }.isFailure)
+            android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("사진 고르기 결과")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_PHOTO && requestCode != PICK_BG) return
+        val uri = PickImage.uri(data) ?: return
+        val bgFor = pickBgFor.takeIf { requestCode == PICK_BG }
+        val name = bgFor?.let { WidgetPhoto.background(it.key) } ?: WidgetPhoto.fileOf(pickPhotoFor)
+        Bg.run({ WidgetPhoto.save(this, uri, name) }) { result ->
+            if (result.isFailure) android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+            val e = editing
+            // 새 사진은 가운데부터, 고른 뒤 바로 틀 옮기기 화면
+            val w = bgFor ?: pickPhotoFor
+            if (result.isSuccess && e != null) e.styles = e.styles + (w.key to (e.styles[w.key] ?: WidgetStyle()).let { if (bgFor != null) it.copy(image = true) else it }.copy(focus = PhotoFocus()))
+            shownHero = null
+            refresh()
+            if (result.isSuccess && e != null) openFrame(w)
+        }
+    }
+
+    /**
+     * 위젯의 연필(꾸미기, 모든 위젯이 같은 메뉴 [WidgetBox]): 한 쪽에 `테두리` 체크와 항목마다 지금 값(누르면 고르는 메뉴, 고르면 이 메뉴로 돌아온다).
+     * 고르면 바로 홈에 맞춘다. `취소` 는 이 메뉴를 처음 열 때([before])로 되돌린다(고른 사진 파일은 그대로).
+     */
+    /**
+     * 자주 쓰는 앱 위젯 메뉴의 `앱` 묶음: 아이콘 크기 · 칸(격자 한 줄 앱 수, − · +) / 앱 이름(켜짐 · 꺼짐, 격자만) · 보기(목록 · 아이콘). 보기를 바꾸면 항목이 달라져 [reopen] 으로 메뉴를 다시 연다.
+     */
+    private fun favItems(sheet: Sheet, w: HomeWidget, reopen: () -> Unit) {
+        val e = editing ?: return
+        fun st() = e.styles[w.key] ?: WidgetStyle()
+        // 줄 수는 위젯 높이에 드는 만큼(따로 정하지 않는다, 2026-12-17 사용자 결정)
+        val sizes = WidgetStyle.ICON_SIZES
+        sheet.stepper(getString(R.string.widget_fav_icon), Sheet.Steps(
+            now = { st().icon.let { if (it == 0) getString(R.string.widget_auto) else "${it}dp" } },
+            can = { d -> sizes.indexOf(st().icon).coerceAtLeast(0) + d in sizes.indices },
+            by = { d -> e.styles = e.styles + (w.key to st().copy(icon = sizes[sizes.indexOf(st().icon).coerceAtLeast(0) + d])); editChanged() },
+        ), heading = getString(R.string.widget_fav_heading))
+        if (prefs.favGrid) {
+            val cols = HomePrefs.FAV_COLUMNS
+            sheet.stepper(getString(R.string.fav_columns), Sheet.Steps(
+                now = { "${prefs.favColumns}" },
+                can = { d -> cols.indexOf(prefs.favColumns) + d in cols.indices },
+                by = { d -> setFavLook(favLook().copy(columns = cols[cols.indexOf(prefs.favColumns) + d])) },
+            ))
+            fun names() = getString(if (prefs.favNames) R.string.on else R.string.off)
+            sheet.item(getString(R.string.fav_names), right = names(), stay = ::names) { setFavLook(favLook().copy(names = !prefs.favNames)) }
+        }
+        sheet.item(getString(R.string.fav_view), right = getString(if (prefs.favGrid) R.string.widget_fav_icons else R.string.fav_view_list)) {
+            setFavLook(favLook().copy(grid = !prefs.favGrid))
+            reopen()
+        }
+    }
+
+    private fun favFit(boxH: Int, m: CustomMetrics, st: WidgetStyle): Int =
+        if (m.grid) maxOf(1, (boxH - m.favHead(st)) / m.gridRowPx)
+        else maxOf(1, (1..FAV_MAX_ROWS).lastOrNull { favRows.listHeightPx(it) <= boxH - m.favHead(st) } ?: 1)
+
+    private fun styleSheet(
+        w: HomeWidget, before: WidgetStyle? = editing?.styles?.get(w.key), beforeFrame: WidgetFrame? = editing?.frames?.get(w),
+        beforeFav: FavLook = favLook(), common: Boolean = false,
+    ) {
+        val e = editing ?: return
+        val st = e.styles[w.key] ?: WidgetStyle()
+        /** 지금 꾸미기(메뉴 안에서 체크를 바꿨을 수 있다) */
+        fun now() = e.styles[w.key] ?: WidgetStyle()
+        fun set(v: WidgetStyle) {
+            e.styles = e.styles + (w.key to v)
+            // 여백을 늘려 내용이 최소보다 작아지면 위젯을 그만큼 키운다(오른쪽·아래로, 이웃 위젯·칸 끝까지)
+            val m = customMetrics
+            val frames = e.frames
+            val f = frames?.get(w)
+            if (m != null && frames != null && f != null) {
+                var r = WidgetFrames.resizeEdge(frames, w, WidgetFrames.RIGHT, maxOf(0, minWDp(m, w) - f.w), minWDp(m, w), 0, m.bw, m.bh)
+                val g = r[w] ?: f
+                r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(m, w, g.w, null) - g.h), 0, minHDp(m, w, g.w, null), m.bw, m.bh)
+                e.frames = r
+            }
+            editChanged()
+        }
+        fun pct(v: Int) = if (v == 0) getString(R.string.widget_fill_none) else "$v%"
+        fun pad(p: Int) = "${p}dp"
+        val fills = listOfNotNull(
+            WidgetStyle.FILL_NONE to R.string.widget_fill_none, WidgetStyle.FILL_LIGHT to R.string.widget_fill_light,
+            WidgetStyle.FILL_GRAY to R.string.widget_fill_gray, (WidgetStyle.FILL_THEME to R.string.widget_fill_theme).takeIf { Palette.current.field != null },
+        )
+        fun fillName(f: Int) = getString(fills.firstOrNull { it.first == f }?.second ?: R.string.widget_fill_none)
+        /** 고르는 메뉴: 고르거나 `취소` 하면 이 메뉴로 */
+        fun choose(title: Int, options: List<Pair<String, (WidgetStyle) -> WidgetStyle>>) {
+            val back = { styleSheet(w, before, beforeFrame, beforeFav, common = true) }
+            val sheet = Sheet(this).header(getString(title))
+            val cur = now()
+            options.forEach { (name, change) ->
+                val on = change(cur) == cur
+                sheet.item(name, bold = on, right = if (on) "✓" else null) { if (!on) set(change(now())); back() }
+            }
+            sheet.footer(getString(R.string.cancel)) { back() }
+            sheet.show()
+        }
+        // 취소: 처음 열 때의 꾸미기·자리(여백 때문에 키운 것)·앱 보기로
+        fun cancel() {
+            val frame = e.frames?.get(w)
+            setFavLook(beforeFav)
+            if (e.styles[w.key] == before && frame == beforeFrame) return
+            e.styles = if (before == null) e.styles - w.key else e.styles + (w.key to before)
+            if (beforeFrame != null && frame != null) e.frames = e.frames?.plus(w to beforeFrame)
+            editChanged()
+        }
+        // 모든 위젯이 같은 모양: 위젯 메뉴(두 칸) 맨 위 `기본 설정 ›`(모든 위젯 같은 항목) 아래에 위젯마다 다른 항목(앱 · 표지 · 사진 · 최근 7일 아이콘 · 시계와 상태 줄)
+        if (!common) {
+            val own = Sheet(this).columns().header(getString(w.label))
+            own.item(getString(R.string.widget_style), right = "›") { styleSheet(w, before, beforeFrame, beforeFav, common = true) }
+            if (w == HomeWidget.FAV) favItems(own, w) { styleSheet(w, before, beforeFrame, beforeFav) }
+            if (w == HomeWidget.MAIN || w == HomeWidget.ALSO) {
+                fun shadowName() = getString(if (now().shadow) R.string.widget_bg_photo_on else R.string.widget_fill_none)
+                own.item(getString(R.string.widget_cover_shadow), right = shadowName(), heading = getString(R.string.widget_cover), stay = ::shadowName) {
+                    set(now().copy(shadow = !now().shadow))
+                }
+                if (w == HomeWidget.ALSO) {
+                    // 누를 때마다 전부 → 제목 + 진행률 → 진행률
+                    fun textName() = getString(when (now().shelfText) {
+                        WidgetStyle.SHELF_TITLE_BAR -> R.string.widget_shelf_title_bar
+                        WidgetStyle.SHELF_BAR -> R.string.widget_shelf_bar
+                        else -> R.string.widget_shelf_full
+                    })
+                    own.item(getString(R.string.widget_shelf_text), right = textName(), stay = ::textName) {
+                        set(now().copy(shelfText = (now().shelfText + 1) % 3))
+                    }
+                }
+            }
+            if (w.isPhoto) {
+                own.item(getString(R.string.widget_photo_pick), heading = getString(R.string.widget_photo)) { pickPhoto(w) }
+                if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
+            }
+            if (w == HomeWidget.TOP) {
+                // 시계 · 상태 줄마다 크기(− 100% +, 10% 씩 50 ~ 200%) · 정렬(누를 때마다 왼쪽 → 가운데 → 오른쪽)
+                fun alignName(a: Int) = getString(when (a) {
+                    WidgetStyle.ALIGN_LEFT -> R.string.align_left
+                    WidgetStyle.ALIGN_CENTER -> R.string.align_center
+                    else -> R.string.align_right
+                })
+                fun part(heading: Int, scale: (WidgetStyle) -> Int, align: (WidgetStyle) -> Int, with: (WidgetStyle, Int, Int) -> WidgetStyle) {
+                    own.stepper(getString(R.string.widget_text_size), Sheet.Steps(
+                        now = { "${scale(now())}%" },
+                        can = { d -> scale(now()) + d * WidgetStyle.SCALE_STEP in WidgetStyle.SCALE_MIN..WidgetStyle.SCALE_MAX },
+                        by = { d -> set(with(now(), scale(now()) + d * WidgetStyle.SCALE_STEP, align(now()))) },
+                    ), heading = getString(heading))
+                    fun name() = alignName(align(now()))
+                    own.item(getString(R.string.widget_align), right = name(), stay = ::name) {
+                        set(with(now(), scale(now()), (align(now()) + 1) % 3))
+                    }
+                }
+                part(R.string.widget_clock, { it.clockScale }, { it.clockAlign }) { v, sc, al -> v.copy(clockScale = sc, clockAlign = al) }
+                part(R.string.widget_status_line, { it.statusScale }, { it.statusAlign }) { v, sc, al -> v.copy(statusScale = sc, statusAlign = al) }
+            }
+            if (w == HomeWidget.STREAK) {
+                // 누를 때마다 불꽃 → 고양이 발바닥 → 원(독서 기록의 링)
+                fun markName() = getString(when (now().mark) {
+                    WidgetStyle.MARK_PAW -> R.string.widget_mark_paw
+                    WidgetStyle.MARK_RING -> R.string.widget_mark_ring
+                    else -> R.string.widget_mark_flame
+                })
+                own.item(getString(R.string.widget_mark), right = markName(), heading = getString(R.string.widget_streak), stay = ::markName) {
+                    val marks = WidgetStyle.MARKS
+                    set(now().copy(mark = marks[(marks.indexOf(now().mark) + 1) % marks.size]))
+                }
+            }
+            own.footer(getString(R.string.cancel)) { cancel() }
+            own.done(getString(R.string.widget_ok)) {}
+            own.show()
+            return
+        }
+        // 기본 설정(모든 위젯 같은 항목). 한 칸, 묶음마다 소제목: 테두리(선 · 모서리) / 배경(색 · 사진, 연하게) / 내부 여백(위 · 아래, 왼쪽 · 오른쪽).
+        // 위젯마다 다른 항목이 있으면 `확인` 은 그 메뉴로 돌아간다
+        val sheet = Sheet(this).columns().header(getString(R.string.widget_style))
+        // 제목이 있는 위젯: 제목 · 제목 아래 구분선(누르면 닫지 않고 바뀐다)
+        if (w.hasTitle) {
+            fun onOff(v: Boolean) = getString(if (v) R.string.on else R.string.off)
+            fun titleName() = onOff(now().title)
+            // 제목을 끄면 제목 줄이 통째로 빠져 구분선도 없다(그동안 누르면 아무것도 하지 않는다, 정한 값은 남는다)
+            fun lineName() = onOff(now().showLine(w.lineByDefault))
+            sheet.item(getString(R.string.widget_title), right = titleName(), heading = getString(R.string.widget_title_heading), stay = ::titleName) {
+                set(now().copy(title = !now().title))
+            }
+            sheet.item(getString(R.string.widget_title_line), right = lineName(), stay = ::lineName) {
+                if (now().title) set(now().copy(line = !(now().line ?: w.lineByDefault)))
+            }
+        }
+        // 선은 켬·끔 글자 줄(체크 줄은 항목보다 먼저 그려져 제목 묶음 위로 갔다)
+        fun borderName() = getString(if (now().border) R.string.on else R.string.off)
+        sheet.item(getString(R.string.widget_border_line), right = borderName(), heading = getString(R.string.widget_border), stay = ::borderName) {
+            set(now().copy(border = !now().border))
+        }
+        // 모서리는 각지게 · 둥글게 둘(누르면 닫지 않고 바뀐다)
+        fun cornerName() = getString(if (now().radius > 0) R.string.widget_corner_round else R.string.widget_corner_none)
+        sheet.item(getString(R.string.widget_corner), right = cornerName(), stay = ::cornerName) {
+            set(now().copy(radius = if (now().radius > 0) 0 else WidgetStyle.ROUND))
+        }
+        sheet.item(getString(R.string.widget_bg_color), right = fillName(st.fill), heading = getString(R.string.widget_bg)) {
+            choose(R.string.widget_fill, fills.map { (f, name) -> getString(name) to { v: WidgetStyle -> v.copy(fill = f) } })
+        }
+        sheet.item(getString(R.string.widget_bg_image), right = getString(if (st.image) R.string.widget_bg_photo_on else R.string.widget_fill_none)) {
+            val menu = Sheet(this).header(getString(R.string.widget_bg_photo))
+                .item(getString(R.string.widget_photo_pick)) { pickBackground(w) }
+            if (st.image) menu.item(getString(R.string.widget_bg_photo_remove)) { set(now().copy(image = false)); styleSheet(w, before, beforeFrame, beforeFav, common = true) }
+            menu.footer(getString(R.string.cancel)) { styleSheet(w, before, beforeFrame, beforeFav, common = true) }.show()
+        }
+        sheet.item(getString(R.string.widget_bg_fade), right = pct(st.fade)) {
+            choose(R.string.widget_bg_fade_title, WidgetStyle.FADES.map { f -> pct(f) to { v: WidgetStyle -> v.copy(fade = f) } })
+        }
+        // 배경 사진의 보일 자리(사진 위젯은 위젯 메뉴의 사진 보일 자리와 같은 값이라 여기 두지 않는다)
+        if (st.image && !w.isPhoto) sheet.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
+        listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(
+            Triple(R.string.widget_pad_top, { it.padTop }, { v, p -> v.copy(padTop = p) }),
+            Triple(R.string.widget_pad_bottom, { it.padBottom }, { v, p -> v.copy(padBottom = p) }),
+            Triple(R.string.widget_pad_left, { it.padLeft }, { v, p -> v.copy(padLeft = p) }),
+            Triple(R.string.widget_pad_right, { it.padRight }, { v, p -> v.copy(padRight = p) }),
+        ).forEachIndexed { k, (name, get, put) ->
+            // 칸 안 `−  값  +` 로 10dp 씩(메뉴를 닫지 않는다)
+            val steps = Sheet.Steps(
+                now = { pad(get(now())) },
+                can = { d -> (get(now()) + d * WidgetFrames.STEP) in 0..WidgetStyle.PADS.last() },
+                by = { d -> set(put(now(), get(now()) + d * WidgetFrames.STEP)) },
+            )
+            sheet.stepper(getString(name), steps, heading = getString(R.string.widget_pad).takeIf { k == 0 })
+        }
+        sheet.footer(getString(R.string.cancel)) { cancel() }
+        // `확인`·뒤로 가기는 바꾼 것을 둔 채 위젯 메뉴로
+        sheet.done(getString(R.string.widget_ok)) { styleSheet(w, before, beforeFrame, beforeFav) }
+        sheet.onBack { styleSheet(w, before, beforeFrame, beforeFav) }
+        sheet.show()
+    }
+
+    /** `상단`: 홈 시계 / 기기 상단 바(설정 › 화면 › 기기 상단 바와 같은 값, 모든 화면에 적용). 고르면 바로 홈에 맞춘다. */
+    private fun topSheet() {
+        val on = prefs.showStatusBar
+        fun pick(show: Boolean) {
+            if (prefs.showStatusBar == show) return
+            prefs.showStatusBar = show
+            applyStatusBar()
+        }
+        Sheet(this).header(getString(R.string.widget_top), getString(R.string.widget_top_hint))
+            .item(getString(R.string.widget_top_clock), bold = !on, right = if (!on) "✓" else null) { pick(false) }
+            .item(getString(R.string.status_bar), bold = on, right = if (on) "✓" else null) { pick(true) }
+            .show()
+    }
+
     private fun buildHeroIn(books: List<ShelfBook>, reading: AppEntry?) {
         hero.removeAllViews()
         mainLevel = MAIN_NORMAL
         alsoView = null
         fillAlso = null
-        val style = homeStyle
+        // 직접 배치는 세로 홈만이다(가로 홈은 기본 모양으로)
+        val style = if (homeStyle == HomeStyle.CUSTOM) HomeStyle.BASIC else homeStyle
         // 책이 없으면 어느 모양이든 같은 스켈레톤, 한 권이고 `크게`([HomePrefs.oneBookBig])면 맨 앞 책을 크게(서재는 그대로 책 목록).
         // 둘 다 책 목록 없이 맨 앞 책이 책 자리를 다 채우지 않고 자주 쓰는 앱 위를 [NO_ALSO_GAP_DP] 비운다
         val solo = books.isEmpty() || (books.size == 1 && prefs.oneBookBig && style != HomeStyle.LIBRARY)
@@ -1010,7 +1967,8 @@ class HomeActivity : EinkActivity() {
         if (side) return hbox().apply {
             gravity = Gravity.TOP
             clipChildren = false
-            val w = minOf(cellW / 2, (rowH - dp(2)) * 2 / 3)
+            // 홈 `직접` 은 위젯 안에 표지 아래 그림자 자리를 남긴다(칸 높이 가득 표지면 그림자가 위젯 밖으로 나왔다)
+            val w = minOf(cellW / 2, (rowH - dp(2) - (if (custom) dp(SIDE_SHADOW_DP) else 0)) * 2 / 3)
             addView(taggedCover(book, w), lp(w + dp(2), w * 3 / 2 + dp(2)))
             addView(FitColumn(context).apply {
                 if (text <= 1) addView(line(book.title, 16f, Ui.bold).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
@@ -1068,7 +2026,7 @@ class HomeActivity : EinkActivity() {
                 headerH = headerH, innerW = inner, colGap = shelfGap, texts = texts, startText = 2, cols = mostCols(dp(COVER_WIDE_CELL_DP)),
                 rowGap = dp(COVER_ROW_GAP_DP), maxRows = COVER_MAX_ROWS, capW = dp(COVER_ALSO_MAX_DP), minW = dp(COVER_ALSO_MIN_DP), ratio = COVER_RATIO,
             )
-            HomeStyle.BASIC -> HomeLayout.Shelf(
+            HomeStyle.BASIC, HomeStyle.CUSTOM -> HomeLayout.Shelf(
                 headerH = headerH, innerW = inner, colGap = shelfGap, texts = texts, startText = 0, cols = fourCols,
                 capW = Int.MAX_VALUE, minW = dp(SHELF_COVER_MIN_DP),
                 // 두 표지가 상한이라 많이 남으면(바형) 한 줄 더(빈 간격 없이 위젯으로 채운다)
@@ -1093,31 +2051,43 @@ class HomeActivity : EinkActivity() {
             val tight = plan(MAIN_MIN)
             plan = if (tight.rows > 0 && (plan.rows == 0 || tight.text < plan.text)) tight else plan(MAIN_NORMAL)
         }
-        // 표지 아래 글자 칸: 100% 로 잰 높이 + 위젯 안에 남는 높이(줄마다)
-        val textH = texts[plan.text] + plan.spare / maxOf(plan.rows, 1)
-        // 옆 글자는 표지 아래에 글자가 들어갈 공간이 없을 때만: 지금 글자 크기의 글자 칸이 이 칸(위젯 안에 남는 높이 포함)보다 높으면
-        // (칸이 넓어야 해 4칸이면 3칸. 글자 크기만 보고 바꾸지 않는다, 바형 비우즈에서 아래가 비었는데 옆으로 갔다, 2026-12-04 사용자 결정)
-        val side = shelfTexts(inner, now = true)[plan.text] > textH
-        val cols = if (side && plan.cols > ALSO_COLS) plan.cols - 1 else plan.cols
         val list = if (library) books else books.drop(1)
-        val perPage = cols * maxOf(plan.rows, 1)
-        val pages = if (plan.rows == 0) emptyList() else list.chunked(perPage)
-        setPages(list, pages.size, perPage)
+        val shelfView = shelfWidget(list, plan, shelf, title, texts, inner)
         return vbox().apply {
             // 상단 바로 아래(상단·하단 줄과는 간격을 두지 않는다, 2026-12-03 사용자 결정). 위젯 안 위 여백 [heroPad] 는 둔다
             // (컬러면 색면 안에서 표지가 상단에 붙어 보였다, 같은 날)
             if (!library) addView(mainBook(books.first(), reading, plan.mainW, plan.mainBoxH).apply { setPadding(paddingLeft, dp(heroPad), paddingRight, mainBottom) }.widget(), lp(MATCH, WRAP))
-            if (pages.isEmpty()) return@apply
-            // 위젯 사이 간격은 위젯 바깥(여백)에. 구역 제목은 책 목록 위젯의 맨 위(늘 그린다. 키운 글자는 위 간격으로 자란다, 10dp 라 표지에 닿지 않는다)
-            val (header, pageText) = pagedHeader(title, headerTop) { alsoPaged }
-            addView(shelfSection(header, pageText, pages, cols, plan.rows, shelf.colGap,
-                rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap) { book ->
-                shelfCell(book, plan.coverW, plan.text, textH, side, shelf.cellW(cols) + dp(2))
-            }.widget(), lp(MATCH, WRAP).apply {
-                topMargin = plan.gapAbove
-                bottomMargin = plan.gapBelow
-            })
+            // 위젯 사이 간격은 위젯 바깥(여백)에
+            shelfView?.let { addView(it, lp(MATCH, WRAP).apply { topMargin = plan.gapAbove; bottomMargin = plan.gapBelow }) }
         }
+    }
+
+    /**
+     * 책 목록 위젯([plan] 대로, 책 [list] 를 쪽으로 나눔). 쪽을 적어 두고([setPages]) 줄이 없으면 null.
+     * 구역 제목은 위젯의 맨 위(늘 그린다. 키운 글자는 위 간격으로 자란다, 10dp 라 표지에 닿지 않는다).
+     */
+    private fun shelfWidget(
+        list: List<ShelfBook>, plan: HomeLayout.Plan, shelf: HomeLayout.Shelf, title: String, texts: List<Int>, inner: Int, level: Int? = null,
+    ): View? {
+        // 표지 아래 글자 칸: 100% 로 잰 높이 + 위젯 안에 남는 높이(줄마다)
+        val textH = texts[plan.text] + plan.spare / maxOf(plan.rows, 1)
+        // 옆 글자는 표지 아래에 글자가 들어갈 공간이 없을 때만: 지금 글자 크기의 글자 칸이 이 칸(위젯 안에 남는 높이 포함)보다 높으면
+        // (칸이 넓어야 해 4칸이면 3칸. 글자 크기만 보고 바꾸지 않는다, 바형 비우즈에서 아래가 비었는데 옆으로 갔다, 2026-12-04 사용자 결정)
+        // 홈 `직접` 은 위젯에서 고른 글자 단계 [level](전부 · 제목 + 진행률 · 진행률, [texts] 는 그 단계 하나)이고, 제목이 있는 단계에서
+        // 위젯이 낮아 표지가 칸 폭의 반도 안 되면 글자를 옆에(제목이 표지 폭에서 `채식…` 으로 잘렸다, 2026-12-17 사용자 결정)
+        val textLevel = level ?: plan.text
+        val tight = level != null && level != WidgetStyle.SHELF_BAR && (plan.coverW + dp(2)) * 2 <= shelf.cellW(plan.cols)
+        val side = textLevel != WidgetStyle.SHELF_BAR && (tight || shelfTexts(inner, now = true)[textLevel] > textH)
+        val cols = if (side && plan.cols > ALSO_COLS) plan.cols - 1 else plan.cols
+        val perPage = cols * maxOf(plan.rows, 1)
+        val pages = if (plan.rows == 0) emptyList() else list.chunked(perPage)
+        setPages(list, pages.size, perPage)
+        if (pages.isEmpty()) return null
+        val (header, pageText) = pagedHeader(title, FAV_TITLE_TOP_TRIM_DP) { alsoPaged }
+        return shelfSection(header, pageText, pages, cols, plan.rows, shelf.colGap,
+            rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap) { book ->
+            shelfCell(book, plan.coverW, textLevel, textH, side, shelf.cellW(cols) + dp(2))
+        }.widget()
     }
 
     /**
@@ -1269,7 +2239,7 @@ class HomeActivity : EinkActivity() {
     }
 
     /** 맨 앞 책 옆 글자 칸 폭: 화면 − 좌우 여백 − 표지 − 사이 */
-    private fun mainInfoWidth(coverW: Int) = hero.width - 2 * dp(Ui.MARGIN) - (coverW + dp(2)) - dp(24)
+    private fun mainInfoWidth(coverW: Int) = (if (customMainW > 0) customMainW else hero.width) - 2 * dp(Ui.MARGIN) - (coverW + dp(2)) - dp(24)
 
     /**
      * 맨 앞 책 글자 칸: 위 묶음 제목·저자([top]) 아래에 읽고 있는 앱 · 반납일 줄([app]),
@@ -1377,8 +2347,11 @@ class HomeActivity : EinkActivity() {
         mainInfoHeight(mainInfo(worst, reading, w, level, extras = false), w, level) - dp(2)
     }
 
+    /** 표지 그림자를 그리는가: 홈 모양 `직접` 이면 그 위젯(맨 앞 책 / 함께 읽는 책) 꾸미기의 표지 그림자, 다른 모양은 늘 */
+    private fun coverShadow(main: Boolean) = !custom || styleOf(if (main) HomeWidget.MAIN else HomeWidget.ALSO).shadow
+
     /** 홈 표지와 그 그림자([ShadowFrame]). [main] 이면 맨 앞 책의 넓은 그림자, 아니면 작은 표지(함께 읽는 책·표지·서재 모양)의 그림자 */
-    private fun coverView(book: ShelfBook, widthPx: Int, main: Boolean = false): View = ShadowFrame(this, hero, main).apply {
+    private fun coverView(book: ShelfBook, widthPx: Int, main: Boolean = false): View = ShadowFrame(this, hero, main, coverShadow(main)).apply {
         // 홈 표지 테두리는 검정(그림자와 함께 표지 윤곽을 또렷하게. 그 밖의 화면은 [coverImage] 의 회색 그대로)
         addView(coverImage(BookShelf.cover(context, book, widthPx)).apply { setBackgroundColor(Ui.BLACK) }, FrameLayout.LayoutParams(MATCH, MATCH))
     }
@@ -1388,7 +2361,7 @@ class HomeActivity : EinkActivity() {
      * 자리에 뷰 밖으로 그린다(배치는 그대로). 오른쪽과 아래는 같은 폭이다. 밖에 그리려고 [stopAt] 까지 위 묶음의 잘라 그리기를 끈다.
      * 화면에 [SHADOW_GRAY] 로 보이게 크레마 화면 대비만큼 미리 밝힌다([Crema.contrastTone]: 페블은 #dc 를 그려 #aa 로 보인다).
      */
-    private class ShadowFrame(context: Context, private val stopAt: View, main: Boolean) : FrameLayout(context) {
+    private class ShadowFrame(context: Context, private val stopAt: View, main: Boolean, private val drawShadow: Boolean) : FrameLayout(context) {
         private val off = context.dpf(if (main) SHADOW_DP else SHADOW_SMALL_DP)
         private val tone = Crema.contrastTone(context)
         private val blur = context.dpf(SHADOW_BLUR_DP)
@@ -1417,7 +2390,7 @@ class HomeActivity : EinkActivity() {
         }
 
         override fun draw(canvas: Canvas) {
-            (shadow ?: makeShadow())?.let { canvas.drawBitmap(it, -ext.toFloat(), -ext.toFloat(), null) }
+            if (drawShadow) (shadow ?: makeShadow())?.let { canvas.drawBitmap(it, -ext.toFloat(), -ext.toFloat(), null) }
             super.draw(canvas)
         }
 
@@ -1461,6 +2434,28 @@ class HomeActivity : EinkActivity() {
     private fun showBookMenu(book: ShelfBook) = showBookDetail(BookRecord.of(this, book)) { refresh() }
 
     companion object {
+        /** 홈을 띄우며 홈 편집을 연다(설정 › 화면 › 홈 모양의 `홈 편집하기 ›`) */
+        const val EXTRA_EDIT = "home_edit"
+        /** 홈 편집에서 경계를 한 번 옮기는 높이(dp) */
+        private const val EDIT_STEP_DP = 10
+        /** 반 폭 위젯 둘 사이(dp) */
+        private const val HALF_GAP_DP = 24
+        /** 꾸미기 상자 안쪽 여백(상자 가장자리 ~ 내용, 전체 폭 위젯은 여백 28dp 에서 이만큼 바깥에 상자) */
+        private const val BOX_PAD_DP = 8
+        /** 직접 배치 위젯 가장 좁은 너비(dp, 상자): 맨 앞 책(표지 + 글자 칸) · 책 목록(표지 한 칸) · 자주 쓰는 앱 · 통계 */
+        private const val MAIN_MIN_W_DP = 220
+        private const val ALSO_MIN_W_DP = 120
+        private const val FAV_MIN_W_DP = 150
+        private const val STAT_MIN_W_DP = 100
+        /** 독서 잔디 가장 좁은 너비, 사진 위젯 가장 작은 크기·처음 높이(dp) */
+        private const val GRASS_MIN_W_DP = 120
+        private const val PHOTO_MIN_DP = 60
+        private const val PHOTO_HEIGHT_DP = 160
+        /** 사진 위젯의 사진 고르기 */
+        private const val PICK_PHOTO = 41
+        private const val PICK_BG = 42
+        /** 직접 배치 맨 앞 책 표지는 위젯 안 폭의 이만큼까지(좁은 위젯에서도 글자 칸을 남긴다) */
+        private const val MAIN_COVER_RATIO = 0.42f
         /** 홈이 앞에서 입력을 받고 있다(메뉴·창이 떠 있지 않다, [onWindowFocusChanged]) */
         @Volatile var focused = false
             private set
@@ -1473,6 +2468,8 @@ class HomeActivity : EinkActivity() {
         private const val FOOTER_TAP_DP = 24
         /** 자주 쓰는 앱 고정 줄 수 */
         private const val FAV_ROWS = 3
+        /** 직접 모양 자주 쓰는 앱 위젯에서 정할 수 있는 가장 많은 줄 */
+        private const val FAV_MAX_ROWS = 10
         /** 기억해 두는 함께 읽는 책 쪽 높이 수(넘으면 비운다) */
         /** 켜져 있는데 안 붙은 서비스를 '멈춤'으로 보기까지 기다리는 때(앱이 막 뜨면 붙는 데 1~2초 걸린다) */
         private const val STALLED_WAIT_MS = 5_000L
@@ -1575,6 +2572,12 @@ class HomeActivity : EinkActivity() {
         private const val COVER_ALSO_MIN_DP = 40
         private const val COVER_ROW_GAP_DP = 10
         private const val COVER_ROW_EXTRA_DP = 16
+        /** 위젯 추가 창의 그림 칸: 한 줄 칸 수와 칸 사이(dp) */
+        private const val ADD_COLUMNS = 3
+        private const val ADD_GAP_DP = 16
+        /** 위젯 추가 창 그림의 가장 큰 폭(px) */
+        /** 직접 모양의 옆 글자 칸에서 표지 아래 남기는 그림자 자리(dp) */
+        private const val SIDE_SHADOW_DP = 8
         private const val COVER_BAR_GAP_DP = 8
         private const val COVER_INFO_MIN_DP = 200
 
@@ -1589,6 +2592,8 @@ class HomeActivity : EinkActivity() {
         private const val GAP_DP = 12
         private const val GRID_ROWS = 2
         private const val GRID_ICON_MAX_DP = 56
+        /** 격자 아이콘의 가장 작은 크기(직접 모양에서 이름 없이 위젯을 낮췄을 때) */
+        private const val GRID_ICON_MIN_DP = 32
         /** 격자: 바깥(위 선 → 첫 줄 아이콘, 둘째 줄 이름 → 하단 선), 줄 사이(첫 줄 이름 → 둘째 줄 아이콘), 아이콘과 이름 사이 */
         private const val GRID_OUTER_DP = 11
         private const val GRID_INNER_DP = 12
@@ -1608,6 +2613,8 @@ class HomeActivity : EinkActivity() {
         /** 자주 쓰는 앱 제목 위 여백(세로). 큰 표지 모양에서 맨 앞 책이 최대보다 작으면 [FAV_TITLE_TOP_TRIM_DP] 로 줄이고 함께 읽는 책 줄 아래 여백도 [BIG_COMPACT_PAD_DP] 로 */
         private const val FAV_TITLE_TOP_DP = 18
         private const val FAV_TITLE_TOP_TRIM_DP = 8
+        /** 구역 제목 글자 아래와 선 사이([sectionTitle]·[pagedHeader] 의 아래 여백) */
+        private const val TITLE_LINE_GAP_DP = 8
         /** 그때 함께 읽는 책 제목 위 여백([BIG] 28dp → 이것, [BIG_TIGHT] 와 같다) */
         /** 구역 제목 위 가장 작은 여백(키운 글자가 이보다 더 먹으면 함께 읽는 책 제목을 그리지 않는다, [titleTooTall]). 맨 앞 책 표지 그림자(4.5dp)를 넘어 띄운다 */
         private const val SECTION_GAP_MIN_DP = 12
