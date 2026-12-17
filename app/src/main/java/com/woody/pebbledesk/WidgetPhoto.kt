@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /**
  * 홈 `직접` 의 위젯 사진(DESIGN.md `직접`): 사진 위젯([HomeWidget.PHOTOS])마다 사진 `files/widget_photo.jpg`(둘째부터 `widget_photo_<위젯>.jpg`, [fileOf])와 위젯마다 배경 사진
- * `files/widget_bg_<위젯>.jpg`([background]). 고른 사진을 복사해 두고 크기에 가운데 자르기로 그린다(흑백 테마면 회색, 연하게는 흰색과 섞기,
+ * `files/widget_bg_<위젯>.jpg`([background]). 가로 홈은 세로와 따로 `widget_photo_land_<위젯>.jpg`·`widget_bg_land_<위젯>.jpg`. 고른 사진을 복사해 두고 크기에 가운데 자르기로 그린다(흑백 테마면 회색, 연하게는 흰색과 섞기,
  * 크레마 대비 되돌리기). 홈 배경 사진([Wallpaper])과 같은 길.
  */
 object WidgetPhoto {
@@ -25,19 +25,23 @@ object WidgetPhoto {
     private const val BG = "widget_bg_"
     private const val QUALITY = 90
 
-    /** 사진 위젯 [w] 의 사진 파일 이름(첫째는 사진 위젯이 하나뿐이던 때의 이름 그대로) */
-    fun fileOf(w: HomeWidget) = if (w == HomeWidget.PHOTO) PHOTO else "widget_photo_${w.key}.jpg"
-
-    /** 모든 사진 위젯 사진의 [stamp](홈을 다시 그릴지 가린다) */
-    fun photoStamps(context: Context): String = HomeWidget.PHOTOS.joinToString(",") { stamp(context, fileOf(it)) }
-
-    /** [keep] 에 없는 사진 위젯의 사진 파일을 지운다(홈에서 뺀 사진 위젯) */
-    fun dropPhotos(context: Context, keep: Set<HomeWidget>) {
-        HomeWidget.PHOTOS.filter { it !in keep }.forEach { file(context, fileOf(it)).delete() }
+    /** 사진 위젯 [w] 의 사진 파일 이름([land] 면 가로 홈의 것. 세로 첫째는 사진 위젯이 하나뿐이던 때의 이름 그대로) */
+    fun fileOf(w: HomeWidget, land: Boolean) = when {
+        land -> "widget_photo_land_${w.key}.jpg"
+        w == HomeWidget.PHOTO -> PHOTO
+        else -> "widget_photo_${w.key}.jpg"
     }
 
-    /** 위젯 [key] 의 배경 사진 파일 이름 */
-    fun background(key: String) = "$BG$key.jpg"
+    /** [land] 홈의 모든 사진 위젯 사진의 [stamp](홈을 다시 그릴지 가린다) */
+    fun photoStamps(context: Context, land: Boolean): String = HomeWidget.PHOTOS.joinToString(",") { stamp(context, fileOf(it, land)) }
+
+    /** [land] 홈의 [keep] 에 없는 사진 위젯의 사진 파일을 지운다(홈에서 뺀 사진 위젯) */
+    fun dropPhotos(context: Context, keep: Set<HomeWidget>, land: Boolean) {
+        HomeWidget.PHOTOS.filter { it !in keep }.forEach { file(context, fileOf(it, land)).delete() }
+    }
+
+    /** 위젯 [key] 의 배경 사진 파일 이름([land] 면 가로 홈의 것) */
+    fun background(key: String, land: Boolean) = if (land) "${BG}land_$key.jpg" else "$BG$key.jpg"
 
     private fun file(context: Context, name: String) = File(Storage.of(context).filesDir, name)
 
@@ -46,12 +50,12 @@ object WidgetPhoto {
     /** 바뀌면 달라지는 값(홈을 다시 그릴지 가린다). 사진이 없으면 "". */
     fun stamp(context: Context, name: String): String = file(context, name).let { if (it.isFile) "${it.lastModified()}/${it.length()}" else "" }
 
-    /** 모든 배경 사진의 [stamp](홈을 다시 그릴지 가린다) */
-    fun backgroundStamps(context: Context): String = HomeWidget.entries.joinToString(",") { stamp(context, background(it.key)) }
+    /** [land] 홈의 모든 배경 사진의 [stamp](홈을 다시 그릴지 가린다) */
+    fun backgroundStamps(context: Context, land: Boolean): String = HomeWidget.entries.joinToString(",") { stamp(context, background(it.key, land)) }
 
-    /** 꾸미기에서 배경 사진을 쓰지 않는 위젯([keep] 에 없는 위젯)의 배경 사진 파일을 지운다 */
-    fun dropBackgrounds(context: Context, keep: Set<String>) {
-        HomeWidget.entries.filter { it.key !in keep }.forEach { file(context, background(it.key)).delete() }
+    /** [land] 홈에서 꾸미기에 배경 사진을 쓰지 않는 위젯([keep] 에 없는 위젯)의 배경 사진 파일을 지운다 */
+    fun dropBackgrounds(context: Context, keep: Set<String>, land: Boolean) {
+        HomeWidget.entries.filter { it.key !in keep }.forEach { file(context, background(it.key, land)).delete() }
     }
 
     /** [uri] 의 사진을 [name] 으로 복사한다(뒤에서 부른다). 화면 긴 변을 덮는 데까지만 줄인다. 읽지 못하면 예외(있던 사진은 그대로). */
@@ -91,8 +95,8 @@ object WidgetPhoto {
 }
 
 /** 사진 위젯: 내용 칸을 사진으로 채운다. 사진이 없으면 옅은 칸에 `편집에서 사진을 고르세요`. */
-class PhotoWidget(context: Context, kind: HomeWidget, style: WidgetStyle) : WidgetBox(context, kind, style) {
-    private val name = WidgetPhoto.fileOf(kind)
+class PhotoWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
+    private val name = WidgetPhoto.fileOf(kind, land)
     private val color = Palette.current.color
     private var bmp: Bitmap? = null
     private var made = ""

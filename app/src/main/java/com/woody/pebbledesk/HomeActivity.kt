@@ -51,8 +51,8 @@ import kotlin.math.pow
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
 class HomeActivity : EinkActivity() {
     private lateinit var topBar: TopBarView
-    /** 홈 `직접` 의 상단 위젯([HomeWidget.TOP])의 그림(없으면 null). 시계·상태는 [topBar] 와 같이 고친다 */
-    private var topWidget: TopBarView? = null
+    /** 홈 `직접` 의 시계 · 상태 위젯([HomeWidget.TOP], 여러 개일 수 있다)의 그림. 시계·상태는 [topBar] 와 같이 고친다 */
+    private val topWidgets = HashMap<HomeWidget, TopBarView>()
     /**
      * 홈 틀(상단·책 자리·함께 읽는 책 줄·자주 쓰는 앱)을 글자 · 간격 설정과 상관없이 고정하는가. 기기가 앱의 밀도를 덮어써
      * 화면이 작아졌으면(BOOX 앱 최적화의 앱별 DPI) 고정하지 않고 글자 · 간격대로 잡는다(글자를 줄여 함께 읽는 책 줄을 맞출 수 있게).
@@ -159,18 +159,25 @@ class HomeActivity : EinkActivity() {
         get() = if (wide) prefs.homeFramesLand else prefs.homeFrames
         set(v) { if (wide) prefs.homeFramesLand = v else prefs.homeFrames = v }
 
+    /** 지금 방향의 저장된 꾸미기(세로·가로 따로) */
+    private val savedStyles: Map<String, WidgetStyle> get() = if (wide) prefs.homeStylesLand else prefs.homeStyles
+
     /**
      * 홈 편집 중의 값(DESIGN.md `직접`): 고치는 위젯 자리(dp, null 이면 처음 자리로 그린 뒤 그것)·꾸미기, 편집을 열 때의 기기 상단 바(취소하면 되돌린다),
      * 고른 위젯([selected])과 그 크기 손잡이([handle], 변 [WidgetEditOverlay.EDGE_RIGHT] 등). 편집 중이 아니면 null.
      */
     private class EditState(
         var port: Map<HomeWidget, WidgetFrame>?, var land: Map<HomeWidget, WidgetFrame>?, private val wide: Boolean,
-        var styles: Map<String, WidgetStyle>, val statusBar: Boolean, val fav: FavLook,
+        var portStyles: Map<String, WidgetStyle>, var landStyles: Map<String, WidgetStyle>, val statusBar: Boolean, val fav: FavLook,
     ) {
         /** 지금 방향(들고 있는 방향)의 자리: 세로면 [port], 가로면 [land] */
         var frames: Map<HomeWidget, WidgetFrame>?
             get() = if (wide) land else port
             set(v) { if (wide) land = v else port = v }
+        /** 지금 방향의 꾸미기 */
+        var styles: Map<String, WidgetStyle>
+            get() = if (wide) landStyles else portStyles
+            set(v) { if (wide) landStyles = v else portStyles = v }
         var selected: HomeWidget? = null
         var handle: Int? = null
         /** 고른 위젯에 크기 손잡이를 보이는지(아니면 옮기기 단추) */
@@ -183,6 +190,8 @@ class HomeActivity : EinkActivity() {
     private var editing: EditState? = null
     /** 직접 배치를 칸에 맞춰 줄인 자리와 그때의 책 자리 높이(px): 그 높이로 그릴 때 저장한다([buildCustom]) */
     private var fittedFrames: Pair<Int, Map<HomeWidget, WidgetFrame>>? = null
+    /** 홈이 앞에 있다([onResume] ~ [onPause]). 아니면 [fittedFrames] 를 남기지 않는다 */
+    private var resumed = false
 
     /** 자주 쓰는 앱 보기 설정(설정 › 자주 쓰는 앱과 같은 값): 격자 · 격자 칸 수 · 앱 이름. 홈 편집의 앱 위젯 메뉴가 바꾸고, 취소하면 되돌린다 */
     private data class FavLook(val grid: Boolean, val columns: Int, val names: Boolean)
@@ -268,11 +277,25 @@ class HomeActivity : EinkActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 사진을 고르는 동안 돌려 홈이 새로 만들어져도 어느 위젯·방향의 사진인지 잃지 않게
+        savedInstanceState?.let { b ->
+            b.getString(STATE_PICK_PHOTO)?.let(HomeWidget::of)?.let { pickPhotoFor = it }
+            pickBgFor = b.getString(STATE_PICK_BG)?.let(HomeWidget::of)
+            pickLand = b.getBoolean(STATE_PICK_LAND)
+        }
         buildViews()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PICK_PHOTO, pickPhotoFor.key)
+        outState.putString(STATE_PICK_BG, pickBgFor?.key)
+        outState.putBoolean(STATE_PICK_LAND, pickLand)
     }
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         if (recreating) return
         // KOReader 처럼 지켜보지 않고 데이터로 아는 앱에서 그사이 열고 닫은 책을 먼저 맞춘다(책 자리·읽은 시간을 그리기 전에)
         if (Storage.isUnlocked(this)) ReaderWatchService.syncFileApps()
@@ -310,6 +333,7 @@ class HomeActivity : EinkActivity() {
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         if (focused) { focused = false; ReaderWatchService.refreshScreenArt() }
         handler.removeCallbacks(stalledLater)
         Update.onChange = null
@@ -520,7 +544,7 @@ class HomeActivity : EinkActivity() {
      */
     override fun onStart() {
         super.onStart()
-        for (bar in listOfNotNull(topBar, topWidget)) {
+        for (bar in listOf(topBar) + topWidgets.values) {
             bar.use24Hour = prefs.clock24h
             bar.dateStyle = prefs.dateStyle
         }
@@ -649,7 +673,7 @@ class HomeActivity : EinkActivity() {
         if (!::topBar.isInitialized || !getSystemService(PowerManager::class.java).isInteractive) return
         val status = DeviceStatus.read(this, lostWifi)
         topBar.update(status)
-        topWidget?.update(status)
+        topWidgets.values.forEach { it.update(status) }
     }
 
     private fun buildViews() {
@@ -680,7 +704,8 @@ class HomeActivity : EinkActivity() {
         // (다음 차례로 미루면 빈 자리를 한 번 그린 뒤 다시 그리게 되어 전자잉크가 깜빡인다.)
         hero.viewTreeObserver.addOnPreDrawListener {
             if (hero.height == heroHeight && hero.width == heroWidth) {
-                fittedFrames?.let { (h, f) -> if (h == hero.height) editing?.let { it.frames = f } ?: run { savedFrames = f } }
+                // 다른 화면(사진 고르기 등)이 홈을 덮은 동안은 기기 상단 바가 잠깐 보여 칸이 낮다: 줄인 자리로 그리기만 하고 남기지 않는다
+                fittedFrames?.let { (h, f) -> if (h == hero.height && resumed) editing?.let { it.frames = f } ?: run { savedFrames = f } }
                 fittedFrames = null
                 true
             } else { shownHero = null; refresh(); false }
@@ -758,7 +783,7 @@ class HomeActivity : EinkActivity() {
         short = prefs.favShort && !wide
         gridColumns = if (narrowPane) GRID_NARROW_COLUMNS else prefs.favColumns
         gridNames = prefs.favNames
-        favIconDp = if (custom) ((editing?.styles ?: prefs.homeStyles)[HomeWidget.FAV.key]?.icon ?: 0) else 0
+        favIconDp = if (custom) ((editing?.styles ?: savedStyles)[HomeWidget.FAV.key]?.icon ?: 0) else 0
 
         // 홈 모양을 바꾸면 틀의 상단을 빼거나 되돌린다(높이가 바뀌면 그리기 전에 다시 부른다)
         applyTopFrame()
@@ -777,7 +802,7 @@ class HomeActivity : EinkActivity() {
         // 보이는 글자로 비교한다(몇 초 더 읽어 분이 그대로면 다시 그리지 않게). 서재 모양은 맨 앞 책 글자 칸이 없다
         mainExtras = books.firstOrNull()?.takeIf { homeStyle != HomeStyle.LIBRARY }?.let(::mainExtras) ?: MainExtras()
         val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, heroWidth, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null,
-            custom, savedFrames, prefs.homeStyles, WidgetPhoto.photoStamps(this), WidgetPhoto.backgroundStamps(this), Palette.current, grid)
+            custom, savedFrames, savedStyles, photoStamps(), Palette.current, grid)
         // 아이콘이 바뀌었을 수 있는 앱(그사이 업데이트된 앱)이 보이는 자리만 다시 그린다(다른 앱 업데이트로 홈 전체가 깜빡이지 않게).
         if (adoptHero) { adoptHero = false; shownHero = heroState }
         if (reading?.pkg in changedPkgs || heroState != shownHero) {
@@ -1087,7 +1112,7 @@ class HomeActivity : EinkActivity() {
         val height = hero.height
         val width = hero.width
         if (height <= 0 || width <= 0) { setPages(emptyList(), 0, alsoPerPage); return }
-        val styles = e?.styles ?: prefs.homeStyles
+        val styles = e?.styles ?: savedStyles
         val m = CustomMetrics(width, height, styles)
         // 편집 중에는 편집의 자리만(`기본 배치로 되돌리기` 면 null → 처음 자리). 편집을 열 때 저장된 자리를 넣어 둔다
         val stored = (if (e != null) e.frames else savedFrames) ?: defaultFrames(m, reading)
@@ -1113,7 +1138,7 @@ class HomeActivity : EinkActivity() {
         if (area != null) {
             if (HomeWidget.MAIN in redo) mainLevel = MAIN_NORMAL
             if (HomeWidget.ALSO in redo) { alsoView = null; fillAlso = null }
-            if (HomeWidget.TOP in redo) topWidget = null
+            topWidgets.keys.removeAll(redo)
             if (HomeWidget.FAV in redo) (favRows.parent as? ViewGroup)?.removeView(favRows)
             statViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
             editOverlay?.let(area::removeView)
@@ -1175,20 +1200,19 @@ class HomeActivity : EinkActivity() {
             favRows.setPadding(favRows.paddingLeft, maxOf(0, (avail - used) / 2), favRows.paddingRight, favRows.paddingBottom)
             return favRows
         }
-        fun statWidget(w: HomeWidget, st: WidgetStyle) = StatWidget(this, w, st, prefs.firstDayOfWeek).apply {
+        fun statWidget(w: HomeWidget, st: WidgetStyle) = StatWidget(this, w, st, wide, prefs.firstDayOfWeek).apply {
             summary = this@HomeActivity.summary
             statViews += this
-            if (w == HomeWidget.GRASS || w == HomeWidget.STREAK) goals = prefs.readingGoals()
+            if (w.base == HomeWidget.GRASS || w.base == HomeWidget.STREAK) goals = prefs.readingGoals()
             setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
         }
-        fun topWidgetView(st: WidgetStyle) = TopBarView(this).apply {
+        fun topWidgetView(w: HomeWidget, st: WidgetStyle) = TopBarView(this).apply {
             asWidget(st.clockScale, st.clockAlign, st.statusScale, st.statusAlign)
             use24Hour = prefs.clock24h
             dateStyle = prefs.dateStyle
             update(DeviceStatus.read(this@HomeActivity, lostWifi))
             setOnClickListener { Device.openQuickSettings(this@HomeActivity) }
-            setOnLongClickListener { startEdit(); true }
-            topWidget = this
+            topWidgets[w] = this
         }
         val board = area ?: FrameLayout(this)
         // 맨 앞 책부터 그린다(맨 앞 책 폭 [customMainW] 를 먼저 정하게)
@@ -1204,15 +1228,14 @@ class HomeActivity : EinkActivity() {
             // 내용 칸: 꾸미기의 내부 여백 안쪽
             val cw = lp.width - dp(st.padLeft + st.padRight)
             val chh = lp.height - dp(st.padTop + st.padBottom)
-            val box: WidgetBox = when (w) {
-                HomeWidget.MAIN -> ContentWidget(this, w, st, mainWidget(cw, chh).widget(), cw, outer)
-                HomeWidget.ALSO -> ContentWidget(this, w, st, alsoWidget(cw, chh, st).widget(), cw, outer)
-                HomeWidget.FAV -> ContentWidget(this, w, st, favWidget(chh, st).widget(), cw, outer)
-                in HomeWidget.PHOTOS -> PhotoWidget(this, w, st)
-                HomeWidget.TOP -> ContentWidget(this, w, st, topWidgetView(st).widget(), cw, outer)
+            val box: WidgetBox = when (w.base) {
+                HomeWidget.MAIN -> ContentWidget(this, w, st, wide, mainWidget(cw, chh).widget(), cw, outer)
+                HomeWidget.ALSO -> ContentWidget(this, w, st, wide, alsoWidget(cw, chh, st).widget(), cw, outer)
+                HomeWidget.FAV -> ContentWidget(this, w, st, wide, favWidget(chh, st).widget(), cw, outer)
+                HomeWidget.PHOTO -> PhotoWidget(this, w, st, wide)
+                HomeWidget.TOP -> ContentWidget(this, w, st, wide, topWidgetView(w, st).widget(), cw, outer)
                 else -> statWidget(w, st)
             }
-            box.setOnLongClickListener { startEdit(); true }
             customBoxes[w] = box
             if (old != null) {
                 val at = board.indexOfChild(old)
@@ -1271,14 +1294,14 @@ class HomeActivity : EinkActivity() {
         alsoView = null
         fillAlso = null
         statViews.clear()
-        topWidget = null
+        topWidgets.clear()
         editOverlay = null
         customBoxes.clear()
         customArea = null
     }
 
     /** 위젯 [w] 의 꾸미기 내부 여백(dp, 편집 중이면 편집의 것) */
-    private fun styleOf(w: HomeWidget) = (editing?.styles ?: prefs.homeStyles)[w.key] ?: WidgetStyle()
+    private fun styleOf(w: HomeWidget) = (editing?.styles ?: savedStyles)[w.key] ?: WidgetStyle()
 
     /** 가장 좁은 너비·가장 낮은 높이(dp): 내용의 최소에 내부 여백 둘레를 더한다 */
     private fun minWDp(m: CustomMetrics, w: HomeWidget) = m.minWDp(w) + styleOf(w).let { it.padLeft + it.padRight }
@@ -1343,24 +1366,24 @@ class HomeActivity : EinkActivity() {
         }
 
         /** 가장 좁은 너비(dp): 맨 앞 책(표지 + 글자 칸) · 책 목록(표지 한 칸) · 자주 쓰는 앱 · 통계 */
-        fun minWDp(w: HomeWidget) = when (w) {
+        fun minWDp(w: HomeWidget) = when (w.base) {
             HomeWidget.MAIN -> MAIN_MIN_W_DP
             HomeWidget.ALSO -> ALSO_MIN_W_DP
             HomeWidget.FAV -> FAV_MIN_W_DP
             HomeWidget.GRASS -> GRASS_MIN_W_DP
-            in HomeWidget.PHOTOS -> PHOTO_MIN_DP
+            HomeWidget.PHOTO -> PHOTO_MIN_DP
             // 최근 7일은 세로로 세울 수 있게 좁게(제목이 잘리면 사용자가 제목을 끈다, 2026-12-17 사용자 결정)
             HomeWidget.STREAK -> STREAK_MIN_W_DP
             else -> STAT_MIN_W_DP
         }
 
         /** 가장 낮은 높이(px): 맨 앞 책은 가장 줄인 글자가 드는 높이, 책 목록은 가장 작은 표지 한 줄, 자주 쓰는 앱은 한 줄 */
-        fun minH(w: HomeWidget, boxW: Int, reading: AppEntry?): Int = when (w) {
+        fun minH(w: HomeWidget, boxW: Int, reading: AppEntry?): Int = when (w.base) {
             HomeWidget.MAIN -> mainFrame() + need(reading, MAIN_MIN, mainCapW(boxW))
             HomeWidget.ALSO -> headerH + dp(SHELF_COVER_MIN_DP) * 3 / 2 + dp(2) + shelf(boxW, styleOf(HomeWidget.ALSO).shelfText).texts.single()
             // 격자에 앱 이름이 없으면 아이콘 한 줄(가장 작은 아이콘 + 위아래 여백)까지 줄인다(이름 칸 몫까지 남아 더 줄지 않았다, 2026-12-17)
             HomeWidget.FAV -> favHead() + if (!grid) favRows.listHeightPx(1) else if (!gridNames) dp(GRID_ICON_MIN_DP + 2 * GRID_OUTER_DP) else gridRowPx
-            in HomeWidget.PHOTOS -> dp(PHOTO_MIN_DP)
+            HomeWidget.PHOTO -> dp(PHOTO_MIN_DP)
             HomeWidget.GRASS -> StatWidget.grassMinHeight(this@HomeActivity)
             else -> dp(StatWidget.MIN_DP)
         }
@@ -1480,8 +1503,8 @@ class HomeActivity : EinkActivity() {
     private fun startEdit() {
         if (!custom || editing != null) return
         val d = prefs.homeEditDraft
-        editing = if (d == null) EditState(prefs.homeFrames, prefs.homeFramesLand, wide, prefs.homeStyles, prefs.showStatusBar, favLook())
-        else EditState(d.port, d.land, wide, d.styles, d.statusBar, FavLook(d.favGrid, d.favColumns, d.favNames)).apply {
+        editing = if (d == null) EditState(prefs.homeFrames, prefs.homeFramesLand, wide, prefs.homeStyles, prefs.homeStylesLand, prefs.showStatusBar, favLook())
+        else EditState(d.port, d.land, wide, d.portStyles, d.landStyles, d.statusBar, FavLook(d.favGrid, d.favColumns, d.favNames)).apply {
             // 다른 방향에서 고른 위젯은 이 방향에 없을 수 있다(그러면 [buildCustom] 이 놓는다)
             selected = d.selected
             sizing = d.sizing
@@ -1497,7 +1520,8 @@ class HomeActivity : EinkActivity() {
 
     /** 편집을 열 때의 사진 위젯·위젯 배경 사진(취소할 때 그사이 고른 사진이 있으면 다시 그린다) */
     private var editPhotos: Any? = null
-    private fun photoStamps() = WidgetPhoto.photoStamps(this) to WidgetPhoto.backgroundStamps(this)
+    /** 지금 방향의 사진 위젯 사진·위젯 배경 사진(바뀌면 홈을 다시 그린다) */
+    private fun photoStamps() = WidgetPhoto.photoStamps(this, wide) to WidgetPhoto.backgroundStamps(this, wide)
 
     /**
      * 위젯은 그대로 두고 편집 층만 넣거나 거둔다(편집 열기·닫기·미리 보기: 위젯 내용은 편집과 상관없다).
@@ -1512,19 +1536,16 @@ class HomeActivity : EinkActivity() {
     private var adoptHero = false
 
     /** 저장된 자리에 있는 위젯(null 이면 처음 자리: 시계 · 상태 · 맨 앞 책 · 함께 읽는 책 · 자주 쓰는 앱) */
-    private fun usedWidgets(vararg saved: Map<HomeWidget, WidgetFrame>?): Set<HomeWidget> =
-        saved.flatMap { it?.keys ?: listOf(HomeWidget.TOP, HomeWidget.MAIN, HomeWidget.ALSO, HomeWidget.FAV) }.toSet()
+    private fun usedWidgets(saved: Map<HomeWidget, WidgetFrame>?): Set<HomeWidget> =
+        saved?.keys ?: setOf(HomeWidget.TOP, HomeWidget.MAIN, HomeWidget.ALSO, HomeWidget.FAV)
 
     /** 편집 중인 것을 초안으로 남긴다(화면을 돌려 홈이 새로 만들어지거나 다른 앱으로 갔다 와도 이어 가게) */
     private fun saveDraft() {
         val e = editing ?: return
-        prefs.homeEditDraft = HomePrefs.EditDraft(e.port, e.land, e.styles, e.statusBar, e.fav.grid, e.fav.columns, e.fav.names, e.selected, e.sizing)
+        prefs.homeEditDraft = HomePrefs.EditDraft(e.port, e.land, e.portStyles, e.landStyles, e.statusBar, e.fav.grid, e.fav.columns, e.fav.names, e.selected, e.sizing)
     }
 
-    /**
-     * 편집을 닫는다. [save] 면 세로·가로 자리와 꾸미기를 저장하고, 아니면 편집 중 바꾼 기기 상단 바·앱 보기를 되돌린다. 어느 쪽이든 초안은 지운다.
-     * 사진 위젯 사진·위젯 배경 사진은 두 방향이 같이 쓰므로 어느 방향에도 없는 것만 지운다.
-     */
+    /** 편집을 닫는다. [save] 면 세로·가로 자리와 꾸미기를 저장하고, 아니면 편집 중 바꾼 기기 상단 바·앱 보기를 되돌린다. 어느 쪽이든 초안은 지운다. */
     private fun endEdit(save: Boolean) {
         val e = editing ?: return
         editing = null
@@ -1532,17 +1553,18 @@ class HomeActivity : EinkActivity() {
         if (save) {
             e.port?.let { prefs.homeFrames = it }
             e.land?.let { prefs.homeFramesLand = it }
-            prefs.homeStyles = e.styles
-            val used = usedWidgets(prefs.homeFrames, prefs.homeFramesLand)
-            WidgetPhoto.dropBackgrounds(this, e.styles.filter { (k, st) -> st.image && HomeWidget.of(k) in used }.keys)
-            // 뺀 사진 위젯의 사진도 지운다(같은 자리에 새로 넣으면 빈 사진부터)
-            WidgetPhoto.dropPhotos(this, used)
+            prefs.homeStyles = e.portStyles
+            prefs.homeStylesLand = e.landStyles
         } else {
             if (prefs.showStatusBar != e.statusBar) { prefs.showStatusBar = e.statusBar; applyStatusBar() }
             setFavLook(e.fav)
-            val used = usedWidgets(prefs.homeFrames, prefs.homeFramesLand)
-            WidgetPhoto.dropBackgrounds(this, prefs.homeStyles.filter { (k, st) -> st.image && HomeWidget.of(k) in used }.keys)
-            WidgetPhoto.dropPhotos(this, used)
+        }
+        // 저장된 홈에서 쓰지 않는 사진을 지운다(뺀 사진 위젯·배경 사진을 끈 위젯. 같은 자리에 새로 넣으면 빈 사진부터)
+        for (land in listOf(false, true)) {
+            val used = usedWidgets(if (land) prefs.homeFramesLand else prefs.homeFrames)
+            val styles = if (land) prefs.homeStylesLand else prefs.homeStyles
+            WidgetPhoto.dropBackgrounds(this, styles.filter { (k, st) -> st.image && HomeWidget.of(k) in used }.keys, land)
+            WidgetPhoto.dropPhotos(this, used, land)
         }
         editBar.visibility = View.GONE
         footerMain.visibility = View.VISIBLE
@@ -1658,9 +1680,9 @@ class HomeActivity : EinkActivity() {
         val e = editing ?: return
         val m = customMetrics ?: return
         val frames = e.frames ?: return
-        // 위젯 종류마다 한 칸(사진은 여섯 자리를 한 칸으로, 비어 있는 첫 자리에 넣는다). 넣을 수 없는(홈에 있는·사진 여섯 개) 칸은 흐리게 뒤로(2026-12-17 사용자 결정)
-        val kinds = HomeWidget.entries.filter { !it.isPhoto || it == HomeWidget.PHOTO }.map { k ->
-            k to if (k.isPhoto) HomeWidget.PHOTOS.firstOrNull { it !in frames } else k.takeIf { it !in frames }
+        // 위젯 종류마다 한 칸(여러 개 넣는 위젯은 여섯 자리를 한 칸으로, 비어 있는 첫 자리에 넣는다). 넣을 수 없는(홈에 있는·여섯 개) 칸은 흐리게 뒤로(2026-12-17 사용자 결정)
+        val kinds = HomeWidget.entries.filter { it.base == it }.map { k ->
+            k to (HomeWidget.COPIES[k] ?: listOf(k)).firstOrNull { it !in frames }
         }.sortedBy { it.second == null }
         // 아래 줄 오른쪽은 `닫기` 대신 `취소`(아무것도 넣지 않고 닫는다, 2026-12-17 사용자 결정)
         val sheet = Sheet(this).header(getString(R.string.widget_add_title)).done(getString(R.string.cancel)) {}
@@ -1683,7 +1705,7 @@ class HomeActivity : EinkActivity() {
             e.handle = null
             editChanged()
             // 사진이 아직 없으면 바로 고르게
-            if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w))) pickPhoto(w)
+            if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) pickPhoto(w)
         }
         // 그림 칸으로 한 줄에 셋(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
         sheet.note(vbox().apply {
@@ -1719,11 +1741,11 @@ class HomeActivity : EinkActivity() {
     }
 
     /** 위젯을 넣을 때 처음 높이(dp): 통계 96dp · 자주 쓰는 앱 지금 줄 수 · 나머지는 최소 [minH] */
-    private fun startHeightDp(m: CustomMetrics, w: HomeWidget, minH: Int): Int = maxOf(minH, when (w) {
+    private fun startHeightDp(m: CustomMetrics, w: HomeWidget, minH: Int): Int = maxOf(minH, when (w.base) {
         HomeWidget.FAV -> Math.round(favHeight(m.grid) / dpf(1))
         HomeWidget.STREAK -> StatWidget.HEIGHT_DP
         HomeWidget.GRASS -> StatWidget.GRASS_HEIGHT_DP
-        in HomeWidget.PHOTOS -> PHOTO_HEIGHT_DP
+        HomeWidget.PHOTO -> PHOTO_HEIGHT_DP
         HomeWidget.TOP -> topBarDp
         else -> minH
     })
@@ -1747,7 +1769,7 @@ class HomeActivity : EinkActivity() {
         val bw = if (photo) f.w - st.padLeft - st.padRight else f.w
         val bh = if (photo) f.h - st.padTop - st.padBottom else f.h
         if (bw <= 0 || bh <= 0) return
-        val file = java.io.File(Storage.of(this).filesDir, if (photo) WidgetPhoto.fileOf(w) else WidgetPhoto.background(w.key))
+        val file = java.io.File(Storage.of(this).filesDir, if (photo) WidgetPhoto.fileOf(w, wide) else WidgetPhoto.background(w.key, wide))
         if (!file.isFile) return
         PhotoFrame.show(this, getString(w.label) + " · " + getString(R.string.photo_frame_title), file, bw.toFloat() / bh, st.focus, Palette.current.color) { focus ->
             val now = e.styles[w.key] ?: WidgetStyle()
@@ -1758,10 +1780,13 @@ class HomeActivity : EinkActivity() {
 
     /** 사진을 고르는 사진 위젯([pickPhoto] → [onActivityResult]) */
     private var pickPhotoFor: HomeWidget = HomeWidget.PHOTO
+    /** 사진을 고르기 시작한 방향(고르는 동안 기기를 돌려도 그 방향의 위젯에 넣는다. 셋 다 [onSaveInstanceState] 에 남긴다) */
+    private var pickLand = false
 
     /** 사진 위젯 [w] 의 사진을 고른다([PickImage.chooser]). 결과는 [onActivityResult]. */
     private fun pickPhoto(w: HomeWidget) {
         pickPhotoFor = w
+        pickLand = wide
         if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_PHOTO) }.isFailure)
             android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
     }
@@ -1772,6 +1797,7 @@ class HomeActivity : EinkActivity() {
     /** 위젯 [w] 의 배경 사진을 고른다. 고르면 그 위젯 꾸미기의 배경 사진을 켠다. */
     private fun pickBackground(w: HomeWidget) {
         pickBgFor = w
+        pickLand = wide
         if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_BG) }.isFailure)
             android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
     }
@@ -1782,23 +1808,27 @@ class HomeActivity : EinkActivity() {
         if (requestCode != PICK_PHOTO && requestCode != PICK_BG) return
         val uri = PickImage.uri(data) ?: return
         val bgFor = pickBgFor.takeIf { requestCode == PICK_BG }
-        val name = bgFor?.let { WidgetPhoto.background(it.key) } ?: WidgetPhoto.fileOf(pickPhotoFor)
+        val land = pickLand
+        val name = bgFor?.let { WidgetPhoto.background(it.key, land) } ?: WidgetPhoto.fileOf(pickPhotoFor, land)
         Bg.run({ WidgetPhoto.save(this, uri, name) }) { result ->
             if (result.isFailure) android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+            // 고르는 동안 돌려 홈이 새로 만들어졌으면 편집은 아직 초안에만 있을 수 있다([onResume] 보다 먼저 올 때): 이어 연 뒤 넣는다
+            if (editing == null && custom && prefs.homeEditDraft != null) startEdit()
             val e = editing
             // 새 사진은 가운데부터, 고른 뒤 바로 틀 옮기기 화면
             val w = bgFor ?: pickPhotoFor
-            if (result.isSuccess && e != null) e.styles = e.styles + (w.key to (e.styles[w.key] ?: WidgetStyle()).let { if (bgFor != null) it.copy(image = true) else it }.copy(focus = PhotoFocus()))
+            if (result.isSuccess && e != null) {
+                fun set(styles: Map<String, WidgetStyle>) =
+                    styles + (w.key to (styles[w.key] ?: WidgetStyle()).let { if (bgFor != null) it.copy(image = true) else it }.copy(focus = PhotoFocus()))
+                if (land) e.landStyles = set(e.landStyles) else e.portStyles = set(e.portStyles)
+                saveDraft()
+            }
             shownHero = null
             refresh()
-            if (result.isSuccess && e != null) openFrame(w)
+            if (result.isSuccess && e != null && land == wide) openFrame(w)
         }
     }
 
-    /**
-     * 위젯의 연필(꾸미기, 모든 위젯이 같은 메뉴 [WidgetBox]): 한 쪽에 `테두리` 체크와 항목마다 지금 값(누르면 고르는 메뉴, 고르면 이 메뉴로 돌아온다).
-     * 고르면 바로 홈에 맞춘다. `취소` 는 이 메뉴를 처음 열 때([before])로 되돌린다(고른 사진 파일은 그대로).
-     */
     /**
      * 자주 쓰는 앱 위젯 메뉴의 `앱` 묶음: 아이콘 크기 · 칸(격자 한 줄 앱 수, − · +) / 앱 이름(켜짐 · 꺼짐, 격자만) · 보기(목록 · 아이콘). 보기를 바꾸면 항목이 달라져 [reopen] 으로 메뉴를 다시 연다.
      */
@@ -1832,6 +1862,10 @@ class HomeActivity : EinkActivity() {
         if (m.grid) maxOf(1, (boxH - m.favHead(st)) / m.gridRowPx)
         else maxOf(1, (1..FAV_MAX_ROWS).lastOrNull { favRows.listHeightPx(it) <= boxH - m.favHead(st) } ?: 1)
 
+    /**
+     * 위젯의 연필(꾸미기, 모든 위젯이 같은 메뉴 [WidgetBox]): 한 쪽에 `테두리` 체크와 항목마다 지금 값(누르면 고르는 메뉴, 고르면 이 메뉴로 돌아온다).
+     * 고르면 바로 홈에 맞춘다. `취소` 는 이 메뉴를 처음 열 때([before])로 되돌린다(고른 사진 파일은 그대로).
+     */
     private fun styleSheet(
         w: HomeWidget, before: WidgetStyle? = editing?.styles?.get(w.key), beforeFrame: WidgetFrame? = editing?.frames?.get(w),
         beforeFav: FavLook = favLook(), common: Boolean = false,
@@ -1906,9 +1940,9 @@ class HomeActivity : EinkActivity() {
             }
             if (w.isPhoto) {
                 own.item(getString(R.string.widget_photo_pick), heading = getString(R.string.widget_photo)) { pickPhoto(w) }
-                if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
+                if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
             }
-            if (w == HomeWidget.TOP) {
+            if (w.base == HomeWidget.TOP) {
                 // 시계 · 상태 줄마다 크기(− 100% +, 10% 씩 50 ~ 200%) · 정렬(누를 때마다 왼쪽 → 가운데 → 오른쪽)
                 fun alignName(a: Int) = getString(when (a) {
                     WidgetStyle.ALIGN_LEFT -> R.string.align_left
@@ -1929,7 +1963,7 @@ class HomeActivity : EinkActivity() {
                 part(R.string.widget_clock, { it.clockScale }, { it.clockAlign }) { v, sc, al -> v.copy(clockScale = sc, clockAlign = al) }
                 part(R.string.widget_status_line, { it.statusScale }, { it.statusAlign }) { v, sc, al -> v.copy(statusScale = sc, statusAlign = al) }
             }
-            if (w == HomeWidget.STREAK) {
+            if (w.base == HomeWidget.STREAK) {
                 // 누를 때마다 불꽃 → 고양이 발바닥 → 원(독서 기록의 링)
                 fun markName() = getString(when (now().mark) {
                     WidgetStyle.MARK_PAW -> R.string.widget_mark_paw
@@ -2632,6 +2666,9 @@ class HomeActivity : EinkActivity() {
         /** 사진 위젯의 사진 고르기 */
         private const val PICK_PHOTO = 41
         private const val PICK_BG = 42
+        private const val STATE_PICK_PHOTO = "pick_photo"
+        private const val STATE_PICK_BG = "pick_bg"
+        private const val STATE_PICK_LAND = "pick_land"
         /** 직접 배치 맨 앞 책 표지는 위젯 안 폭의 이만큼까지(좁은 위젯에서도 글자 칸을 남긴다) */
         private const val MAIN_COVER_RATIO = 0.42f
         /** 홈이 앞에서 입력을 받고 있다(메뉴·창이 떠 있지 않다, [onWindowFocusChanged]) */

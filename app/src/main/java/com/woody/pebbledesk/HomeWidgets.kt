@@ -35,20 +35,51 @@ enum class HomeWidget(val key: String, val label: Int) {
     PHOTO3("photo3", R.string.widget_photo),
     PHOTO4("photo4", R.string.widget_photo),
     PHOTO5("photo5", R.string.widget_photo),
-    PHOTO6("photo6", R.string.widget_photo);
+    PHOTO6("photo6", R.string.widget_photo),
+    /** 최근 7일 · 독서 달력 · 시계 · 상태의 둘째부터(같은 위젯을 여러 개, [COPIES]. 2026-12-17 사용자 결정). 꾸미기는 위젯마다 따로 */
+    STREAK2("streak2", R.string.widget_streak),
+    STREAK3("streak3", R.string.widget_streak),
+    STREAK4("streak4", R.string.widget_streak),
+    STREAK5("streak5", R.string.widget_streak),
+    STREAK6("streak6", R.string.widget_streak),
+    GRASS2("grass2", R.string.widget_grass),
+    GRASS3("grass3", R.string.widget_grass),
+    GRASS4("grass4", R.string.widget_grass),
+    GRASS5("grass5", R.string.widget_grass),
+    GRASS6("grass6", R.string.widget_grass),
+    TOP2("top2", R.string.widget_top_name),
+    TOP3("top3", R.string.widget_top_name),
+    TOP4("top4", R.string.widget_top_name),
+    TOP5("top5", R.string.widget_top_name),
+    TOP6("top6", R.string.widget_top_name);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
 
         /** 사진 위젯 자리들(홈에 넣을 수 있는 사진 위젯 수만큼) */
         val PHOTOS = listOf(PHOTO, PHOTO2, PHOTO3, PHOTO4, PHOTO5, PHOTO6)
+
+        /**
+         * 여러 개 넣을 수 있는 위젯의 자리들(첫째 → 여섯 자리). 여기 없는 위젯(맨 앞 책 · 함께 읽는 책 · 자주 쓰는 앱)은 하나만:
+         * 홈의 책 · 앱 목록 하나를 담고(쪽 넘기기도 하나) 둘이면 같은 것이 두 번 보일 뿐이다.
+         */
+        val COPIES: Map<HomeWidget, List<HomeWidget>> = mapOf(
+            PHOTO to PHOTOS,
+            STREAK to listOf(STREAK, STREAK2, STREAK3, STREAK4, STREAK5, STREAK6),
+            GRASS to listOf(GRASS, GRASS2, GRASS3, GRASS4, GRASS5, GRASS6),
+            TOP to listOf(TOP, TOP2, TOP3, TOP4, TOP5, TOP6),
+        )
+        private val BASE: Map<HomeWidget, HomeWidget> = COPIES.flatMap { (k, l) -> l.map { it to k } }.toMap()
     }
 
+    /** 위젯 종류(같은 위젯의 둘째부터도 첫째): 그리기·크기·메뉴는 이것으로 가른다 */
+    val base: HomeWidget get() = BASE[this] ?: this
+
     /** 사진 위젯인지([PHOTOS] 중 하나) */
-    val isPhoto: Boolean get() = this in PHOTOS
+    val isPhoto: Boolean get() = base == PHOTO
 
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
-    val hasTitle: Boolean get() = this == ALSO || this == FAV || this == STREAK || this == GRASS
+    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS }
 
     /** 처음에 제목 아래 구분선이 있는 위젯(기본 모양과 같게) */
     val lineByDefault: Boolean get() = this == ALSO || this == FAV
@@ -502,7 +533,7 @@ object WidgetStyles {
  * 배경을 뷰 배경으로 두지 않는다(크레마가 배경 있는 뷰 묶음에 명암 필터를 다시 건다). 직접 그리는 위젯은 [drawContent] 를 덮고
  * ([StatWidget]·[PhotoWidget]), 홈 화면에서 만든 뷰를 담는 위젯은 [ContentWidget].
  */
-abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: WidgetStyle) : FrameLayout(context) {
+abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: WidgetStyle, private val land: Boolean) : FrameLayout(context) {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(1.5f) }
     private val color = Palette.current.color
@@ -544,7 +575,7 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
 
     /** 배경 사진(상자 크기, 연하게 섞은 것). 사진·크기가 같으면 만들어 둔 것 */
     private fun background(): Bitmap? {
-        val name = WidgetPhoto.background(kind.key)
+        val name = WidgetPhoto.background(kind.key, land)
         val key = "${WidgetPhoto.stamp(context, name)}/$width/$height/${style.fade}/${style.focus}"
         if (key != bgMade) { bgMade = key; bg = WidgetPhoto.render(context, width, height, color, name, 100 - style.fade, style.focus) }
         return bg
@@ -555,7 +586,7 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
  * 홈 화면에서 만든 뷰를 담는 위젯(맨 앞 책 · 함께 읽는 책 · 자주 쓰는 앱 · 시계 · 상태). 그 뷰는 홈 폭 기준으로 제 여백을 두므로
  * 내용 폭 [contentW] + 양쪽 [outer] 로 받아 왼쪽으로 당겨 둔다(제 여백 28dp 가 상자 안 8dp 가 된다).
  */
-class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style) {
+class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style, land) {
     init { addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer }) }
 }
 
@@ -563,7 +594,7 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, cont
  * 통계 위젯(최근 7일 · 독서 달력): 내용 칸에 직접 그린다(전자잉크, [PictureView] 처럼 명암 필터를 다시 걸지 않는다).
  * 값 글자는 없고(이름과 그림만), 내용은 제목(·구분선) 아래 칸의 가운데. 글자는 내용 칸 안 좌우 [PAD_X_DP] 안쪽.
  */
-class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private val firstDay: DayOfWeek) : WidgetBox(context, kind, style) {
+class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean, private val firstDay: DayOfWeek) : WidgetBox(context, kind, style, land) {
     var summary: ReadingSummary? = null
         set(v) { if (v != field) { field = v; invalidate() } }
     /** 날마다 하루 목표(분, 0 이면 목표 없음). 독서 잔디의 진하기 */
@@ -699,7 +730,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private
             canvas.drawRect(px, head, cw - px, head + context.dpf(1), titleLine)
             head += context.dpf(1)
         }
-        when (kind) {
+        when (kind.base) {
             HomeWidget.STREAK -> {
                 // 칸 가득 지난 7일 불꽃(오늘이 맨 오른쪽, 세로면 맨 아래. 연속일 값은 없다):
                 // 5분 이상 읽은 날은 채운 불꽃, 아니면 회색 테두리 불꽃. 불꽃은 남은 높이·폭에 드는 만큼 크게([FLAME_DP] 까지)

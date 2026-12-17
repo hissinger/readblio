@@ -191,7 +191,7 @@ class HomePrefs(context: Context) {
         get() = WidgetFrames.parse(sp.getString("home_frames", null))
         set(v) = sp.edit().apply { if (v == null) remove("home_frames") else putString("home_frames", WidgetFrames.format(v)) }.apply()
 
-    /** 가로 홈의 위젯 자리·크기(세로 [homeFrames] 와 따로, 2026-12-17 사용자 결정). null 이면 가로 처음 자리. 꾸미기는 세로와 같이 쓴다 */
+    /** 가로 홈의 위젯 자리·크기(세로 [homeFrames] 와 따로, 2026-12-17 사용자 결정). null 이면 가로 처음 자리 */
     var homeFramesLand: Map<HomeWidget, WidgetFrame>?
         get() = WidgetFrames.parse(sp.getString("home_frames_land", null))
         set(v) = sp.edit().apply { if (v == null) remove("home_frames_land") else putString("home_frames_land", WidgetFrames.format(v)) }.apply()
@@ -201,13 +201,15 @@ class HomePrefs(context: Context) {
      * 고른 위젯·크기 손잡이를 보이는지. 화면을 돌리면 홈이 새로 만들어져 여기서 편집을 이어 간다(2026-12-17 사용자 결정). `완료`·`취소` 로 지운다.
      */
     class EditDraft(
-        val port: Map<HomeWidget, WidgetFrame>?, val land: Map<HomeWidget, WidgetFrame>?, val styles: Map<String, WidgetStyle>,
+        val port: Map<HomeWidget, WidgetFrame>?, val land: Map<HomeWidget, WidgetFrame>?,
+        val portStyles: Map<String, WidgetStyle>, val landStyles: Map<String, WidgetStyle>,
         val statusBar: Boolean, val favGrid: Boolean, val favColumns: Int, val favNames: Boolean, val selected: HomeWidget?, val sizing: Boolean,
     )
     var homeEditDraft: EditDraft?
         get() = if (!sp.getBoolean("edit_draft", false)) null else EditDraft(
             WidgetFrames.parse(sp.getString("edit_draft_port", null)), WidgetFrames.parse(sp.getString("edit_draft_land", null)),
-            WidgetStyles.parse(sp.getString("edit_draft_styles", null)), sp.getBoolean("edit_draft_status", false),
+            WidgetStyles.parse(sp.getString("edit_draft_styles", null)), WidgetStyles.parse(sp.getString("edit_draft_styles_land", null)),
+            sp.getBoolean("edit_draft_status", false),
             sp.getBoolean("edit_draft_fav_grid", true), sp.getInt("edit_draft_fav_columns", 4), sp.getBoolean("edit_draft_fav_names", true),
             sp.getString("edit_draft_selected", null)?.let(HomeWidget::of), sp.getBoolean("edit_draft_sizing", false),
         )
@@ -217,7 +219,8 @@ class HomePrefs(context: Context) {
                 putBoolean("edit_draft", true)
                 v.port?.let { putString("edit_draft_port", WidgetFrames.format(it)) }
                 v.land?.let { putString("edit_draft_land", WidgetFrames.format(it)) }
-                putString("edit_draft_styles", WidgetStyles.format(v.styles))
+                putString("edit_draft_styles", WidgetStyles.format(v.portStyles))
+                putString("edit_draft_styles_land", WidgetStyles.format(v.landStyles))
                 putBoolean("edit_draft_status", v.statusBar)
                 putBoolean("edit_draft_fav_grid", v.favGrid)
                 putInt("edit_draft_fav_columns", v.favColumns)
@@ -231,6 +234,11 @@ class HomePrefs(context: Context) {
     var homeStyles: Map<String, WidgetStyle>
         get() = WidgetStyles.parse(sp.getString("home_widget_styles", null))
         set(v) = sp.edit().putString("home_widget_styles", WidgetStyles.format(v)).apply()
+
+    /** 가로 홈의 위젯마다 꾸미기(세로 [homeStyles] 와 따로, 처음은 꾸미지 않음. 2026-12-17 사용자 결정) */
+    var homeStylesLand: Map<String, WidgetStyle>
+        get() = WidgetStyles.parse(sp.getString("home_widget_styles_land", null))
+        set(v) = sp.edit().putString("home_widget_styles_land", WidgetStyles.format(v)).apply()
 
     /**
      * 기본·표지 모양에서 책이 한 권일 때(홈 모양 창의 `책이 한 권일 때`): true(처음)면 맨 앞 책을 남는 높이만큼 크게(1.8.1 까지의 기본 모양),
@@ -422,7 +430,7 @@ class HomePrefs(context: Context) {
         private const val KEY_TEXT_SCALE = "text_scale"
         private const val KEY_ROW_SCALE = "row_scale"
         private const val KEY_THEME = "theme"
-        private val DRAFT_KEYS = listOf("edit_draft", "edit_draft_port", "edit_draft_land", "edit_draft_styles", "edit_draft_status",
+        private val DRAFT_KEYS = listOf("edit_draft", "edit_draft_port", "edit_draft_land", "edit_draft_styles", "edit_draft_styles_land", "edit_draft_status",
             "edit_draft_fav_grid", "edit_draft_fav_columns", "edit_draft_fav_names", "edit_draft_selected", "edit_draft_sizing")
         /** 1.7.9 까지의 색(`mono` / `color`). 처음 [palette] 를 읽을 때 [KEY_THEME] 으로 옮기고 지운다 */
         private const val KEY_LEGACY_PALETTE = "palette"
