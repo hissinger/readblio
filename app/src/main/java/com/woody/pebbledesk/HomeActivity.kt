@@ -45,7 +45,9 @@ import android.widget.TextView
 import com.woody.pebbledesk.Pace.leftText
 import com.woody.pebbledesk.readers.BookFiles
 import com.woody.pebbledesk.readers.ReaderApps
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
 import kotlin.math.pow
 
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
@@ -231,6 +233,10 @@ class HomeActivity : EinkActivity() {
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             updateStatus()
+            // 달력 위젯의 오늘은 읽은 시간이 같아도(사용 기록 권한이 없어 늘 null 이어도) 날에 따라 바뀐다. 자정은 날짜 바뀜,
+            // 사용자가 날짜·시간대를 직접 바꾸면 시간 바뀜 · 시간대 바뀜만 온다
+            if (intent.action == Intent.ACTION_DATE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED)
+                statViews.forEach { it.dayChanged() }
             // 날이 바뀌면 오늘 읽은 시간을 0 부터. 부팅 직후 잠금이 풀리면 그때부터 읽은 시간을 셀 수 있다.
             if (intent.action == Intent.ACTION_DATE_CHANGED || intent.action == Intent.ACTION_USER_UNLOCKED) {
                 updateReading()
@@ -891,7 +897,8 @@ class HomeActivity : EinkActivity() {
         // 직접 모양에서 정한 크기면 그대로(줄에 들지 않으면 잘린다)
         val icon = if (favIconDp > 0) dp(favIconDp)
             else if (gridNames) minOf(byHeight, maxOf(dp(32), (cell * GRID_ICON_WIDTH_RATIO).toInt()))
-            else minOf(byHeight, cell - dp(GRID_ICON_SIDE_DP))
+            // 이름 없는 칸은 위젯이 아주 좁으면(직접 모양 50dp) 0 이하가 된다: 가장 작은 아이콘으로 그리고 칸 밖은 잘린다
+            else minOf(byHeight, cell - dp(GRID_ICON_SIDE_DP)).coerceAtLeast(dp(GRID_ICON_MIN_DP))
         if (!gridNames) {
             // 이름 없이: 위·줄 사이·아래 여백을 같게(한 줄만 남은 마지막 쪽은 pos 0 이라 앞 쪽 첫 줄 자리)
             gravity = Gravity.TOP
@@ -1120,7 +1127,7 @@ class HomeActivity : EinkActivity() {
         val kept = stored.filterValues { it.w >= WidgetFrames.STEP && it.h >= WidgetFrames.STEP }
         // 칸이 낮아졌으면 겹치지 않게 줄인 자리로 그리고, 그 높이로 실제로 그릴 때 저장한다([fittedFrames]).
         // 바로 넣지 않는 것은 홈 모양을 막 `직접` 으로 바꾼 첫 그리기의 칸이 아직 앞 모양의 책 자리 높이라서다(그 높이로 줄인 자리가 저장됐다)
-        val frames = WidgetFrames.fitBoard(kept, m.bw, m.bh) { w -> minHDp(m, w, kept.getValue(w).w, reading) }
+        val frames = WidgetFrames.fitBoard(kept, m.bw, m.bh) { w -> minHDp(w) }
         e?.frames = kept
         // 이 방향에 없는 위젯을 고른 채면 놓는다(다른 방향에서 고르고 돌렸다)
         if (e != null && e.selected != null && e.selected !in frames) { e.selected = null; e.handle = null; renderEditBar() }
@@ -1246,20 +1253,25 @@ class HomeActivity : EinkActivity() {
         customReading = reading
         if (e != null && !e.preview) {
             val overlay = WidgetEditOverlay(this)
-            overlay.boxes = frames.map { (w, f) -> editBox(w, f, frames, m, reading) }
+            overlay.boxes = frames.map { (w, f) -> editBox(w, f, frames, m) }
             overlay.selected = e.selected?.ordinal
             overlay.picked = e.handle
             overlay.sizing = e.sizing
             overlay.onTapBox = { i -> val w = HomeWidget.entries[i]; e.handle = null; e.selected = if (e.selected == w) null else w; editPicked() }
             overlay.onTapHandle = { k -> e.handle = if (e.handle == k) null else k; editPicked() }
-            overlay.onTapEmpty = { e.selected = null; e.handle = null; editPicked() }
+            overlay.onTapEmpty = { x, y ->
+                // 고른 위젯이 있으면 놓기만. 없으면 누른 빈 곳에 넣을 위젯을 고르게(그 빈 곳을 채워 넣는다, 2026-12-17 사용자 결정)
+                if (e.selected != null || e.handle != null) { e.selected = null; e.handle = null; editPicked() }
+                // 지금 자리로(옮기기만 하면 이 판을 다시 만들지 않아 [frames] 는 옛 자리다)
+                else WidgetFrames.emptyAt(e.frames ?: frames, Math.round(x / dpf(1)), Math.round(y / dpf(1)), Math.round(m.outer / dpf(1)), m.bw, m.bh)?.let { addWidgetSheet(it) }
+            }
             overlay.onArrow = { i, dir ->
                 val s = WidgetEditOverlay.STEP_DP
                 val (dx, dy) = when (dir) { WidgetEditOverlay.UP -> 0 to -s; WidgetEditOverlay.DOWN -> 0 to s; WidgetEditOverlay.LEFT -> -s to 0; else -> s to 0 }
                 val w = HomeWidget.entries[i]
                 e.selected = w
                 val now = e.frames ?: frames
-                editFrames(WidgetFrames.step(now, w, dx, dy, m.bw, m.bh) { o -> minWDp(m, o) to minHDp(m, o, now.getValue(o).w, reading) })
+                editFrames(WidgetFrames.step(now, w, dx, dy, m.bw, m.bh) { o -> minWDp(o) to minHDp(o) })
             }
             overlay.onMove = { i, dx, dy ->
                 val w = HomeWidget.entries[i]
@@ -1273,7 +1285,7 @@ class HomeActivity : EinkActivity() {
                 val now = e.frames ?: frames
                 editFrames(WidgetFrames.swap(now, HomeWidget.entries[a], HomeWidget.entries[b], m.bw, m.bh) { w ->
                     val f = now.getValue(w)
-                    minWDp(m, w) to minHDp(m, w, f.w, reading)
+                    minWDp(w) to minHDp(w)
                 })
             }
             overlay.onResize = { k, by -> resizeSelected(k, by) }
@@ -1303,22 +1315,24 @@ class HomeActivity : EinkActivity() {
     /** 위젯 [w] 의 꾸미기 내부 여백(dp, 편집 중이면 편집의 것) */
     private fun styleOf(w: HomeWidget) = (editing?.styles ?: savedStyles)[w.key] ?: WidgetStyle()
 
-    /** 가장 좁은 너비·가장 낮은 높이(dp): 내용의 최소에 내부 여백 둘레를 더한다 */
-    private fun minWDp(m: CustomMetrics, w: HomeWidget) = m.minWDp(w) + styleOf(w).let { it.padLeft + it.padRight }
-    private fun minHDp(m: CustomMetrics, w: HomeWidget, boxWDp: Int, reading: AppEntry?) =
-        styleOf(w).let { st -> m.minHDp(w, boxWDp - st.padLeft - st.padRight, reading) + st.padTop + st.padBottom }
+    /**
+     * 편집에서 줄일 수 있는 가장 좁은 너비·가장 낮은 높이(dp): 모든 위젯 [WidgetFrames.MIN_DP](내용이 들지 않으면 그 위젯이 그리지 않거나 잘린다,
+     * 2026-12-17 사용자 결정). 내부 여백이 크면 여백 둘레 + [WidgetFrames.STEP]
+     */
+    private fun minWDp(w: HomeWidget) = maxOf(WidgetFrames.MIN_DP, styleOf(w).let { it.padLeft + it.padRight } + WidgetFrames.STEP)
+    private fun minHDp(w: HomeWidget) = maxOf(WidgetFrames.MIN_DP, styleOf(w).let { it.padTop + it.padBottom } + WidgetFrames.STEP)
 
     /** 편집 층의 위젯 하나: 자리(px), 갈 수 있는 화살표, 크기 손잡이 범위 */
-    private fun editBox(w: HomeWidget, f: WidgetFrame, frames: Map<HomeWidget, WidgetFrame>, m: CustomMetrics, reading: AppEntry?): WidgetEditOverlay.Box {
+    private fun editBox(w: HomeWidget, f: WidgetFrame, frames: Map<HomeWidget, WidgetFrame>, m: CustomMetrics): WidgetEditOverlay.Box {
         val s = WidgetEditOverlay.STEP_DP
         val arrows = listOf(
             WidgetEditOverlay.LEFT to (-s to 0), WidgetEditOverlay.UP to (0 to -s),
             WidgetEditOverlay.DOWN to (0 to s), WidgetEditOverlay.RIGHT to (s to 0),
         ).filter { (_, d) ->
-            WidgetFrames.step(frames, w, d.first, d.second, m.bw, m.bh) { o -> minWDp(m, o) to minHDp(m, o, frames.getValue(o).w, reading) } != frames
+            WidgetFrames.step(frames, w, d.first, d.second, m.bw, m.bh) { o -> minWDp(o) to minHDp(o) } != frames
         }.map { it.first }
-        val minW = minOf(f.w, minWDp(m, w))
-        val minH = minOf(f.h, minHDp(m, w, f.w, reading))
+        val minW = minOf(f.w, minWDp(w))
+        val minH = minOf(f.h, minHDp(w))
         val edges = listOf(WidgetFrames.RIGHT, WidgetFrames.BOTTOM, WidgetFrames.LEFT, WidgetFrames.TOP).map { k ->
             WidgetFrames.edgeRange(frames, w, k, minW, minH, m.bw, m.bh).let { r -> dp(r.first)..dp(r.last) }
         }
@@ -1365,27 +1379,12 @@ class HomeActivity : EinkActivity() {
             )
         }
 
-        /** 가장 좁은 너비(dp): 맨 앞 책(표지 + 글자 칸) · 책 목록(표지 한 칸) · 자주 쓰는 앱 · 통계 */
-        fun minWDp(w: HomeWidget) = when (w.base) {
-            HomeWidget.MAIN -> MAIN_MIN_W_DP
-            HomeWidget.ALSO -> ALSO_MIN_W_DP
-            HomeWidget.FAV -> FAV_MIN_W_DP
-            HomeWidget.GRASS -> GRASS_MIN_W_DP
-            HomeWidget.PHOTO -> PHOTO_MIN_DP
-            // 최근 7일은 세로로 세울 수 있게 좁게(제목이 잘리면 사용자가 제목을 끈다, 2026-12-17 사용자 결정)
-            HomeWidget.STREAK -> STREAK_MIN_W_DP
-            else -> STAT_MIN_W_DP
-        }
-
-        /** 가장 낮은 높이(px): 맨 앞 책은 가장 줄인 글자가 드는 높이, 책 목록은 가장 작은 표지 한 줄, 자주 쓰는 앱은 한 줄 */
+        /** 내용이 드는 가장 낮은 높이(px): 맨 앞 책은 가장 줄인 글자가 드는 높이, 책 목록은 가장 작은 표지 한 줄 */
         fun minH(w: HomeWidget, boxW: Int, reading: AppEntry?): Int = when (w.base) {
             HomeWidget.MAIN -> mainFrame() + need(reading, MAIN_MIN, mainCapW(boxW))
             HomeWidget.ALSO -> headerH + dp(SHELF_COVER_MIN_DP) * 3 / 2 + dp(2) + shelf(boxW, styleOf(HomeWidget.ALSO).shelfText).texts.single()
-            // 격자에 앱 이름이 없으면 아이콘 한 줄(가장 작은 아이콘 + 위아래 여백)까지 줄인다(이름 칸 몫까지 남아 더 줄지 않았다, 2026-12-17)
-            HomeWidget.FAV -> favHead() + if (!grid) favRows.listHeightPx(1) else if (!gridNames) dp(GRID_ICON_MIN_DP + 2 * GRID_OUTER_DP) else gridRowPx
-            HomeWidget.PHOTO -> dp(PHOTO_MIN_DP)
-            HomeWidget.GRASS -> StatWidget.grassMinHeight(this@HomeActivity)
-            else -> dp(StatWidget.MIN_DP)
+            // 처음 배치에서만 쓴다(맨 앞 책·책 목록). 편집에서 줄일 수 있는 크기는 모든 위젯 [WidgetFrames.MIN_DP]
+            else -> 0
         }
 
         /** [minH] 를 [WidgetFrames.STEP] 단위 dp 로 올림 */
@@ -1429,7 +1428,7 @@ class HomeActivity : EinkActivity() {
             HomeWidget.FAV to if (wide) WidgetFrame(favX, topH, m.bw - x - favX, m.bh - topH) else WidgetFrame(x, y3, w, d(favH)),
         ).apply {
             // 함께 읽는 책은 남는 높이가 그 최소만큼 될 때만(책이 한 권이면 맨 앞 책이 다 차지해 1dp 짜리 보이지 않는 위젯이 생겨 다른 위젯을 막았다, 2026-12-17)
-            if (alsoH >= minHDp(m, HomeWidget.ALSO, w, reading)) put(HomeWidget.ALSO, WidgetFrame(x, y2, w, alsoH))
+            if (alsoH >= m.minHDp(HomeWidget.ALSO, w, reading)) put(HomeWidget.ALSO, WidgetFrame(x, y2, w, alsoH))
         }
     }
 
@@ -1478,7 +1477,7 @@ class HomeActivity : EinkActivity() {
         val lps = f.mapValues { (_, fr) -> frameLp(fr) }
         if (lps.any { (w, lp) -> val old = customBoxes.getValue(w).layoutParams; Math.abs(old.width - lp.width) > 1 || Math.abs(old.height - lp.height) > 1 }) return false
         for ((w, lp) in lps) place(customBoxes.getValue(w), lp)
-        overlay.boxes = f.map { (w, fr) -> editBox(w, fr, f, m, customReading) }
+        overlay.boxes = f.map { (w, fr) -> editBox(w, fr, f, m) }
         overlay.selected = e.selected?.ordinal
         overlay.picked = e.handle
         overlay.sizing = e.sizing
@@ -1493,7 +1492,7 @@ class HomeActivity : EinkActivity() {
         val m = customMetrics ?: return
         val frames = e.frames ?: return
         val f = frames[w] ?: return
-        editFrames(WidgetFrames.resizeEdge(frames, w, edge, byDp, minWDp(m, w), minHDp(m, w, f.w, null), m.bw, m.bh))
+        editFrames(WidgetFrames.resizeEdge(frames, w, edge, byDp, minWDp(w), minHDp(w), m.bw, m.bh))
     }
 
     /**
@@ -1675,8 +1674,11 @@ class HomeActivity : EinkActivity() {
         editChanged()
     }
 
-    /** `+ 위젯`: 홈에 없는 위젯(누르면 위에서부터 처음 드는 빈 곳에 넣고 고른다)과 맨 아래 `기본 배치로 되돌리기` */
-    private fun addWidgetSheet() {
+    /**
+     * `+ 위젯`: 홈에 없는 위젯(누르면 가장 넓은 빈 곳을 채워 넣고 고른다)과 맨 아래 `기본 배치로 되돌리기`.
+     * 빈 곳을 눌러 열면([at]) 그 빈 곳을 채운다
+     */
+    private fun addWidgetSheet(at: WidgetFrame? = null) {
         val e = editing ?: return
         val m = customMetrics ?: return
         val frames = e.frames ?: return
@@ -1688,14 +1690,8 @@ class HomeActivity : EinkActivity() {
         val sheet = Sheet(this).header(getString(R.string.widget_add_title)).done(getString(R.string.cancel)) {}
         var dialog: android.app.Dialog? = null
         fun add(w: HomeWidget) {
-            val x0 = Math.round(m.outer / dpf(1))
-            val minW = minWDp(m, w)
-            // 처음 크기: 여백 안 폭 전체(안 되면 가장 좁게), 높이는 통계 96dp · 자주 쓰는 앱 지금 줄 수 · 나머지는 최소
-            val full = m.bw - 2 * x0
-            val minH = minHDp(m, w, full, null)
-            val h = startHeightDp(m, w, minH)
-            val f = WidgetFrames.place(frames, w, full, h, minH, x0, m.bw, m.bh)
-                ?: WidgetFrames.place(frames, w, minW, maxOf(h, minHDp(m, w, minW, null)), minHDp(m, w, minW, null), x0, m.bw, m.bh)
+            // 빈 곳을 눌렀으면 그 빈 곳, `+ 위젯` 이면 가장 넓은 빈 곳을 채운다(크기는 사용자가 고친다, 2026-12-17 사용자 결정)
+            val f = at ?: WidgetFrames.largestEmpty(frames, Math.round(m.outer / dpf(1)), m.bw, m.bh)
             if (f == null) {
                 android.widget.Toast.makeText(this, R.string.widget_no_room, android.widget.Toast.LENGTH_LONG).show()
                 return
@@ -1739,16 +1735,6 @@ class HomeActivity : EinkActivity() {
         }
         dialog = sheet.show()
     }
-
-    /** 위젯을 넣을 때 처음 높이(dp): 통계 96dp · 자주 쓰는 앱 지금 줄 수 · 나머지는 최소 [minH] */
-    private fun startHeightDp(m: CustomMetrics, w: HomeWidget, minH: Int): Int = maxOf(minH, when (w.base) {
-        HomeWidget.FAV -> Math.round(favHeight(m.grid) / dpf(1))
-        HomeWidget.STREAK -> StatWidget.HEIGHT_DP
-        HomeWidget.GRASS -> StatWidget.GRASS_HEIGHT_DP
-        HomeWidget.PHOTO -> PHOTO_HEIGHT_DP
-        HomeWidget.TOP -> topBarDp
-        else -> minH
-    })
 
     /** 보일 자리 글자: 가운데 그대로면 `가운데`, 아니면 `직접`(확대했으면 `직접 · 150%`) */
     private fun focusName(f: PhotoFocus): String = when {
@@ -1881,9 +1867,9 @@ class HomeActivity : EinkActivity() {
             val frames = e.frames
             val f = frames?.get(w)
             if (m != null && frames != null && f != null) {
-                var r = WidgetFrames.resizeEdge(frames, w, WidgetFrames.RIGHT, maxOf(0, minWDp(m, w) - f.w), minWDp(m, w), 0, m.bw, m.bh)
+                var r = WidgetFrames.resizeEdge(frames, w, WidgetFrames.RIGHT, maxOf(0, minWDp(w) - f.w), minWDp(w), 0, m.bw, m.bh)
                 val g = r[w] ?: f
-                r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(m, w, g.w, null) - g.h), 0, minHDp(m, w, g.w, null), m.bw, m.bh)
+                r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(w) - g.h), 0, minHDp(w), m.bw, m.bh)
                 e.frames = r
             }
             editChanged(setOf(w))
@@ -1989,6 +1975,14 @@ class HomeActivity : EinkActivity() {
                 own.item(getString(R.string.widget_mark), right = markName(), heading = getString(R.string.widget_streak), stay = ::markName) {
                     val marks = WidgetStyle.MARKS
                     set(now().copy(mark = marks[(marks.indexOf(now().mark) + 1) % marks.size]))
+                }
+            }
+            if (w.base == HomeWidget.CAL) {
+                // 누를 때마다 일요일 ↔ 월요일(처음은 설정 › 독서 › 한 주 시작)
+                fun startName() = (now().weekStart ?: prefs.firstDayOfWeek).getDisplayName(TextStyle.FULL, resources.configuration.locales[0])
+                own.item(getString(R.string.week_starts), right = startName(), heading = getString(R.string.widget_calendar), stay = ::startName) {
+                    val cur = now().weekStart ?: prefs.firstDayOfWeek
+                    set(now().copy(weekStart = if (cur == DayOfWeek.SUNDAY) DayOfWeek.MONDAY else DayOfWeek.SUNDAY))
                 }
             }
             own.footer(getString(R.string.cancel)) { cancel() }
@@ -2686,16 +2680,6 @@ class HomeActivity : EinkActivity() {
         private const val HALF_GAP_DP = 24
         /** 꾸미기 상자 안쪽 여백(상자 가장자리 ~ 내용, 전체 폭 위젯은 여백 28dp 에서 이만큼 바깥에 상자) */
         private const val BOX_PAD_DP = 8
-        /** 직접 배치 위젯 가장 좁은 너비(dp, 상자): 맨 앞 책(표지 + 글자 칸) · 책 목록(표지 한 칸) · 자주 쓰는 앱 · 통계 */
-        private const val MAIN_MIN_W_DP = 220
-        private const val ALSO_MIN_W_DP = 120
-        private const val FAV_MIN_W_DP = 150
-        private const val STAT_MIN_W_DP = 100
-        private const val STREAK_MIN_W_DP = 40
-        /** 독서 잔디 가장 좁은 너비, 사진 위젯 가장 작은 크기·처음 높이(dp) */
-        private const val GRASS_MIN_W_DP = 120
-        private const val PHOTO_MIN_DP = 60
-        private const val PHOTO_HEIGHT_DP = 160
         /** 사진 위젯의 사진 고르기 */
         private const val PICK_PHOTO = 41
         private const val PICK_BG = 42
