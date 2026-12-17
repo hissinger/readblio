@@ -143,6 +143,14 @@ class HomeArrangementTest {
         assertEquals("cal:d7", WidgetStyles.format(mapOf("cal" to sunday)))
         assertEquals(sunday, WidgetStyles.parse("cal:d7")["cal"])
         assertEquals(WidgetStyle(), WidgetStyles.parse("cal:d9")["cal"])
+        // 문구: 저장 구분자(; : ,)·줄 바꿈·이모지가 든 글도 그대로 돌아오고, 다른 위젯 값을 깨지 않는다
+        val quote = WidgetStyle(text = "책; 읽기: 하루, 한 쪽\n— 나 📚", textScale = 120, textAlign = WidgetStyle.ALIGN_LEFT, border = true,
+            textColor = 0xFFFFFFFF.toInt(), note = "— 나에게, 2026", noteScale = 80, noteColor = 0xFFAAAAAA.toInt(), stat = 7)
+        val both = WidgetStyles.parse(WidgetStyles.format(mapOf("quote" to quote, "cal" to sunday)))
+        assertEquals(quote, both["quote"])
+        assertEquals(sunday, both["cal"])
+        // 망가진 글 값은 버린다
+        assertEquals(WidgetStyle(), WidgetStyles.parse("quote:q%%%")["quote"])
     }
 
     @Test fun `배경 색 - 회색 진하기와 16진수`() {

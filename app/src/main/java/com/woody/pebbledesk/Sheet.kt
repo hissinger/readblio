@@ -97,6 +97,10 @@ class Sheet(private val context: Context) {
     private var numeric = false
     /** 입력이 날짜인가(날짜 자판) */
     private var date = false
+    /** [textInput]: 여러 줄, 빈 글도 저장 */
+    private var multiline = false
+    /** [input] 에서 비운 글도 저장(지우기) */
+    private var allowEmpty = false
     /** 입력 줄 아래 회색 안내(없으면 두지 않는다) */
     private var inputHint: String? = null
     /** 저장 전에 확인한다: 틀렸으면 알릴 글(안내 자리에 굵게, 저장하지 않고 메뉴를 둔다), 맞으면 null */
@@ -194,8 +198,8 @@ class Sheet(private val context: Context) {
      * 한 줄 입력(박스 없이 아래 굵은 선). 빈 글자는 저장하지 않는다. [numeric] 이면 숫자 키보드.
      * [check] 가 있으면 저장 전에 본다(틀렸으면 입력 줄 아래에 그 글을 굵게 알리고 저장하지 않는다. 처음에는 빈 줄).
      */
-    fun input(initial: String, numeric: Boolean = false, check: ((String) -> String?)? = null, onDone: (String) -> Unit) = apply {
-        fields = listOf(initial to null); onFields = { onDone(it[0]) }; this.numeric = numeric
+    fun input(initial: String, numeric: Boolean = false, check: ((String) -> String?)? = null, allowEmpty: Boolean = false, onDone: (String) -> Unit) = apply {
+        fields = listOf(initial to null); onFields = { onDone(it[0]) }; this.numeric = numeric; this.allowEmpty = allowEmpty
         if (check != null) { validate = check; inputHint = inputHint ?: "" }
     }
 
@@ -205,6 +209,11 @@ class Sheet(private val context: Context) {
      */
     fun inputs(fields: List<Pair<String, String>>, save: String, onDone: (List<String>) -> Unit) = apply {
         this.fields = fields; onFields = onDone; saveLabel = save
+    }
+
+    /** 여러 줄 글 입력(자판의 줄 바꿈 키는 줄 바꿈, 저장은 아래 `저장` 줄). 비워 저장하면 빈 글로 [onDone] */
+    fun textInput(initial: String, onDone: (String) -> Unit) = apply {
+        fields = listOf(initial to null); onFields = { onDone(it[0]) }; multiline = true
     }
 
     /** 날짜 한 줄 입력(날짜 자판): 아래에 [hint], 저장 전에 [check](틀렸으면 그 글을 굵게 알리고 저장하지 않는다). */
@@ -480,22 +489,28 @@ class Sheet(private val context: Context) {
                     placeholder?.let { hint = it; setHintTextColor(Ui.LIGHT_GRAY) }
                     background = null
                     setPadding(0, c.dp(8), 0, c.dp(8))
-                    isSingleLine = true
-                    inputType = when {
+                    if (multiline) {
+                        isSingleLine = false
+                        minLines = 3
+                        maxLines = 6
+                        gravity = Gravity.TOP or Gravity.START
+                    } else isSingleLine = true
+                    inputType = if (multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE else when {
                         date -> InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
                         numeric -> InputType.TYPE_CLASS_NUMBER
                         else -> InputType.TYPE_CLASS_TEXT
                     }
                     // 마지막 줄이 아니면 자판의 다음 키로 아래 줄로(안드로이드가 다음 입력 줄로 옮긴다)
-                    imeOptions = (if (i == fields.lastIndex) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else if (i == fields.lastIndex) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 }
             }
             val hint = inputHint?.let { c.text(it, 15f, color = Ui.LIGHT_GRAY, lines = 2) }
             val save = {
                 val values = edits.map { it.text.toString().trim() }
+                // 여러 줄 글·[allowEmpty] 는 비워도 저장한다(글 지우기)
                 val error = validate?.invoke(values[0])
                 if (error != null) hint?.apply { text = error; typeface = Ui.bold; setTextColor(Ui.BLACK) }
-                else if (values[0].isNotEmpty()) {
+                else if (values[0].isNotEmpty() || multiline || allowEmpty) {
                     // 키보드를 내리고 닫는다(아래 메뉴 위에 떠서 열었을 때 키보드가 남아 그 메뉴의 아래 줄을 가리지 않게).
                     c.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(edits[0].windowToken, 0)
                     dismissThen { onDone(values) }
