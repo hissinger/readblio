@@ -119,9 +119,9 @@ class HomeArrangementTest {
     }
 
     @Test fun `꾸미기 저장 글자 - 내부 여백·배경 사진·연하게·표지 그림자도 읽고 쓴다, 처음 값은 적지 않는다`() {
-        val st = WidgetStyle(border = true, radius = 8, fill = WidgetStyle.FILL_GRAY, image = true, fade = 50, shadow = false).withPad(20)
+        val st = WidgetStyle(border = true, radius = 8, fill = 0xFF3E7CB8.toInt(), image = true, fade = 50, shadow = false).withPad(20)
         val text = WidgetStyles.format(mapOf("grass" to st, "main" to WidgetStyle()))
-        assertEquals("grass:b,r8,f2,p20,i,w50,s0", text)
+        assertEquals("grass:b,r8,g3E7CB8,p20,i,w50,s0", text)
         assertEquals(mapOf("grass" to st), WidgetStyles.parse(text))
         // 여백이 변마다 다르면 변마다(0 인 변은 적지 않는다)
         val sides = WidgetStyle(padTop = 10, padBottom = 30)
@@ -131,8 +131,25 @@ class HomeArrangementTest {
         val fav = WidgetStyle(icon = 48, mark = WidgetStyle.MARK_RING, title = false, line = true)
         assertEquals("fav:t0,l1,n48,k2", WidgetStyles.format(mapOf("fav" to fav)))
         assertEquals(fav, WidgetStyles.parse("fav:t0,l1,a2,n48,k2")["fav"])
-        // 1.9 판의 글자(새 값 없음)는 그대로 읽힌다
-        assertEquals(WidgetStyle(radius = 16, fill = WidgetStyle.FILL_LIGHT), WidgetStyles.parse("also:r16,f1")["also"])
+        // 앞 시험판의 배경 색 번호(옅은 회색 · 회색)는 그 색으로 읽힌다
+        assertEquals(WidgetStyle(radius = 16, fill = 0xFFF2F2F2.toInt()), WidgetStyles.parse("also:r16,f1")["also"])
+        assertEquals(0xFFE0E0E0.toInt(), WidgetStyles.parse("also:f2")["also"]?.fill)
+        // 틀린 색 글자는 버린다
+        assertEquals(WidgetStyle(), WidgetStyles.parse("also:gXYZ123")["also"])
+    }
+
+    @Test fun `배경 색 - 회색 진하기와 16진수`() {
+        assertEquals(0xFFFFFFFF.toInt(), WidgetStyle.gray(0))
+        assertEquals(0xFF000000.toInt(), WidgetStyle.gray(100))
+        assertEquals(0xFFCCCCCC.toInt(), WidgetStyle.gray(20))
+        for (p in 0..100 step WidgetStyle.GRAY_STEP) assertEquals(p, WidgetStyle.grayPct(WidgetStyle.gray(p)))
+        assertEquals(5, WidgetStyle.grayPct(0xFFF2F2F2.toInt()))
+        assertEquals(0xFF3E7CB8.toInt(), WidgetStyle.parseHex("#3e7cb8"))
+        assertEquals(0xFF3E7CB8.toInt(), WidgetStyle.parseHex(" 3E7CB8 "))
+        assertEquals(null, WidgetStyle.parseHex("#3E7CB"))
+        assertEquals(null, WidgetStyle.parseHex("#GGGGGG"))
+        assertEquals("3E7CB8", WidgetStyle.hex(0xFF3E7CB8.toInt()))
+        assertEquals(24, WidgetStyle.SWATCHES.size)
     }
 
     @Test fun `배경색 연하게는 흰색과 섞는다`() {

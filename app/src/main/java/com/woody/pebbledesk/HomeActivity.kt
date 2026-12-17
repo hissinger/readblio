@@ -1890,11 +1890,6 @@ class HomeActivity : EinkActivity() {
         }
         fun pct(v: Int) = if (v == 0) getString(R.string.widget_fill_none) else "$v%"
         fun pad(p: Int) = "${p}dp"
-        val fills = listOfNotNull(
-            WidgetStyle.FILL_NONE to R.string.widget_fill_none, WidgetStyle.FILL_LIGHT to R.string.widget_fill_light,
-            WidgetStyle.FILL_GRAY to R.string.widget_fill_gray, (WidgetStyle.FILL_THEME to R.string.widget_fill_theme).takeIf { Palette.current.field != null },
-        )
-        fun fillName(f: Int) = getString(fills.firstOrNull { it.first == f }?.second ?: R.string.widget_fill_none)
         /** 고르는 메뉴: 고르거나 `취소` 하면 이 메뉴로 */
         fun choose(title: Int, options: List<Pair<String, (WidgetStyle) -> WidgetStyle>>) {
             val back = { styleSheet(w, before, beforeFrame, beforeFav, common = true) }
@@ -1906,6 +1901,27 @@ class HomeActivity : EinkActivity() {
             }
             sheet.footer(getString(R.string.cancel)) { back() }
             sheet.show()
+        }
+        /**
+         * 컬러 테마의 배경 색 고르기: 색 칸([SwatchGrid])을 누르거나 `없음`, `직접 입력` 은 `#RRGGBB`. 고르거나 `취소` 하면 이 메뉴로
+         */
+        fun colorSheet(put: (Int?) -> Unit) {
+            val back = { styleSheet(w, before, beforeFrame, beforeFav, common = true) }
+            val cur = now().fill
+            fun hex(c: Int) = "#" + WidgetStyle.hex(c)
+            var dialog: android.app.Dialog? = null
+            // 색 칸은 메뉴 줄이 아니라 누르면 메뉴가 저절로 닫히지 않는다: 닫고 고른다
+            val sheet = Sheet(this).header(getString(R.string.widget_fill))
+                .note(SwatchGrid(this, cur) { c -> dialog?.dismiss(); put(c); back() })
+            sheet.item(getString(R.string.widget_fill_none), bold = cur == null, right = if (cur == null) "✓" else null) { if (cur != null) put(null); back() }
+            sheet.item(getString(R.string.widget_fill_custom), right = cur?.takeIf { it !in WidgetStyle.SWATCHES }?.let(::hex)) {
+                Sheet(this).header(getString(R.string.widget_fill_custom), getString(R.string.widget_fill_custom_hint))
+                    .input(cur?.let(::hex) ?: "#", check = { t -> getString(R.string.widget_fill_custom_wrong).takeIf { WidgetStyle.parseHex(t) == null } }) { t ->
+                        WidgetStyle.parseHex(t)?.let(put); back()
+                    }.onBack(back).show()
+            }
+            sheet.footer(getString(R.string.cancel)) { back() }
+            dialog = sheet.show()
         }
         // 취소: 처음 열 때의 꾸미기·자리(여백 때문에 키운 것)·앱 보기로
         fun cancel() {
@@ -2006,8 +2022,19 @@ class HomeActivity : EinkActivity() {
         sheet.item(getString(R.string.widget_corner), right = cornerName(), stay = ::cornerName) {
             set(now().copy(radius = if (now().radius > 0) 0 else WidgetStyle.ROUND))
         }
-        sheet.item(getString(R.string.widget_bg_color), right = fillName(st.fill), heading = getString(R.string.widget_bg)) {
-            choose(R.string.widget_fill, fills.map { (f, name) -> getString(name) to { v: WidgetStyle -> v.copy(fill = f) } })
+        if (Palette.current.color) {
+            // 컬러 테마: 색 칸·`#RRGGBB` 로 고른다(테마 색면은 어느 색인지 알 수 없어 넣지 않는다, 2026-12-17 사용자 결정)
+            sheet.item(getString(R.string.widget_bg_color), right = st.fill?.let { "#" + WidgetStyle.hex(it) } ?: getString(R.string.widget_fill_none),
+                heading = getString(R.string.widget_bg)) { colorSheet { v -> set(now().copy(fill = v)) } }
+        } else {
+            // 흑백 테마: 회색 진하기 `− 20% +`(5% 씩, 0 이면 없음). 컬러 테마에서 고른 색은 같은 밝기의 회색에서 시작한다
+            fun grayNow() = now().fill?.let { (WidgetStyle.grayPct(it) + WidgetStyle.GRAY_STEP / 2) / WidgetStyle.GRAY_STEP * WidgetStyle.GRAY_STEP } ?: 0
+            val steps = Sheet.Steps(
+                now = { pct(grayNow()) },
+                can = { d -> (grayNow() + d * WidgetStyle.GRAY_STEP) in 0..100 },
+                by = { d -> val g = grayNow() + d * WidgetStyle.GRAY_STEP; set(now().copy(fill = if (g == 0) null else WidgetStyle.gray(g))) },
+            )
+            sheet.stepper(getString(R.string.widget_bg_color), steps, heading = getString(R.string.widget_bg))
         }
         sheet.item(getString(R.string.widget_bg_image), right = getString(if (st.image) R.string.widget_bg_photo_on else R.string.widget_fill_none)) {
             val menu = Sheet(this).header(getString(R.string.widget_bg_photo))

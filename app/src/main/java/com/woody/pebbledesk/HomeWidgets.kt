@@ -1,5 +1,6 @@
 package com.woody.pebbledesk
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -390,12 +391,17 @@ object WidgetFrames {
 }
 
 /**
- * 위젯 꾸미기(홈 편집 › 위젯의 `편집`): 테두리 켬/끔, 모서리 둥글기(dp), 내부 여백(dp, 위·오른쪽·아래·왼쪽 따로), 배경 색([FILL_NONE]·옅은 회색·회색·테마 색면),
+ * 위젯 꾸미기(홈 편집 › 위젯의 `편집`): 테두리 켬/끔, 모서리 둥글기(dp), 내부 여백(dp, 위·오른쪽·아래·왼쪽 따로), 배경 색([fill]: 흑백 테마는 회색 진하기 %, 컬러 테마는 고른 색),
  * 배경 사진([image], 파일은 [WidgetPhoto.background]), 배경 연하게([fade]%, 배경 색·사진을 흰색과 섞는다). 표지 그림자([shadow]).
- * 처음은 모두 없음(지금 홈과 같다). 저장은 위젯 이름 → `b,r8,f1,p10,i,w50`([WidgetStyles], 여백이 변마다 다르면 `pt10,pb20`, 그림자를 끄면 `s0`).
+ * 처음은 모두 없음(지금 홈과 같다). 저장은 위젯 이름 → `b,r8,gE0E0E0,p10,i,w50`([WidgetStyles], 여백이 변마다 다르면 `pt10,pb20`, 그림자를 끄면 `s0`).
  */
 data class WidgetStyle(
-    val border: Boolean = false, val radius: Int = 0, val fill: Int = FILL_NONE,
+    val border: Boolean = false, val radius: Int = 0,
+    /**
+     * 배경 색(0xFFRRGGBB, null 이면 없음). 흑백 테마는 회색 진하기 %(`없음 − 20% +`)로 고르고, 컬러 테마는 색 칸·`#RRGGBB` 로 고른다(2026-12-17 사용자 결정:
+     * 테마 색면은 어느 색인지 알 수 없어 빼고 색 고르기만). 컬러 테마에서 고른 색은 흑백 테마에서 같은 밝기의 회색으로 그린다
+     */
+    val fill: Int? = null,
     val padTop: Int = 0, val padRight: Int = 0, val padBottom: Int = 0, val padLeft: Int = 0,
     val image: Boolean = false, val fade: Int = 0,
     /** 표지 그림자(표지가 든 위젯: 맨 앞 책 · 함께 읽는 책). 처음은 켬(다른 홈 모양과 같다) */
@@ -426,13 +432,8 @@ data class WidgetStyle(
     /** 네 변 모두 [p] */
     fun withPad(p: Int) = copy(padTop = p, padRight = p, padBottom = p, padLeft = p)
 
-    /** 배경 색(없으면 null, 연하게 섞은 것). 테마 색면은 컬러 테마에서만, 흑백이면 옅은 회색 */
-    fun fillColor(): Int? = when (fill) {
-        FILL_LIGHT -> LIGHT
-        FILL_GRAY -> GRAY
-        FILL_THEME -> Palette.current.field ?: LIGHT
-        else -> null
-    }?.let { faded(it, fade) }
+    /** 그릴 배경 색(없으면 null, 흑백 테마면 회색으로, 연하게 섞은 것) */
+    fun fillColor(): Int? = fill?.let { if (Palette.current.color) it else gray(grayPct(it)) }?.let { faded(it, fade) }
 
     companion object {
         /** [shelfText]: 홈 책 칸 글자 단계와 같은 번호(③ · ② · ①) */
@@ -446,10 +447,18 @@ data class WidgetStyle(
         const val SCALE_MIN = 50
         const val SCALE_MAX = 200
         const val SCALE_STEP = 10
-        const val FILL_NONE = 0
-        const val FILL_LIGHT = 1
-        const val FILL_GRAY = 2
-        const val FILL_THEME = 3
+        /** 흑백 테마의 회색 진하기(%) 한 번에 바꾸는 만큼 */
+        const val GRAY_STEP = 5
+        /**
+         * 컬러 테마의 색 칸(4줄 × 6): 회색 · 옅은 색 · 중간 색 · 진한 색(빨강 · 주황 · 노랑 · 초록 · 파랑 · 보라). 컬러 전자잉크는 낼 수 있는 색이 적어
+         * 끌어 고르는 색상환 대신 정해 둔 칸에서 누르고, 그 밖의 색은 `#RRGGBB` 로 넣는다
+         */
+        val SWATCHES = listOf(
+            0xF2F2F2, 0xE0E0E0, 0xC8C8C8, 0xA0A0A0, 0x707070, 0x404040,
+            0xFBE3E1, 0xFCEBD5, 0xFBF4CF, 0xE2F1DC, 0xDCEBF5, 0xE9E1F2,
+            0xF2B8B0, 0xF5CF9F, 0xF0E08A, 0xB9DDA6, 0xA9CCE8, 0xC9B6E0,
+            0xD9534F, 0xE08A2E, 0xD4B21F, 0x5A9E4B, 0x3E7CB8, 0x7E5AA8,
+        ).map { it or 0xFF000000.toInt() }
         /** 둥근 모서리(dp, 각지게는 0)와 내부 여백(dp)·연하게(%) */
         const val ROUND = 12
         const val MARK_FLAME = 0
@@ -461,9 +470,27 @@ data class WidgetStyle(
         val ICON_SIZES = listOf(0, 24, 32, 40, 48, 56, 64, 72, 80)
         val PADS = listOf(0, 10, 20, 30)
         val FADES = listOf(0, 30, 50, 70)
-        /** 크레마는 연한 회색을 어둡게 그려 디자인 값보다 밝게 잡는다(CLAUDE.md 기기 특성) */
-        private const val LIGHT = 0xFFF2F2F2.toInt()
-        private const val GRAY = 0xFFE0E0E0.toInt()
+        /** 1.9.6 다음 시험판의 배경 색 `f1`·`f2`(옅은 회색·회색). 크레마는 연한 회색을 어둡게 그려 디자인 값보다 밝게 잡았다(CLAUDE.md 기기 특성) */
+        const val LEGACY_LIGHT = 0xFFF2F2F2.toInt()
+        const val LEGACY_GRAY = 0xFFE0E0E0.toInt()
+
+        /** 색 [c] 의 회색 진하기(%, 밝기 가중 0.299·0.587·0.114, 흰색 0 · 검정 100) */
+        fun grayPct(c: Int): Int {
+            val l = (299 * (c shr 16 and 0xFF) + 587 * (c shr 8 and 0xFF) + 114 * (c and 0xFF)) / 1000
+            return Math.round((255 - l) * 100f / 255)
+        }
+
+        /** 진하기 [pct]% 의 회색 */
+        fun gray(pct: Int): Int {
+            val v = 255 - Math.round(255 * pct.coerceIn(0, 100) / 100f)
+            return 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v
+        }
+
+        /** 저장 글자 `gE0E0E0` 의 색 */
+        fun hex(c: Int) = "%06X".format(c and 0xFFFFFF)
+
+        /** `#RRGGBB`·`RRGGBB` 를 색으로(틀리면 null) */
+        fun parseHex(s: String): Int? = s.trim().removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)?.let { it or 0xFF000000.toInt() }
 
         /** [c] 를 흰색과 [fade]% 섞는다 */
         fun faded(c: Int, fade: Int): Int {
@@ -497,7 +524,13 @@ object WidgetStyles {
                 t.startsWith("n") -> t.drop(1).toIntOrNull()?.let { st = st.copy(icon = it) }
                 t.startsWith("k") -> t.drop(1).toIntOrNull()?.let { st = st.copy(mark = it) }
                 t.startsWith("r") -> t.drop(1).toIntOrNull()?.let { st = st.copy(radius = it) }
-                t.startsWith("f") -> t.drop(1).toIntOrNull()?.let { st = st.copy(fill = it) }
+                t.startsWith("g") -> WidgetStyle.parseHex(t.drop(1))?.let { st = st.copy(fill = it) }
+                // 같은 날 시험판의 배경 색 번호(옅은 회색 · 회색 · 테마 색면). 테마 색면은 지금 테마의 그 색으로
+                t.startsWith("f") -> when (t.drop(1).toIntOrNull()) {
+                    1 -> st = st.copy(fill = WidgetStyle.LEGACY_LIGHT)
+                    2 -> st = st.copy(fill = WidgetStyle.LEGACY_GRAY)
+                    3 -> st = st.copy(fill = Palette.current.field ?: WidgetStyle.LEGACY_LIGHT)
+                }
                 t.startsWith("pt") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padTop = it) }
                 t.startsWith("pr") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padRight = it) }
                 t.startsWith("pb") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padBottom = it) }
@@ -518,7 +551,7 @@ object WidgetStyles {
 
     fun format(m: Map<String, WidgetStyle>): String = m.filterValues { it != WidgetStyle() }.entries.joinToString(";") { (k, st) ->
         k + ":" + listOfNotNull(
-            "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, "f${st.fill}".takeIf { st.fill != WidgetStyle.FILL_NONE },
+            "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) },
             *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.fade > 0 },
             "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME },
             "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
@@ -1345,5 +1378,49 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                 canvas.drawCircle(l + w * 0.78f, t + h * 0.25f, h * 0.1f, line)
             }
         }
+    }
+}
+
+/**
+ * 위젯 배경 색 고르기의 색 칸([WidgetStyle.SWATCHES], 한 줄에 6칸). 고른 색은 굵은 검정 테두리, 누르면 [onPick].
+ * 칸 사이 8dp, 칸은 폭에 맞추되 56dp 까지.
+ */
+class SwatchGrid(context: Context, private val selected: Int?, private val onPick: (Int) -> Unit) : View(context) {
+    private val cols = 6
+    private val rows = (WidgetStyle.SWATCHES.size + cols - 1) / cols
+    private val gap = context.dpf(8)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.LIGHT_GRAY; strokeWidth = context.dpf(1) }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(3) }
+    private fun cell(w: Int) = minOf((w - gap * (cols - 1)) / cols, context.dpf(56))
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(w, Math.round(cell(w) * rows + gap * (rows + 1)))
+    }
+
+    private fun at(i: Int): RectF {
+        val s = cell(width)
+        val x0 = (width - (s * cols + gap * (cols - 1))) / 2
+        val x = x0 + (i % cols) * (s + gap)
+        val y = gap + (i / cols) * (s + gap)
+        return RectF(x, y, x + s, y + s)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        WidgetStyle.SWATCHES.forEachIndexed { i, c ->
+            val r = at(i)
+            val rad = context.dpf(6)
+            canvas.drawRoundRect(r, rad, rad, fill.apply { color = c })
+            canvas.drawRoundRect(r, rad, rad, if (c == selected) mark else edge)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_UP) {
+            WidgetStyle.SWATCHES.indices.firstOrNull { at(it).contains(ev.x, ev.y) }?.let { onPick(WidgetStyle.SWATCHES[it]) }
+        }
+        return true
     }
 }
