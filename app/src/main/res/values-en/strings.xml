@@ -422,8 +422,6 @@
     <string name="widget_corner_round">Rounded</string>
     <string name="widget_fill">Background color</string>
     <string name="widget_pad">Inner padding</string>
-    <string name="widget_bg_fade">Fade</string>
-    <string name="widget_bg_fade_title">Fade background</string>
     <string name="widget_cover">Cover</string>
     <string name="photo_frame_title">Visible area</string>
     <string name="photo_frame_hint">Drag the frame, or tap the spot to show</string>

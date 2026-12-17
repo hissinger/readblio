@@ -392,7 +392,7 @@ object WidgetFrames {
 
 /**
  * 위젯 꾸미기(홈 편집 › 위젯의 `편집`): 테두리 켬/끔, 모서리 둥글기(dp), 내부 여백(dp, 위·오른쪽·아래·왼쪽 따로), 배경 색([fill]: 흑백 테마는 회색 진하기 %, 컬러 테마는 고른 색),
- * 배경 사진([image], 파일은 [WidgetPhoto.background]), 배경 연하게([fade]%, 배경 색·사진을 흰색과 섞는다). 표지 그림자([shadow]).
+ * 배경 사진([image], 파일은 [WidgetPhoto.background]), 배경 사진 연하게([fade]%, 사진을 흰색과 섞는다. 배경 색은 진하기를 직접 고르니 쓰지 않는다). 표지 그림자([shadow]).
  * 처음은 모두 없음(지금 홈과 같다). 저장은 위젯 이름 → `b,r8,gE0E0E0,p10,i,w50`([WidgetStyles], 여백이 변마다 다르면 `pt10,pb20`, 그림자를 끄면 `s0`).
  */
 data class WidgetStyle(
@@ -432,8 +432,8 @@ data class WidgetStyle(
     /** 네 변 모두 [p] */
     fun withPad(p: Int) = copy(padTop = p, padRight = p, padBottom = p, padLeft = p)
 
-    /** 그릴 배경 색(없으면 null, 흑백 테마면 회색으로, 연하게 섞은 것) */
-    fun fillColor(): Int? = fill?.let { if (Palette.current.color) it else gray(grayPct(it)) }?.let { faded(it, fade) }
+    /** 그릴 배경 색(없으면 null, 흑백 테마면 같은 밝기의 회색으로) */
+    fun fillColor(): Int? = fill?.let { if (Palette.current.color) it else gray(grayPct(it)) }
 
     companion object {
         /** [shelfText]: 홈 책 칸 글자 단계와 같은 번호(③ · ② · ①) */
@@ -459,7 +459,7 @@ data class WidgetStyle(
             0xF2B8B0, 0xF5CF9F, 0xF0E08A, 0xB9DDA6, 0xA9CCE8, 0xC9B6E0,
             0xD9534F, 0xE08A2E, 0xD4B21F, 0x5A9E4B, 0x3E7CB8, 0x7E5AA8,
         ).map { it or 0xFF000000.toInt() }
-        /** 둥근 모서리(dp, 각지게는 0)와 내부 여백(dp)·연하게(%) */
+        /** 둥근 모서리(dp, 각지게는 0) */
         const val ROUND = 12
         const val MARK_FLAME = 0
         const val MARK_PAW = 1
@@ -468,8 +468,11 @@ data class WidgetStyle(
         val MARKS = listOf(MARK_FLAME, MARK_PAW, MARK_RING)
         /** 자주 쓰는 앱 아이콘 크기로 고를 수 있는 것(dp, 0 은 자동) */
         val ICON_SIZES = listOf(0, 24, 32, 40, 48, 56, 64, 72, 80)
+        /** 내부 여백(dp)의 범위 */
         val PADS = listOf(0, 10, 20, 30)
-        val FADES = listOf(0, 30, 50, 70)
+        /** 배경 사진 연하게(%) 한 번에 바꾸는 만큼과 가장 연하게 */
+        const val FADE_STEP = 10
+        const val FADE_MAX = 70
         /** 1.9.6 다음 시험판의 배경 색 `f1`·`f2`(옅은 회색·회색). 크레마는 연한 회색을 어둡게 그려 디자인 값보다 밝게 잡았다(CLAUDE.md 기기 특성) */
         const val LEGACY_LIGHT = 0xFFF2F2F2.toInt()
         const val LEGACY_GRAY = 0xFFE0E0E0.toInt()
@@ -491,13 +494,6 @@ data class WidgetStyle(
 
         /** `#RRGGBB`·`RRGGBB` 를 색으로(틀리면 null) */
         fun parseHex(s: String): Int? = s.trim().removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)?.let { it or 0xFF000000.toInt() }
-
-        /** [c] 를 흰색과 [fade]% 섞는다 */
-        fun faded(c: Int, fade: Int): Int {
-            if (fade <= 0) return c
-            fun ch(v: Int) = v + (255 - v) * fade.coerceAtMost(100) / 100
-            return (c and 0xFF000000.toInt()) or (ch(c shr 16 and 0xFF) shl 16) or (ch(c shr 8 and 0xFF) shl 8) or ch(c and 0xFF)
-        }
     }
 }
 
@@ -552,7 +548,7 @@ object WidgetStyles {
     fun format(m: Map<String, WidgetStyle>): String = m.filterValues { it != WidgetStyle() }.entries.joinToString(";") { (k, st) ->
         k + ":" + listOfNotNull(
             "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) },
-            *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.fade > 0 },
+            *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.image && st.fade > 0 },
             "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME },
             "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
             "zs${st.statusScale}".takeIf { st.statusScale != 100 }, "zb${st.statusAlign}".takeIf { st.statusAlign != WidgetStyle.ALIGN_RIGHT },

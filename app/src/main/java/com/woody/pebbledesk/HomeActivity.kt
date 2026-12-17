@@ -1815,11 +1815,11 @@ class HomeActivity : EinkActivity() {
             // 고르는 동안 돌려 홈이 새로 만들어졌으면 편집은 아직 초안에만 있을 수 있다([onResume] 보다 먼저 올 때): 이어 연 뒤 넣는다
             if (editing == null && custom && prefs.homeEditDraft != null) startEdit()
             val e = editing
-            // 새 사진은 가운데부터, 고른 뒤 바로 틀 옮기기 화면
+            // 새 사진은 가운데부터, 고른 뒤 바로 틀 옮기기 화면. 사진이 없던 위젯은 진하기 100% 부터(앞 시험판은 사진 없이도 연하게를 남겼다)
             val w = bgFor ?: pickPhotoFor
             if (result.isSuccess && e != null) {
                 fun set(styles: Map<String, WidgetStyle>) =
-                    styles + (w.key to (styles[w.key] ?: WidgetStyle()).let { if (bgFor != null) it.copy(image = true) else it }.copy(focus = PhotoFocus()))
+                    styles + (w.key to (styles[w.key] ?: WidgetStyle()).let { if (bgFor != null && !it.image) it.copy(image = true, fade = 0) else it }.copy(focus = PhotoFocus()))
                 if (land) e.landStyles = set(e.landStyles) else e.portStyles = set(e.portStyles)
                 saveDraft()
             }
@@ -2036,17 +2036,23 @@ class HomeActivity : EinkActivity() {
             )
             sheet.stepper(getString(R.string.widget_bg_color), steps, heading = getString(R.string.widget_bg))
         }
-        sheet.item(getString(R.string.widget_bg_image), right = getString(if (st.image) R.string.widget_bg_photo_on else R.string.widget_fill_none)) {
+        // 배경 사진 고르기·빼기(보일 자리는 고른 뒤 바로 여는 틀 옮기기 화면에서 정한다)
+        val photoMenu: () -> Unit = {
             val menu = Sheet(this).header(getString(R.string.widget_bg_photo))
                 .item(getString(R.string.widget_photo_pick)) { pickBackground(w) }
-            if (st.image) menu.item(getString(R.string.widget_bg_photo_remove)) { set(now().copy(image = false)); styleSheet(w, before, beforeFrame, beforeFav, common = true) }
+            if (now().image) menu.item(getString(R.string.widget_bg_photo_remove)) { set(now().copy(image = false, fade = 0)); styleSheet(w, before, beforeFrame, beforeFav, common = true) }
             menu.footer(getString(R.string.cancel)) { styleSheet(w, before, beforeFrame, beforeFav, common = true) }.show()
         }
-        sheet.item(getString(R.string.widget_bg_fade), right = pct(st.fade)) {
-            choose(R.string.widget_bg_fade_title, WidgetStyle.FADES.map { f -> pct(f) to { v: WidgetStyle -> v.copy(fade = f) } })
-        }
-        // 배경 사진의 보일 자리(사진 위젯은 위젯 메뉴의 사진 보일 자리와 같은 값이라 여기 두지 않는다)
-        if (st.image && !w.isPhoto) sheet.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
+        if (st.image) {
+            // 사진이 있으면 `사진  − 70% +`: 사진 진하기(100 − 연하게, 배경 색의 % 와 같이 클수록 진하다), 이름을 누르면 고르기·빼기
+            val strength = { 100 - now().fade }
+            sheet.stepper(getString(R.string.widget_bg_image), Sheet.Steps(
+                now = { "${strength()}%" },
+                can = { d -> (strength() + d * WidgetStyle.FADE_STEP) in (100 - WidgetStyle.FADE_MAX)..100 },
+                by = { d -> set(now().copy(fade = now().fade - d * WidgetStyle.FADE_STEP)) },
+                open = photoMenu,
+            ))
+        } else sheet.item(getString(R.string.widget_bg_image), right = getString(R.string.widget_fill_none)) { photoMenu() }
         listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(
             Triple(R.string.widget_pad_top, { it.padTop }, { v, p -> v.copy(padTop = p) }),
             Triple(R.string.widget_pad_bottom, { it.padBottom }, { v, p -> v.copy(padBottom = p) }),

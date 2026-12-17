@@ -53,8 +53,11 @@ class Sheet(private val context: Context) {
         val heading: String?, val stay: (() -> String?)?, val steps: Steps?, val action: () -> Unit,
     )
 
-    /** 칸 안 `−  값  +` 단추([stepper]): 지금 값 글자, 그쪽(−1 · +1)으로 갈 수 있는지, 가기 */
-    class Steps(val now: () -> String, val can: (Int) -> Boolean, val by: (Int) -> Unit)
+    /**
+     * 칸 안 `−  값  +` 단추([stepper]): 지금 값 글자, 그쪽(−1 · +1)으로 갈 수 있는지, 가기.
+     * [open] 이 있으면 이름을 누르면 메뉴를 닫고 [open](배경 사진 줄: 사진 고르기·빼기)
+     */
+    class Steps(val now: () -> String, val can: (Int) -> Boolean, val by: (Int) -> Unit, val open: (() -> Unit)? = null)
 
     /**
      * 체크 줄([check]): 누르면 [onClick] 하고 메뉴는 그대로(모든 체크 칸을 [on]·[mixed] 로, 오른쪽 글자를 [rightNow] 로 다시 본다).
@@ -584,7 +587,7 @@ class Sheet(private val context: Context) {
                 row(rows.size, c.hbox().apply {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(c.dp(Ui.MARGIN), 0, c.dp(16), 0)
-                    addView(c.text(item.label, 21f), lp(0, WRAP, 1f))
+                    addView(c.text(item.label, 21f).apply { steps.open?.let { open -> setOnClickListener { dismissThen(open) } } }, lp(0, WRAP, 1f))
                     val value = c.text(steps.now(), 18f, color = Ui.GRAY).apply { gravity = Gravity.CENTER }
                     fun button(sign: Int) = c.text(if (sign < 0) "−" else "+", 26f, Ui.bold).apply {
                         gravity = Gravity.CENTER

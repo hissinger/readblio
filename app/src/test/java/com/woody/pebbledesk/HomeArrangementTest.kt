@@ -152,12 +152,6 @@ class HomeArrangementTest {
         assertEquals(24, WidgetStyle.SWATCHES.size)
     }
 
-    @Test fun `배경색 연하게는 흰색과 섞는다`() {
-        assertEquals(0xFFE0E0E0.toInt(), WidgetStyle.faded(0xFFE0E0E0.toInt(), 0))
-        assertEquals(0xFFEFEFEF.toInt(), WidgetStyle.faded(0xFFE0E0E0.toInt(), 50))
-        assertEquals(0xFFFFFFFF.toInt(), WidgetStyle.faded(0xFF000000.toInt(), 100))
-    }
-
     @Test
     fun swapStackedKeepsSizes() {
         // 위: 반 폭 낮은 위젯, 아래: 전체 폭 높은 위젯 → 크기 그대로 순서만 바뀐다
