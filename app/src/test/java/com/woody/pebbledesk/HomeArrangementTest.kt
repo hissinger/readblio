@@ -279,4 +279,24 @@ class PhotoFocusTest {
         assertEquals(android.graphics.Rect(150, 50, 250, 150), PhotoFocus().copy(zoom = 200).crop(400, 200, 10, 10))
         assertEquals(android.graphics.Rect(300, 50, 400, 150), PhotoFocus(1000, 500, 200).crop(400, 200, 10, 10))
     }
+
+    @Test fun `같은 위젯 여러 개는 종류가 첫째이고 이름으로 되찾는다`() {
+        for ((base, copies) in HomeWidget.COPIES) {
+            assertEquals(6, copies.size)
+            assertEquals(base, copies.first())
+            for (c in copies) {
+                assertEquals(base, c.base)
+                assertEquals(c, HomeWidget.of(c.key))
+                assertEquals(base.label, c.label)
+            }
+        }
+        // 맨 앞 책 · 함께 읽는 책 · 자주 쓰는 앱은 하나뿐
+        for (w in listOf(MAIN, ALSO, FAV)) { assertEquals(w, w.base); assertFalse(w in HomeWidget.COPIES) }
+        assertEquals(HomeWidget.entries.size, HomeWidget.entries.map { it.key }.toSet().size)
+        assertTrue(HomeWidget.STREAK3.hasTitle)
+        assertTrue(HomeWidget.PHOTO4.isPhoto)
+        // 저장 글자로 오가도 그대로
+        val f = mapOf(STREAK to WidgetFrame(0, 0, 100, 100), HomeWidget.STREAK2 to WidgetFrame(0, 110, 100, 100))
+        assertEquals(f, WidgetFrames.parse(WidgetFrames.format(f)))
+    }
 }

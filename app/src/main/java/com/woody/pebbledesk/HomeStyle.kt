@@ -19,7 +19,7 @@ import java.time.LocalDate
  * - [LIBRARY] 책 목록만(맨 앞 책 포함, 표지 아래 제목·진행률).
  * - [CUSTOM] 직접 배치: 사용자가 위젯([HomeWidget]: 시계 · 상태·맨 앞 책·함께 읽는 책·자주 쓰는 앱·최근 7일·독서 달력·사진)의 자리·크기를
  *   10dp 씩 정한다([WidgetFrames], 홈 편집).
- *   자리는 세로·가로 홈마다 따로(들고 있는 방향을 편집한다), 꾸미기는 같이 쓴다.
+ *   자리는 세로·가로 홈마다 따로(들고 있는 방향을 편집한다), 꾸미기·사진도 따로.
  */
 enum class HomeStyle(val key: String, val label: Int) {
     BASIC("basic", R.string.home_style_basic),
