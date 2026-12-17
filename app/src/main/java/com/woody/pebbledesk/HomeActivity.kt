@@ -879,6 +879,16 @@ class HomeActivity : EinkActivity() {
         val first = pos == 0
         val last = pos == per - 1
         val inner = GRID_INNER_DP / 2
+        // 이름은 한 줄(길면 `…`)이라 글자를 키워도 이름 칸은 한 줄만큼만 커진다. 남는 높이를 아이콘에 준다.
+        val labelH = text("가", 13f).run { measure(0, 0); measuredHeight }
+        // 한 쪽이 한 줄이면(격자 1줄) 위아래 모두 바깥 여백
+        val pads = if (first && last) 2 * GRID_OUTER_DP else GRID_OUTER_DP + inner
+        // 줄이 여백·이름·가장 작은 아이콘보다 낮으면(직접 모양에서 위젯을 낮춤) 여백을 먼저 줄이고, 그래도 모자라면 아이콘을
+        // [GRID_ICON_TINY_DP] 까지 줄인다(자동 크기는 위젯 높이를 따라 작아진다, 2026-12-18 사용자 지적)
+        val room = favRows.rowHeightPx - labelH
+        val padPx = dp(pads + GRID_LABEL_GAP_DP)
+        val shrink = if (gridNames && room - padPx < dp(GRID_ICON_MIN_DP)) ((room - dp(GRID_ICON_MIN_DP)).coerceAtLeast(0).toFloat() / padPx).coerceAtMost(1f) else 1f
+        fun shrunk(v: Int) = Math.round(dp(v) * shrink)
         // 이름이 있으면 줄 묶음 모양으로 붙이고 여백을 둔다(이름이 없으면 아이콘 크기를 정한 뒤 아래에서 정한다)
         if (gridNames) {
             gravity = when {
@@ -887,13 +897,9 @@ class HomeActivity : EinkActivity() {
                 first || last -> Gravity.TOP
                 else -> Gravity.CENTER_VERTICAL
             }
-            setPadding(dp(Ui.MARGIN), dp(if (first) GRID_OUTER_DP else inner), dp(Ui.MARGIN), dp(if (last) GRID_OUTER_DP else inner))
+            setPadding(dp(Ui.MARGIN), shrunk(if (first) GRID_OUTER_DP else inner), dp(Ui.MARGIN), shrunk(if (last) GRID_OUTER_DP else inner))
         }
-        // 이름은 한 줄(길면 `…`)이라 글자를 키워도 이름 칸은 한 줄만큼만 커진다. 남는 높이를 아이콘에 준다.
-        val labelH = text("가", 13f).run { measure(0, 0); measuredHeight }
-        // 한 쪽이 한 줄이면(격자 1줄) 위아래 모두 바깥 여백
-        val pads = if (first && last) 2 * GRID_OUTER_DP else GRID_OUTER_DP + inner
-        val byHeight = (favRows.rowHeightPx - dp(pads + GRID_LABEL_GAP_DP) - labelH).coerceIn(dp(GRID_ICON_MIN_DP), dp(GRID_ICON_MAX_DP))
+        val byHeight = (room - Math.round(padPx * shrink)).coerceIn(dp(if (gridNames) GRID_ICON_TINY_DP else GRID_ICON_MIN_DP), dp(GRID_ICON_MAX_DP))
         // 칸 폭(좌우 여백·칸 사이 간격을 뺀 폭을 칸 수로)
         val rowWidth = favRows.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val cell = (rowWidth - 2 * dp(Ui.MARGIN) - (gridColumns - 1) * dp(GAP_DP)) / gridColumns
@@ -911,7 +917,7 @@ class HomeActivity : EinkActivity() {
             addView(vbox().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 addView(picture(AppIcons.icon(context, app, icon)), lp(icon, icon))
-                if (gridNames) addView(text(app.label, 13f).apply { gravity = Gravity.CENTER; ellipsize = TextUtils.TruncateAt.END }, lp(MATCH, WRAP).apply { topMargin = dp(GRID_LABEL_GAP_DP) })
+                if (gridNames) addView(text(app.label, 13f).apply { gravity = Gravity.CENTER; ellipsize = TextUtils.TruncateAt.END }, lp(MATCH, WRAP).apply { topMargin = shrunk(GRID_LABEL_GAP_DP) })
                 else contentDescription = app.label
                 setOnClickListener { AppStore.launch(this@HomeActivity, app) }
                 setOnLongClickListener { showAppMenu(app, rename = true) { refresh() }; true }
@@ -1213,8 +1219,13 @@ class HomeActivity : EinkActivity() {
             // 들지 않으면 그 줄 높이 그대로 잘린다
             val avail = boxH - m.favHead(st)
             // (이름이 있으면 줄 묶음 모양이라 늘리지 않는다: 늘리면 첫 줄이 아래로 붙어 제목과 사이가 벌어졌다)
-            // 이름이 없으면 칸이 줄보다 낮아도 칸 높이를 나눠 아이콘을 줄인다(작은 아이콘까지)
-            val rowPx = if (!gridNames && avail >= n * dp(GRID_ICON_MIN_DP)) avail / n else m.gridRowPx
+            // 이름이 없으면 칸이 줄보다 낮아도 칸 높이를 나눠 아이콘을 줄인다(작은 아이콘까지).
+            // 이름이 있어도 위젯이 한 줄보다 낮으면 줄을 위젯 높이로 낮춰 자동 아이콘이 따라 작아지게(잘리지 않게, 2026-12-18 사용자 지적)
+            val rowPx = when {
+                !gridNames && avail >= n * dp(GRID_ICON_MIN_DP) -> avail / n
+                gridNames && avail in 1 until n * m.gridRowPx -> avail / n
+                else -> m.gridRowPx
+            }
             if (m.grid) favRows.setShape(n, n, rowPx) else favRows.setShape(0, n)
             // 내용은 제목(·구분선) 아래 남은 칸의 가운데에(모든 위젯 공통): 줄 묶음이 칸보다 작으면 위에 남는 높이의 절반
             val used = if (m.grid) n * rowPx else favRows.listHeightPx(n)
@@ -1687,10 +1698,11 @@ class HomeActivity : EinkActivity() {
             .show()
     }
 
-    /** 위젯을 홈에서 뺀다(다른 위젯은 그대로) */
+    /** 위젯을 홈에서 뺀다(다른 위젯은 그대로). 꾸미기도 지운다: 남기면 같은 위젯을 다시 넣을 때 옛 배경·모서리가 살아났다(2026-12-18 사용자 지적) */
     private fun removeWidget(w: HomeWidget) {
         val e = editing ?: return
         e.frames = e.frames?.minus(w)
+        e.styles = e.styles - w.key
         if (e.selected == w) { e.selected = null; e.handle = null }
         editChanged()
     }
@@ -1718,6 +1730,8 @@ class HomeActivity : EinkActivity() {
                 return
             }
             e.frames = frames + (w to f)
+            // 새로 넣은 위젯은 처음 꾸미기로(전에 뺀 위젯의 꾸미기가 남아 있을 수 있다)
+            e.styles = e.styles - w.key
             e.selected = w
             e.handle = null
             editChanged()
@@ -1888,9 +1902,9 @@ class HomeActivity : EinkActivity() {
             val frames = e.frames
             val f = frames?.get(w)
             if (m != null && frames != null && f != null) {
-                var r = WidgetFrames.resizeEdge(frames, w, WidgetFrames.RIGHT, maxOf(0, minWDp(w) - f.w), minWDp(w), 0, m.bw, m.bh)
+                var r = WidgetFrames.resizeEdge(frames, w, WidgetFrames.RIGHT, maxOf(0, minWDp(w) - f.w), minWDp(w), 0, m.bw, m.bh, snap = false)
                 val g = r[w] ?: f
-                r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(w) - g.h), 0, minHDp(w), m.bw, m.bh)
+                r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(w) - g.h), 0, minHDp(w), m.bw, m.bh, snap = false)
                 e.frames = r
             }
             editChanged(setOf(w))
@@ -2931,8 +2945,10 @@ class HomeActivity : EinkActivity() {
         private const val GAP_DP = 12
         private const val GRID_ROWS = 2
         private const val GRID_ICON_MAX_DP = 56
-        /** 격자 아이콘의 가장 작은 크기(직접 모양에서 이름 없이 위젯을 낮췄을 때) */
+        /** 격자 아이콘의 가장 작은 크기(직접 모양에서 이름 없이 위젯을 낮췄을 때). 이름이 있으면 여기까지 줄어든 뒤 여백을 줄이고 [GRID_ICON_TINY_DP] 까지 */
         private const val GRID_ICON_MIN_DP = 32
+        /** 이름이 있는 격자의 아이콘이 위젯이 낮을 때 줄어드는 끝(여백을 다 줄인 뒤) */
+        private const val GRID_ICON_TINY_DP = 16
         /** 격자: 바깥(위 선 → 첫 줄 아이콘, 둘째 줄 이름 → 하단 선), 줄 사이(첫 줄 이름 → 둘째 줄 아이콘), 아이콘과 이름 사이 */
         private const val GRID_OUTER_DP = 11
         private const val GRID_INNER_DP = 12
