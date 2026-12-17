@@ -48,7 +48,13 @@ class Sheet(private val context: Context) {
         }
     }
 
-    private class Item(val label: String, val bold: Boolean, val right: String?, val swatch: List<Int>?, val sub: String?, val rightFit: FitText.Fit?, val action: () -> Unit)
+    private class Item(
+        val label: String, val bold: Boolean, val right: String?, val swatch: List<Int>?, val sub: String?, val rightFit: FitText.Fit?,
+        val heading: String?, val stay: (() -> String?)?, val steps: Steps?, val action: () -> Unit,
+    )
+
+    /** 칸 안 `−  값  +` 단추([stepper]): 지금 값 글자, 그쪽(−1 · +1)으로 갈 수 있는지, 가기 */
+    class Steps(val now: () -> String, val can: (Int) -> Boolean, val by: (Int) -> Unit)
 
     /**
      * 체크 줄([check]): 누르면 [onClick] 하고 메뉴는 그대로(모든 체크 칸을 [on]·[mixed] 로, 오른쪽 글자를 [rightNow] 로 다시 본다).
@@ -96,6 +102,10 @@ class Sheet(private val context: Context) {
     private var closeRow = true
 
     fun noClose() = apply { closeRow = false }
+
+    /** 체크·항목 줄을 두 칸씩 나란히(위젯 메뉴). 항목은 이름 왼쪽, 지금 값([Item.right])은 같은 줄 오른쪽 끝에 회색으로 */
+    private var twoColumns = false
+    fun columns() = apply { twoColumns = true }
 
     /** 닫기 줄 없이, 뒤로 가기·바깥 누르기로도 닫히지 않는다(받는 중 창. 부르는 쪽이 [show] 가 돌려준 창을 닫는다). */
     private var locked = false
@@ -147,11 +157,16 @@ class Sheet(private val context: Context) {
      * 항목 한 줄. [right] 가 있으면 오른쪽에 회색으로(지금 값 `소설 ›`), [rightFit] 이면 그 자리 글자를 남는 폭에 맞춰 정한다([FitText]),
      * [swatch] 가 있으면 글자 앞에 그 색 칸들(색 테마),
      * [sub] 가 있으면 이름 아래 작게 회색 설명(체크 줄의 설명과 같은 크기. 줄은 그대로이고 글자를 키워 넘치면 늘어난다. 책 상세의 숨기기·빼기·지우기 고르기).
+     * [heading] 이 있으면 줄 위에 소제목, [stay] 가 있으면 누르면 닫지 않고 [action] 뒤 지금 값을 [stay] 로 다시 쓴다(켬·끔).
      */
     fun item(
         label: String, bold: Boolean = false, right: String? = null, swatch: List<Int>? = null, sub: String? = null,
-        rightFit: FitText.Fit? = null, action: () -> Unit,
-    ) = apply { items += Item(label, bold, right, swatch, sub, rightFit, action) }
+        rightFit: FitText.Fit? = null, heading: String? = null, stay: (() -> String?)? = null, action: () -> Unit,
+    ) = apply { items += Item(label, bold, right, swatch, sub, rightFit, heading, stay, null, action) }
+
+    /** 두 칸 메뉴의 값 바꾸기 칸: 이름 오른쪽에 `−  값  +`, 누르면 닫지 않고 한 단계씩(끝이면 그쪽 단추를 흐리게) */
+    fun stepper(label: String, steps: Steps, heading: String? = null) =
+        apply { items += Item(label, false, null, null, null, null, heading, null, steps) {} }
 
     /**
      * 체크 줄(왼쪽 체크 칸 · 이름([sub] 는 그 아래 작게, [tag] 는 뒤에 작게) · 오른쪽 회색 [right]). 누르면 [onClick] 하고 닫지 않는다.
@@ -256,8 +271,19 @@ class Sheet(private val context: Context) {
      * 별점·입력이 있는 메뉴는 나누지 않는다. 칸([note])이 있는 메뉴(책 상세)는 부르는 쪽이 칸을 먼저 줄여 맞추고, 그래도 넘치면 줄을 나눈다.
      */
     private fun fitRows() {
-        // 소제목도 한 줄로 쪽에 들어간다(layout 의 heading)
-        val count = items.size + checks.size + infos.size + checks.count { it.heading != null } + infos.count { it.heading != null }
+        // 소제목도 한 줄로 쪽에 들어간다(layout 의 heading). 두 칸이면 소제목 사이 줄들을 두 개씩 한 줄로 센다([columns], layout 과 같은 묶기)
+        val seq = ArrayList<Boolean>().apply {
+            checks.forEach { if (it.heading != null) add(true); add(false) }
+            infos.forEach { if (it.heading != null) add(true); add(false) }
+            items.forEach { if (it.heading != null) add(true); add(false) }
+        }
+        var count = seq.size
+        if (twoColumns) {
+            count = 0
+            var run = 0
+            seq.forEach { h -> if (h) { count += (run + 1) / 2 + 1; run = 0 } else run++ }  // 줄 하나뿐인 묶음도 한 줄
+            count += (run + 1) / 2
+        }
         if (perPage != null || count < 2 || centered || review != null || hasInput) return
         val avail = (context as? android.app.Activity)?.findViewById<View>(android.R.id.content)?.height?.takeIf { it > 0 }
             ?: context.resources.displayMetrics.heightPixels
@@ -272,6 +298,11 @@ class Sheet(private val context: Context) {
 
     fun onDismiss(action: () -> Unit) = apply { onDismiss = action }
 
+    /** 뒤로 가기·바깥 누르기로 닫힐 때만 부를 일(항목·`닫기` 로 닫힐 때는 부르지 않는다. 아래 메뉴에서 앞 메뉴로 돌아가기) */
+    private var onBack: (() -> Unit)? = null
+
+    fun onBack(action: () -> Unit) = apply { onBack = action }
+
     fun show(): Dialog {
         fitRows()
         val dialog = Dialog(context, R.style.Sheet)
@@ -280,7 +311,10 @@ class Sheet(private val context: Context) {
         prune()
         // 닫지 못하게 한 메뉴(받는 중 진행 막대)와 기록을 저장하지 않는 안내 창은 기록이 바뀌어도 닫지 않는다
         if (!locked && !keep) open += shown
-        dialog.setOnDismissListener { open -= shown; onDismiss?.invoke() }
+        // 뒤로 가기·바깥 누르기면 닫힌 뒤에 [onBack](닫히는 중에 새 메뉴를 띄우면 함께 닫힌다)
+        var cancelled = false
+        dialog.setOnCancelListener { cancelled = true }
+        dialog.setOnDismissListener { open -= shown; onDismiss?.invoke(); if (cancelled) onBack?.invoke() }
         val withKeyboard = hasInput || review != null
         dialog.setContentView(if (withKeyboard) liftAboveKeyboard(root) else root)
         // 키보드가 메뉴를 가리는 기기를 기록 사진으로 가르려고 입력 메뉴의 키보드·메뉴 자리를 남긴다
@@ -475,6 +509,8 @@ class Sheet(private val context: Context) {
 
         // 항목·체크 줄(줄마다 위에 옅은 선). 두 칸이면 첫 줄 위 선은 두지 않는다(메뉴 위 굵은 선 바로 아래라)
         val rows = mutableListOf<View>()
+        // [Item.stay] 줄마다 지금 값 다시 쓰기: 한 줄을 누르면 모든 줄을 맞춘다(제목을 끄면 구분선 값도 바뀐다)
+        val restay = mutableListOf<() -> Unit>()
         // 줄 높이는 [Ui.ROW_DP] 이고, 이름 아래 설명이 있는 줄은 글자를 키워 넘치면 그만큼 늘어난다(설명이 잘리지 않게)
         fun row(i: Int, content: View) = c.vbox().apply {
             if ((!split && !headless) || i > 0) addView(c.hline(1, Ui.DIVIDER))
@@ -486,10 +522,15 @@ class Sheet(private val context: Context) {
         val marks = mutableListOf<Pair<CheckMark, Check>>()
         val rights = mutableListOf<Pair<android.widget.TextView, Check>>()
         // 소제목(보기 메뉴의 `읽은 책` · `카테고리`): 누르지 않는 작은 회색 줄. 쪽을 나눌 때는 한 줄로 센다.
+        val headings = mutableSetOf<View>()
+        /** 값 바꾸기 칸마다 지금 값·단추 색을 다시 쓰는 일([stepper]) */
+        val stepViews = mutableListOf<() -> Unit>()
+        /** 한 줄을 바꾸면 메뉴의 모든 값 줄을 맞춘다(켬·끔 줄과 값 바꾸기 칸이 서로의 값을 바꿀 수 있다) */
+        fun refreshAll() { restay.forEach { it() }; stepViews.forEach { it() } }
         fun heading(text: String) = c.vbox().apply {
             if ((!split && !headless) || rows.isNotEmpty()) addView(c.hline(1, Ui.DIVIDER))
             addView(c.text(text, 15f, Ui.bold, Ui.GRAY).apply { setPadding(c.dp(Ui.MARGIN), c.dp(14), c.dp(Ui.MARGIN), c.dp(8)) })
-        }.also { rows += it }
+        }.also { rows += it; headings += it }
         checks.forEach { check ->
             check.heading?.let { heading(it) }
             val mark = CheckMark(c).apply { radio = check.radio; on = check.on(); mixed = check.mixed() }
@@ -532,6 +573,49 @@ class Sheet(private val context: Context) {
             })
         }
         items.forEach { item ->
+            item.heading?.let { heading(it) }
+            val steps = item.steps
+            if (steps != null) {
+                row(rows.size, c.hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(c.dp(Ui.MARGIN), 0, c.dp(16), 0)
+                    addView(c.text(item.label, 21f), lp(0, WRAP, 1f))
+                    val value = c.text(steps.now(), 18f, color = Ui.GRAY).apply { gravity = Gravity.CENTER }
+                    fun button(sign: Int) = c.text(if (sign < 0) "−" else "+", 26f, Ui.bold).apply {
+                        gravity = Gravity.CENTER
+                        setOnClickListener { if (steps.can(sign)) steps.by(sign); refreshAll() }
+                    }
+                    val minus = button(-1)
+                    val plus = button(1)
+                    stepViews += {
+                        steps.now().let { if (value.text.toString() != it) value.text = it }
+                        minus.setTextColor(if (steps.can(-1)) Ui.BLACK else Ui.LIGHT_GRAY)
+                        plus.setTextColor(if (steps.can(1)) Ui.BLACK else Ui.LIGHT_GRAY)
+                    }
+                    addView(minus, lp(c.dp(STEP_BUTTON_W_DP), c.dp(STEP_BUTTON_DP)))
+                    addView(value, lp(c.dp(STEP_VALUE_DP), WRAP))
+                    addView(plus, lp(c.dp(STEP_BUTTON_W_DP), c.dp(STEP_BUTTON_DP)))
+                })
+                stepViews.last()()
+                return@forEach
+            }
+            if (twoColumns) {
+                // 이름 왼쪽, 지금 값은 같은 줄 오른쪽 끝(회색)
+                row(rows.size, c.hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(c.dp(Ui.MARGIN), c.dp(SUB_PAD_DP), c.dp(Ui.MARGIN), c.dp(SUB_PAD_DP))
+                    addView(c.text(item.label, 21f, if (item.bold) Ui.bold else Ui.regular), lp(0, WRAP, 1f))
+                    val value = item.right?.let { c.text(it, 18f, color = Ui.GRAY) }
+                    value?.let { addView(it, lp(WRAP, WRAP).apply { marginStart = c.dp(8) }) }
+                    // [Item.stay] 면 닫지 않고 할 일 뒤 지금 값 글자만 바꾼다(켬·끔 줄, 메뉴를 다시 열면 화면 전체가 다시 그려진다)
+                    item.stay?.let { now -> restay += { now().orEmpty().let { t -> if (value != null && value.text.toString() != t) value.text = t } } }
+                    setOnClickListener {
+                        if (item.stay == null) dismissThen(item.action)
+                        else { item.action(); refreshAll() }
+                    }
+                })
+                return@forEach
+            }
             row(rows.size, c.hbox().apply {
                 setPadding(c.dp(Ui.MARGIN), 0, c.dp(Ui.MARGIN), 0)
                 gravity = Gravity.CENTER_VERTICAL
@@ -543,14 +627,39 @@ class Sheet(private val context: Context) {
                 addView(label, if (item.right == null && item.rightFit == null) lp(MATCH, WRAP) else lp(WRAP, WRAP))
                 val right = item.rightFit?.let { FitText(c, it).style(21f, color = Ui.GRAY) } ?: item.right?.let { c.text(it, 21f, color = Ui.GRAY) }
                 right?.let { addView(it.apply { gravity = Gravity.END }, lp(0, WRAP, 1f).apply { marginStart = c.dp(16) }) }
-                setOnClickListener { dismissThen(item.action) }
+                // [Item.stay] 면 닫지 않고 오른쪽 글자만 바꾼다(두 칸과 같다)
+                item.stay?.let { now -> restay += { now().orEmpty().let { t -> (right as? android.widget.TextView)?.takeIf { it.text.toString() != t }?.text = t } } }
+                setOnClickListener {
+                    if (item.stay == null) dismissThen(item.action)
+                    else { item.action(); refreshAll() }
+                }
             })
+        }
+        // 두 칸: 소제목 사이의 줄을 둘씩 나란히(소제목은 한 줄 전체, 높이는 높은 칸에 맞춘다, 칸 사이 옅은 세로 선)
+        if (twoColumns) {
+            val groups = mutableListOf<MutableList<View>>()
+            rows.forEach { v -> if (v in headings || groups.isEmpty() || groups.last().firstOrNull() in headings) groups += mutableListOf(v) else groups.last() += v }
+            // 줄이 하나뿐인 묶음(위젯 메뉴의 `기본 설정 ›`)은 한 줄 전체를 쓴다
+            val pairs = groups.flatMap { g -> if (g.first() in headings || g.size == 1) listOf(g) else g.chunked(2) }.map { pair ->
+                if (pair.first() in headings || pair.size == 1 && groups.any { it.size == 1 && it[0] === pair[0] }) return@map pair.first()
+                EqualHeightRow(c).apply {
+                    addView(pair[0], lp(0, WRAP, 1f))
+                    // 선·빈 칸은 높이 0 으로 두고 줄 높이에 맞춘다(높이를 모르는 빈 뷰는 화면 높이를 다 차지한다)
+                    addView(View(c).apply { setBackgroundColor(Ui.DIVIDER) }, lp(c.dp(1), 0))
+                    addView(pair.getOrNull(1) ?: Space(c), lp(0, if (pair.size > 1) WRAP else 0, 1f))
+                }
+            }
+            rows.clear()
+            rows += pairs
         }
         val per = perPage
         if (per == null || rows.size <= per) rows.forEach { menu.addView(it, lp(MATCH, WRAP)) }
         else {
             // 화면을 넘는 메뉴: 한 쪽에 [per] 줄씩, 머리 오른쪽에 쪽 표시(누르거나 페이지 버튼으로 넘긴다). 덜 찬 쪽도 높이는 같다.
-            val box = c.vbox().apply { minimumHeight = per * (c.rowDp(Ui.ROW_DP) + c.dp(1)) }
+            // 쪽 높이는 줄들을 재어 가장 높은 쪽에 맞춘다(소제목은 보통 줄보다 낮아 줄 수 × 줄 높이로 잡으면 메뉴가 화면을 넘는다)
+            val spec = View.MeasureSpec.makeMeasureSpec(c.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY)
+            val heights = rows.map { it.measure(spec, View.MeasureSpec.UNSPECIFIED); it.measuredHeight }
+            val box = c.vbox().apply { minimumHeight = heights.chunked(per).maxOf { it.sum() } }
             menu.addView(box, lp(MATCH, WRAP))
             val label = c.text("", 18f, Ui.bold, Ui.GRAY).apply { setPadding(c.dp(16), c.dp(8), 0, c.dp(8)) }
             head.addView(label, lp(WRAP, WRAP).apply { gravity = Gravity.TOP })
@@ -711,6 +820,10 @@ private const val CHECK_DP = 24
 
 /** 설명이 붙은 줄([Sheet.item]·[Sheet.check] 의 sub)이 늘어날 때 위아래 선과 띄우는 만큼 */
 private const val SUB_PAD_DP = 8
+/** 값 바꾸기 칸의 − · + 단추 높이(dp, 누르기 쉽게)와 폭, 가운데 값 칸 폭(기호와 숫자가 너무 떨어지지 않게 좁게) */
+private const val STEP_BUTTON_DP = 44
+private const val STEP_BUTTON_W_DP = 34
+private const val STEP_VALUE_DP = 50
 
 /** 머리의 표지 폭(책 상세. 띠 글자가 읽히게 크게) */
 const val SHEET_COVER_DP = 76

@@ -1,0 +1,1306 @@
+package com.woody.pebbledesk
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.Rect
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.util.Locale
+
+/**
+ * 홈 모양 `직접`([HomeStyle.CUSTOM], DESIGN.md `직접`)의 위젯. 하단 줄은 틀이라 여기에 없다(상단은 위젯 [TOP], 2026-12-17 사용자 결정).
+ * 자리·크기는 위젯마다 사용자가 정한다([WidgetFrames]).
+ */
+enum class HomeWidget(val key: String, val label: Int) {
+    MAIN("main", R.string.widget_main),
+    ALSO("also", R.string.also_reading),
+    FAV("fav", R.string.favorites),
+    STREAK("streak", R.string.widget_streak),
+    GRASS("grass", R.string.widget_grass),
+    PHOTO("photo", R.string.widget_photo),
+    /** 상단: 시계와 상태 줄(로고·날짜·배터리·와이파이 등), 기본 모양의 상단과 같은 그림([TopBarView]) */
+    TOP("top", R.string.widget_top_name),
+    /** 사진 위젯 둘째부터(사진 위젯은 여러 개, [PHOTOS]. 2026-12-17 사용자 결정). 사진은 위젯마다 따로([WidgetPhoto.fileOf]) */
+    PHOTO2("photo2", R.string.widget_photo),
+    PHOTO3("photo3", R.string.widget_photo),
+    PHOTO4("photo4", R.string.widget_photo),
+    PHOTO5("photo5", R.string.widget_photo),
+    PHOTO6("photo6", R.string.widget_photo);
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key }
+
+        /** 사진 위젯 자리들(홈에 넣을 수 있는 사진 위젯 수만큼) */
+        val PHOTOS = listOf(PHOTO, PHOTO2, PHOTO3, PHOTO4, PHOTO5, PHOTO6)
+    }
+
+    /** 사진 위젯인지([PHOTOS] 중 하나) */
+    val isPhoto: Boolean get() = this in PHOTOS
+
+    /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
+    val hasTitle: Boolean get() = this == ALSO || this == FAV || this == STREAK || this == GRASS
+
+    /** 처음에 제목 아래 구분선이 있는 위젯(기본 모양과 같게) */
+    val lineByDefault: Boolean get() = this == ALSO || this == FAV
+}
+
+/** 위젯 자리(dp): 위젯 칸(상단·하단 줄 사이) 왼쪽 위에서 [x]·[y], 크기 [w]·[h] */
+data class WidgetFrame(val x: Int, val y: Int, val w: Int, val h: Int) {
+    val right get() = x + w
+    val bottom get() = y + h
+    fun overlaps(o: WidgetFrame) = x < o.right && o.x < right && y < o.bottom && o.y < bottom
+}
+
+/**
+ * 직접 배치의 위젯 자리(DESIGN.md `직접`): 위젯마다 자리·크기를 dp 로 저장하고(`main:20,0,532,160;fav:…`), [STEP] 씩 옮기고 키운다.
+ * 빈 곳은 둬도 되고, 위젯끼리 겹치거나 칸 밖으로 나가는 쪽으로는 가지 않는다(이웃 위젯·칸 끝에 딱 붙는 데까지). 화면 없이 시험한다(`HomeArrangementTest`).
+ */
+object WidgetFrames {
+    const val STEP = 10
+
+    /** 저장 글자 → 자리들. null 이면 null(처음, 기본 배치를 쓴다). 모르는 위젯·틀린 값은 버린다. */
+    fun parse(s: String?): Map<HomeWidget, WidgetFrame>? = s?.split(';')?.mapNotNull { part ->
+        val (k, v) = part.split(':', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+        val w = HomeWidget.of(k.trim()) ?: return@mapNotNull null
+        val n = v.split(',').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 4 && it[2] > 0 && it[3] > 0 } ?: return@mapNotNull null
+        w to WidgetFrame(n[0], n[1], n[2], n[3])
+    }?.toMap()
+
+    fun format(m: Map<HomeWidget, WidgetFrame>): String =
+        m.entries.joinToString(";") { (w, f) -> "${w.key}:${f.x},${f.y},${f.w},${f.h}" }
+
+    /** 칸([bw]×[bh]) 안으로 밀어 넣는다(칸보다 크면 칸 크기로) */
+    fun fit(f: WidgetFrame, bw: Int, bh: Int): WidgetFrame {
+        val w = minOf(f.w, bw)
+        val h = minOf(f.h, bh)
+        return WidgetFrame(f.x.coerceIn(0, bw - w), f.y.coerceIn(0, bh - h), w, h)
+    }
+
+    /**
+     * 칸 높이 [bh] 에 모두 들게 줄인다(겹치지 않게, 2026-12-17 사용자 결정): 칸이 저장할 때보다 낮아졌으면(기기 상단 바·BOOX 앱별 DPI 등)
+     * 아래로 넘친 만큼 위에서 아래로 이어진 위젯 줄에서 먼저 [STEP] 넘는 빈 곳을, 그다음 위젯 높이를 각자 최소([minH])까지, 그래도 넘치면 남은 빈 곳을 1dp 씩 줄인다.
+     * 그래도 들지 않으면 넘친 위젯만 칸 안으로 밀어 넣는다([fit]). 폭은 [fit] 그대로.
+     */
+    fun fitBoard(frames: Map<HomeWidget, WidgetFrame>, bw: Int, bh: Int, minH: (HomeWidget) -> Int): Map<HomeWidget, WidgetFrame> {
+        val fr = frames.mapValues { (_, f) -> fit(f.copy(y = 0), bw, Int.MAX_VALUE).copy(y = f.y) }
+        if (fr.values.all { it.bottom <= bh }) return fr
+        val ws = fr.keys.toList()
+        // 위 이웃: 위에 있고 폭이 겹치는 위젯, 그 사이 빈 곳(위 이웃이 없으면 칸 위 끝에서)
+        val above = ws.associateWith { b -> ws.filter { a -> a != b && fr.getValue(a).bottom <= fr.getValue(b).y && fr.getValue(a).x < fr.getValue(b).right && fr.getValue(b).x < fr.getValue(a).right } }
+        val gap = HashMap<Pair<HomeWidget?, HomeWidget>, Int>()
+        for (b in ws) {
+            val fb = fr.getValue(b)
+            if (above.getValue(b).isEmpty()) gap[null to b] = fb.y
+            for (a in above.getValue(b)) gap[a to b] = fb.y - fr.getValue(a).bottom
+        }
+        val h = fr.mapValuesTo(HashMap()) { (_, f) -> f.h }
+        val floorH = fr.mapValues { (w, f) -> minOf(f.h, maxOf(STEP, minH(w))) }
+        val y = HashMap<HomeWidget, Int>()
+        fun top(b: HomeWidget): Int = y.getOrPut(b) {
+            val up = above.getValue(b)
+            if (up.isEmpty()) gap.getValue(null to b) else up.maxOf { a -> top(a) + h.getValue(a) + gap.getValue(a to b) }
+        }
+        var guard = 0
+        while (guard++ < 10_000) {
+            y.clear()
+            val low = ws.maxByOrNull { top(it) + h.getValue(it) } ?: break
+            if (top(low) + h.getValue(low) <= bh) break
+            // 넘친 위젯까지 이어진 줄(위로 그 자리를 정한 이웃을 따라)
+            val chain = ArrayList<HomeWidget>()
+            val gaps = ArrayList<Pair<HomeWidget?, HomeWidget>>()
+            var c: HomeWidget? = low
+            while (c != null) {
+                chain += c
+                val cc: HomeWidget = c
+                val p = above.getValue(cc).maxByOrNull { a -> top(a) + h.getValue(a) + gap.getValue(a to cc) }
+                gaps += p to cc
+                c = p
+            }
+            val wideGap = gaps.filter { gap.getValue(it) > STEP }.maxByOrNull { gap.getValue(it) }
+            val tall = chain.filter { h.getValue(it) > floorH.getValue(it) }.maxByOrNull { h.getValue(it) - floorH.getValue(it) }
+            val anyGap = gaps.filter { gap.getValue(it) > 0 }.maxByOrNull { gap.getValue(it) }
+            when {
+                wideGap != null -> gap[wideGap] = gap.getValue(wideGap) - 1
+                tall != null -> h[tall] = h.getValue(tall) - 1
+                anyGap != null -> gap[anyGap] = gap.getValue(anyGap) - 1
+                else -> break
+            }
+        }
+        y.clear()
+        return fr.mapValues { (w, f) -> fit(f.copy(y = top(w), h = h.getValue(w)), bw, bh) }
+    }
+
+    /** 서로 겹치는 위젯이 있는가(다 줄여도 칸에 들지 않아 [fitBoard] 가 밀어 넣은 자리는 저장하지 않는다) */
+    fun overlapping(frames: Map<HomeWidget, WidgetFrame>): Boolean =
+        frames.any { (a, fa) -> frames.any { (b, fb) -> a != b && fa.overlaps(fb) } }
+
+    /** [w] 를 [f] 자리에 둘 수 있는가: 칸 안이고 다른 위젯과 겹치지 않는다 */
+    fun free(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, f: WidgetFrame, bw: Int, bh: Int): Boolean =
+        f.x >= 0 && f.y >= 0 && f.right <= bw && f.bottom <= bh && frames.none { (o, of) -> o != w && of.overlaps(f) }
+
+    /**
+     * [f] 가 그 쪽으로 겹치지 않고 갈 수 있는 거리(dp): 칸 끝 또는 그 쪽에서 마주 보는 가장 가까운 위젯까지.
+     * [dx]·[dy] 는 방향(하나만 −1·+1).
+     */
+    private fun room(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, f: WidgetFrame, dx: Int, dy: Int, bw: Int, bh: Int): Int {
+        var r = when {
+            dx > 0 -> bw - f.right
+            dx < 0 -> f.x
+            dy > 0 -> bh - f.bottom
+            else -> f.y
+        }
+        for ((o, of) in frames) {
+            if (o == w) continue
+            val facing = if (dx != 0) of.y < f.bottom && f.y < of.bottom else of.x < f.right && f.x < of.right
+            if (!facing) continue
+            val d = when {
+                dx > 0 -> of.x - f.right
+                dx < 0 -> f.x - of.right
+                dy > 0 -> of.y - f.bottom
+                else -> f.y - of.bottom
+            }
+            if (d >= 0) r = minOf(r, d)
+        }
+        return maxOf(0, r)
+    }
+
+    /** [d] 를 그 쪽 [room] 안으로(막히면 이웃 위젯·칸 끝에 딱 붙는다) */
+    private fun clampTo(d: Int, back: Int, ahead: Int) = d.coerceIn(-back, ahead)
+
+    /** [w] 를 [dx]·[dy](dp) 만큼 옮긴다. 겹치거나 칸 밖이면 이웃 위젯·칸 끝에 붙는 데까지(가로 먼저, 다음 세로). */
+    fun move(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
+        var f = frames[w] ?: return frames
+        if (dx != 0) f = f.copy(x = f.x + clampTo(dx, room(frames, w, f, -1, 0, bw, bh), room(frames, w, f, 1, 0, bw, bh)))
+        if (dy != 0) f = f.copy(y = f.y + clampTo(dy, room(frames, w, f, 0, -1, bw, bh), room(frames, w, f, 0, 1, bw, bh)))
+        return if (f == frames[w]) frames else frames + (w to f)
+    }
+
+    /**
+     * 화살표 한 번: [move] 로 옮기고, 그쪽이 이웃 위젯에 막혀 못 가면 그 위젯 하나와 자리를 바꾼다([swap], 2026-12-17 사용자 결정).
+     * 둘 이상에 막혔으면(아래에 반 폭 위젯 둘) 줄째만 바꾼다([bands]). 막은 위젯이 없으면(칸 끝) 그대로.
+     */
+    fun step(
+        frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int, min: (HomeWidget) -> Pair<Int, Int>,
+    ): Map<HomeWidget, WidgetFrame> {
+        val moved = move(frames, w, dx, dy, bw, bh)
+        if (moved != frames) return moved
+        val f = frames[w] ?: return frames
+        val ahead = f.copy(x = f.x + 2 * dx, y = f.y + 2 * dy)
+        val by = frames.filter { (o, of) -> o != w && of.overlaps(ahead) }.keys
+        return when (by.size) {
+            0 -> frames
+            1 -> swap(frames, w, by.first(), bw, bh, min)
+            else -> bands(frames, w, by.first(), bw, bh) ?: frames
+        }
+    }
+
+    /** 크기를 바꾸는 변: 오른쪽 · 아래 · 왼쪽 · 위 */
+    const val RIGHT = 0
+    const val BOTTOM = 1
+    const val LEFT = 2
+    const val TOP = 3
+
+    /**
+     * 변 [edge] 를 옮길 수 있는 범위(dp, 오른쪽·아래로 +): 넓힐 때는 이웃 위젯·칸 끝에 붙는 데까지, 좁힐 때는 최소([minW]·[minH])까지
+     * (이미 최소보다 작으면 더 좁히지 않는다). 맞은편 변은 그대로.
+     */
+    fun edgeRange(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, edge: Int, minW: Int, minH: Int, bw: Int, bh: Int): IntRange {
+        val f = frames[w] ?: return 0..0
+        val shrinkW = maxOf(0, f.w - minW)
+        val shrinkH = maxOf(0, f.h - minH)
+        return when (edge) {
+            RIGHT -> -shrinkW..room(frames, w, f, 1, 0, bw, bh)
+            BOTTOM -> -shrinkH..room(frames, w, f, 0, 1, bw, bh)
+            LEFT -> -room(frames, w, f, -1, 0, bw, bh)..shrinkW
+            else -> -room(frames, w, f, 0, -1, bw, bh)..shrinkH
+        }
+    }
+
+    /** 변 [edge] 를 [by](dp, 오른쪽·아래로 +) 만큼 옮긴다([edgeRange] 안에서. 끝은 이웃 위젯·칸 끝에 딱 붙는다) */
+    fun resizeEdge(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, edge: Int, by: Int, minW: Int, minH: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
+        val f = frames[w] ?: return frames
+        val d = by.coerceIn(edgeRange(frames, w, edge, minW, minH, bw, bh))
+        if (d == 0) return frames
+        val t = when (edge) {
+            RIGHT -> f.copy(w = f.w + d)
+            BOTTOM -> f.copy(h = f.h + d)
+            LEFT -> f.copy(x = f.x + d, w = f.w - d)
+            else -> f.copy(y = f.y + d, h = f.h - d)
+        }
+        return frames + (w to t)
+    }
+
+    /** 너비·높이를 [dw]·[dh](dp) 만큼(왼쪽 위는 그대로, 오른쪽·아래 변을 옮긴다) */
+    fun resize(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dw: Int, dh: Int, minW: Int, minH: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
+        var r = frames
+        if (dw != 0) r = resizeEdge(r, w, RIGHT, dw, minW, minH, bw, bh)
+        if (dh != 0) r = resizeEdge(r, w, BOTTOM, dh, minW, minH, bw, bh)
+        return r
+    }
+
+    /**
+     * 빈 곳에 [w] 를 놓을 자리: 다른 위젯과 [STEP] 떨어지게, 위에서부터 [STEP] 씩 훑어 폭 [width]·높이 [h] 가 드는 첫 자리(왼쪽 [x0] 부터).
+     * 없으면 높이를 [minH] 까지 [STEP] 씩 줄여 보고, 그래도 없으면 null.
+     */
+    fun place(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, width: Int, h: Int, minH: Int, x0: Int, bw: Int, bh: Int): WidgetFrame? {
+        var hh = h
+        while (hh >= minH) {
+            for (y in 0..(bh - hh) step STEP) for (x in listOf(x0) + (0..(bw - width) step STEP)) {
+                val f = WidgetFrame(x, y, width, hh)
+                // 다른 위젯과는 [STEP] 떨어지게(처음 홈의 위젯 사이와 같게)
+                val around = WidgetFrame(x - STEP, y - STEP, width + 2 * STEP, hh + 2 * STEP)
+                if (free(frames, w, f, bw, bh) && frames.none { (o, of) -> o != w && of.overlaps(around) }) return f
+            }
+            if (hh == minH) break
+            hh = maxOf(minH, hh - STEP)
+        }
+        return null
+    }
+
+    /** 끌어 놓기: 그 자리가 비었으면 바로 그 자리로, 아니면 [move] 처럼 막히기 전까지 */
+    fun moveTo(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
+        val f = frames[w] ?: return frames
+        val t = f.copy(x = f.x + dx, y = f.y + dy)
+        return if (free(frames, w, t, bw, bh)) frames + (w to t) else move(frames, w, dx, dy, bw, bh)
+    }
+
+    /** 위아래로(가로로 겹치면) 또는 옆으로(세로로 겹치면) 놓인 [fa]·[fb] 의 순서를 바꾼 새 자리(크기 그대로), 아니면 null */
+    private fun stacked(fa: WidgetFrame, fb: WidgetFrame): Pair<WidgetFrame, WidgetFrame>? {
+        val xs = fa.x < fb.right && fb.x < fa.right
+        val ys = fa.y < fb.bottom && fb.y < fa.bottom
+        return when {
+            xs && !ys -> if (fa.y < fb.y) fa.copy(y = fb.bottom - fa.h) to fb.copy(y = fa.y)
+                else fa.copy(y = fb.y) to fb.copy(y = fa.bottom - fb.h)
+            ys && !xs -> if (fa.x < fb.x) fa.copy(x = fb.right - fa.w) to fb.copy(x = fa.x)
+                else fa.copy(x = fb.x) to fb.copy(x = fa.right - fb.w)
+            else -> null
+        }
+    }
+
+    /**
+     * 줄 바꾸기: 위아래로 떨어진 [a]·[b] 가 각각 옆 위젯과 한 줄(세로로 겹치는 위젯끼리 [band])이면 두 줄의 순서를 바꾼다(크기·가로 자리 그대로,
+     * 사이 위젯은 그 사이에 남고 간격도 그대로). 옆으로 떨어졌으면 세로 줄(칸)로 같게. 한 줄이 상대 줄 위젯을 품거나 칸 밖이면 null.
+     * (반 폭 사진 아래 한 줄 전체 위젯과는 왼쪽 위만 바꾸기도 위아래 바꾸기도 겹쳐 사진이 내려가지 않았다, 2026-12-17)
+     */
+    private fun bands(frames: Map<HomeWidget, WidgetFrame>, a: HomeWidget, b: HomeWidget, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame>? {
+        val fa = frames.getValue(a)
+        val fb = frames.getValue(b)
+        val vertical = !(fa.y < fb.bottom && fb.y < fa.bottom)
+        if (!vertical && fa.x < fb.right && fb.x < fa.right) return null
+        fun lo(f: WidgetFrame) = if (vertical) f.y else f.x
+        fun hi(f: WidgetFrame) = if (vertical) f.bottom else f.right
+        fun shift(f: WidgetFrame, d: Int) = if (vertical) f.copy(y = f.y + d) else f.copy(x = f.x + d)
+        // 한 줄: [w] 와 그 줄 방향으로 겹치는 위젯들(이어서)
+        fun band(w: HomeWidget): Pair<Set<HomeWidget>, IntRange> {
+            val set = mutableSetOf(w)
+            var start = lo(frames.getValue(w))
+            var end = hi(frames.getValue(w))
+            while (true) {
+                val more = frames.filter { (o, f) -> o !in set && lo(f) < end && start < hi(f) }
+                if (more.isEmpty()) break
+                more.forEach { (o, f) -> set += o; start = minOf(start, lo(f)); end = maxOf(end, hi(f)) }
+            }
+            return set to (start until end)
+        }
+        val (sa, ra) = band(a)
+        val (sb, rb) = band(b)
+        if (sa.any { it in sb }) return null
+        val (up, low) = if (ra.first < rb.first) (sa to ra) to (sb to rb) else (sb to rb) to (sa to ra)
+        val (upSet, upR) = up
+        val (lowSet, lowR) = low
+        val upH = upR.last + 1 - upR.first
+        val lowH = lowR.last + 1 - lowR.first
+        val out = frames.mapValues { (w, f) ->
+            when {
+                w in lowSet -> shift(f, upR.first - lowR.first)
+                w in upSet -> shift(f, lowR.last - upR.last)
+                // 두 줄 사이 위젯은 줄 높이 차이만큼
+                lo(f) >= upR.last + 1 && hi(f) <= lowR.first -> shift(f, lowH - upH)
+                else -> f
+            }
+        }
+        return out.takeIf { m -> m.all { (w, f) -> free(m, w, f, bw, bh) } }
+    }
+
+    /**
+     * [a]·[b] 자리 바꾸기: 크기는 그대로 왼쪽 위만 바꿔 겹치지 않으면 그것, 위아래(옆)로 놓였으면 순서만, 그다음 두 위젯이 든 줄째([bands]),
+     * 아니면 자리째(크기까지) 바꾼다(각자 최소 [min] 이상일 때).
+     * 둘 다 안 되면 그대로.
+     */
+    fun swap(frames: Map<HomeWidget, WidgetFrame>, a: HomeWidget, b: HomeWidget, bw: Int, bh: Int, min: (HomeWidget) -> Pair<Int, Int>): Map<HomeWidget, WidgetFrame> {
+        val fa = frames[a] ?: return frames
+        val fb = frames[b] ?: return frames
+        val na = fa.copy(x = fb.x, y = fb.y)
+        val nb = fb.copy(x = fa.x, y = fa.y)
+        val moved = frames + (a to na) + (b to nb)
+        if (!na.overlaps(nb) && free(moved, a, na, bw, bh) && free(moved, b, nb, bw, bh)) return moved
+        // 위아래(또는 옆)로 놓인 두 위젯은 크기 그대로 순서만 바꾼다: 먼저 놓인 자리 처음에 뒤 위젯, 뒤 위젯이 끝나던 자리에 앞 위젯의 끝을 맞춘다
+        // (높이가 다르면 왼쪽 위만 바꿔서는 겹쳐 바뀌지 않았다, 2026-12-17)
+        stacked(fa, fb)?.let { (na2, nb2) ->
+            val m2 = frames + (a to na2) + (b to nb2)
+            if (!na2.overlaps(nb2) && free(m2, a, na2, bw, bh) && free(m2, b, nb2, bw, bh)) return m2
+        }
+        bands(frames, a, b, bw, bh)?.let { return it }
+        val (aw, ah) = min(a)
+        val (bmw, bmh) = min(b)
+        if (fb.w >= aw && fb.h >= ah && fa.w >= bmw && fa.h >= bmh) return frames + (a to fb) + (b to fa)
+        return frames
+    }
+}
+
+/**
+ * 위젯 꾸미기(홈 편집 › 위젯의 `편집`): 테두리 켬/끔, 모서리 둥글기(dp), 내부 여백(dp, 위·오른쪽·아래·왼쪽 따로), 배경 색([FILL_NONE]·옅은 회색·회색·테마 색면),
+ * 배경 사진([image], 파일은 [WidgetPhoto.background]), 배경 연하게([fade]%, 배경 색·사진을 흰색과 섞는다). 표지 그림자([shadow]).
+ * 처음은 모두 없음(지금 홈과 같다). 저장은 위젯 이름 → `b,r8,f1,p10,i,w50`([WidgetStyles], 여백이 변마다 다르면 `pt10,pb20`, 그림자를 끄면 `s0`).
+ */
+data class WidgetStyle(
+    val border: Boolean = false, val radius: Int = 0, val fill: Int = FILL_NONE,
+    val padTop: Int = 0, val padRight: Int = 0, val padBottom: Int = 0, val padLeft: Int = 0,
+    val image: Boolean = false, val fade: Int = 0,
+    /** 표지 그림자(표지가 든 위젯: 맨 앞 책 · 함께 읽는 책). 처음은 켬(다른 홈 모양과 같다) */
+    val shadow: Boolean = true,
+    /** 함께 읽는 책 표지 아래 글자: [SHELF_FULL] 제목 · 앱 · 진행률 글자 · [SHELF_TITLE_BAR] 제목 + 진행률 막대 · [SHELF_BAR] 진행률 막대만(2026-12-17 사용자 결정) */
+    val shelfText: Int = SHELF_FULL,
+    /** 제목(위젯 이름)을 보인다 */
+    val title: Boolean = true,
+    /** 제목 아래 구분선. null 이면 위젯의 처음 값([HomeWidget.lineByDefault]) */
+    val line: Boolean? = null,
+    /** 자주 쓰는 앱 위젯의 아이콘 크기(dp, 0 이면 줄 높이·칸 폭에 맞춰 저절로. [ICON_SIZES]). 줄에 들지 않으면 잘린다 */
+    val icon: Int = 0,
+    /** 연속 읽기 위젯의 하루 표시: 불꽃([MARK_FLAME]) · 고양이 발바닥([MARK_PAW]) · 독서 기록의 원([MARK_RING]) */
+    val mark: Int = MARK_FLAME,
+    /** 상단 위젯의 시계 글자 크기(%, 기본 모양의 시계가 100)와 정렬([ALIGN_LEFT]·[ALIGN_CENTER]·[ALIGN_RIGHT]) */
+    val clockScale: Int = 100, val clockAlign: Int = ALIGN_RIGHT,
+    /** 상단 위젯의 상태 줄 글자·아이콘 크기(%)와 정렬 */
+    val statusScale: Int = 100, val statusAlign: Int = ALIGN_RIGHT,
+    /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
+    val focus: PhotoFocus = PhotoFocus(),
+) {
+    /** 제목 아래 구분선을 그리는지: 제목을 끄면 제목 줄이 통째로 빠져 늘 없고, 켜져 있으면 정한 값(없으면 위젯의 처음 값 [default]) */
+    fun showLine(default: Boolean) = title && (line ?: default)
+
+    /** 네 변 여백이 같으면 그 값, 다르면 null */
+    val padAll: Int? get() = padTop.takeIf { it == padRight && it == padBottom && it == padLeft }
+
+    /** 네 변 모두 [p] */
+    fun withPad(p: Int) = copy(padTop = p, padRight = p, padBottom = p, padLeft = p)
+
+    /** 배경 색(없으면 null, 연하게 섞은 것). 테마 색면은 컬러 테마에서만, 흑백이면 옅은 회색 */
+    fun fillColor(): Int? = when (fill) {
+        FILL_LIGHT -> LIGHT
+        FILL_GRAY -> GRAY
+        FILL_THEME -> Palette.current.field ?: LIGHT
+        else -> null
+    }?.let { faded(it, fade) }
+
+    companion object {
+        /** [shelfText]: 홈 책 칸 글자 단계와 같은 번호(③ · ② · ①) */
+        const val SHELF_FULL = 0
+        const val SHELF_TITLE_BAR = 1
+        const val SHELF_BAR = 2
+        const val ALIGN_LEFT = 0
+        const val ALIGN_CENTER = 1
+        const val ALIGN_RIGHT = 2
+        /** 상단 위젯 글자 크기(%) 범위·한 번에 바꾸는 만큼 */
+        const val SCALE_MIN = 50
+        const val SCALE_MAX = 200
+        const val SCALE_STEP = 10
+        const val FILL_NONE = 0
+        const val FILL_LIGHT = 1
+        const val FILL_GRAY = 2
+        const val FILL_THEME = 3
+        /** 둥근 모서리(dp, 각지게는 0)와 내부 여백(dp)·연하게(%) */
+        const val ROUND = 12
+        const val MARK_FLAME = 0
+        const val MARK_PAW = 1
+        const val MARK_RING = 2
+        /** 누를 때마다 이 차례로 */
+        val MARKS = listOf(MARK_FLAME, MARK_PAW, MARK_RING)
+        /** 자주 쓰는 앱 아이콘 크기로 고를 수 있는 것(dp, 0 은 자동) */
+        val ICON_SIZES = listOf(0, 24, 32, 40, 48, 56, 64, 72, 80)
+        val PADS = listOf(0, 10, 20, 30)
+        val FADES = listOf(0, 30, 50, 70)
+        /** 크레마는 연한 회색을 어둡게 그려 디자인 값보다 밝게 잡는다(CLAUDE.md 기기 특성) */
+        private const val LIGHT = 0xFFF2F2F2.toInt()
+        private const val GRAY = 0xFFE0E0E0.toInt()
+
+        /** [c] 를 흰색과 [fade]% 섞는다 */
+        fun faded(c: Int, fade: Int): Int {
+            if (fade <= 0) return c
+            fun ch(v: Int) = v + (255 - v) * fade.coerceAtMost(100) / 100
+            return (c and 0xFF000000.toInt()) or (ch(c shr 16 and 0xFF) shl 16) or (ch(c shr 8 and 0xFF) shl 8) or ch(c and 0xFF)
+        }
+    }
+}
+
+/** 위젯마다 꾸미기 저장 글자 `main:b,r8,f1,p10,i,w50;also:f2` */
+object WidgetStyles {
+    fun parse(s: String?): Map<String, WidgetStyle> = s.orEmpty().split(';').mapNotNull { part ->
+        val (k, v) = part.split(':', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+        var st = WidgetStyle()
+        v.split(',').forEach { t ->
+            when {
+                t == "b" -> st = st.copy(border = true)
+                // 상단 위젯: zc 시계 크기 · za 시계 정렬 · zs 상태 줄 크기 · zb 상태 줄 정렬
+                t.startsWith("zc") -> t.drop(2).toIntOrNull()?.let { st = st.copy(clockScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
+                t.startsWith("za") -> t.drop(2).toIntOrNull()?.let { st = st.copy(clockAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
+                t.startsWith("zs") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
+                t.startsWith("zb") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
+                t == "i" -> st = st.copy(image = true)
+                t == "s0" -> st = st.copy(shadow = false)
+                t.startsWith("zt") -> t.drop(2).toIntOrNull()?.let { st = st.copy(shelfText = it.coerceIn(WidgetStyle.SHELF_FULL, WidgetStyle.SHELF_BAR)) }
+                t == "t0" -> st = st.copy(title = false)
+                t.startsWith("c") -> PhotoFocus.parse(t.drop(1))?.let { st = st.copy(focus = it) }
+                t == "l0" -> st = st.copy(line = false)
+                t == "l1" -> st = st.copy(line = true)
+                t.startsWith("n") -> t.drop(1).toIntOrNull()?.let { st = st.copy(icon = it) }
+                t.startsWith("k") -> t.drop(1).toIntOrNull()?.let { st = st.copy(mark = it) }
+                t.startsWith("r") -> t.drop(1).toIntOrNull()?.let { st = st.copy(radius = it) }
+                t.startsWith("f") -> t.drop(1).toIntOrNull()?.let { st = st.copy(fill = it) }
+                t.startsWith("pt") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padTop = it) }
+                t.startsWith("pr") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padRight = it) }
+                t.startsWith("pb") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padBottom = it) }
+                t.startsWith("pl") -> t.drop(2).toIntOrNull()?.let { st = st.copy(padLeft = it) }
+                t.startsWith("p") -> t.drop(1).toIntOrNull()?.let { st = st.withPad(it) }
+                t.startsWith("w") -> t.drop(1).toIntOrNull()?.let { st = st.copy(fade = it) }
+            }
+        }
+        k.trim() to st
+    }.toMap()
+
+    /** 여백 글자: 네 변이 같으면 `p10`, 다르면 0 이 아닌 변마다 `pt10` 처럼 */
+    private fun pads(st: WidgetStyle): Array<String?> = st.padAll?.let { arrayOf("p$it".takeIf { it != "p0" }) }
+        ?: arrayOf(
+            "pt${st.padTop}".takeIf { st.padTop > 0 }, "pr${st.padRight}".takeIf { st.padRight > 0 },
+            "pb${st.padBottom}".takeIf { st.padBottom > 0 }, "pl${st.padLeft}".takeIf { st.padLeft > 0 },
+        )
+
+    fun format(m: Map<String, WidgetStyle>): String = m.filterValues { it != WidgetStyle() }.entries.joinToString(";") { (k, st) ->
+        k + ":" + listOfNotNull(
+            "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, "f${st.fill}".takeIf { st.fill != WidgetStyle.FILL_NONE },
+            *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.fade > 0 },
+            "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME },
+            "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
+            "zs${st.statusScale}".takeIf { st.statusScale != 100 }, "zb${st.statusAlign}".takeIf { st.statusAlign != WidgetStyle.ALIGN_RIGHT },
+        ).joinToString(",")
+    }
+}
+
+/**
+ * 모든 위젯의 바탕(위젯은 이것을 상속한다): 꾸미기([WidgetStyle])를 한 곳에서 그린다.
+ * 차례는 배경(색 → 사진, 둘 다 연하게) → 내용 → 테두리. 내부 여백은 상자의 padding, 내용은 그 안([drawContent] 의 칸·담은 뷰).
+ * 배경을 뷰 배경으로 두지 않는다(크레마가 배경 있는 뷰 묶음에 명암 필터를 다시 건다). 직접 그리는 위젯은 [drawContent] 를 덮고
+ * ([StatWidget]·[PhotoWidget]), 홈 화면에서 만든 뷰를 담는 위젯은 [ContentWidget].
+ */
+abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: WidgetStyle) : FrameLayout(context) {
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(1.5f) }
+    private val color = Palette.current.color
+    private var bg: Bitmap? = null
+    private var bgMade = ""
+
+    init {
+        setWillNotDraw(false)
+        setPadding(context.dp(style.padLeft), context.dp(style.padTop), context.dp(style.padRight), context.dp(style.padBottom))
+        contentDescription = context.getString(kind.label)
+    }
+
+    /** 직접 그리는 내용: 캔버스는 내용 칸 왼쪽 위가 (0, 0), 크기 [w]×[h], 상자 모양으로 잘린다 */
+    protected open fun drawContent(canvas: Canvas, w: Int, h: Int) {}
+
+    private val rad get() = context.dpf(style.radius)
+
+    /** 상자(테두리 선 굵기 반만큼 안쪽) */
+    private fun box(): RectF {
+        val half = if (style.border) line.strokeWidth / 2 else 0f
+        return RectF(half, half, width - half, height - half)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val r = box()
+        canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(r, rad, rad, Path.Direction.CW) })
+        style.fillColor()?.let { canvas.drawRect(r, fillPaint.apply { color = it }) }
+        if (style.image) background()?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+        drawContent(canvas, width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
+        canvas.restore()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (style.border) canvas.drawRoundRect(box(), rad, rad, line)
+    }
+
+    /** 배경 사진(상자 크기, 연하게 섞은 것). 사진·크기가 같으면 만들어 둔 것 */
+    private fun background(): Bitmap? {
+        val name = WidgetPhoto.background(kind.key)
+        val key = "${WidgetPhoto.stamp(context, name)}/$width/$height/${style.fade}/${style.focus}"
+        if (key != bgMade) { bgMade = key; bg = WidgetPhoto.render(context, width, height, color, name, 100 - style.fade, style.focus) }
+        return bg
+    }
+}
+
+/**
+ * 홈 화면에서 만든 뷰를 담는 위젯(맨 앞 책 · 함께 읽는 책 · 자주 쓰는 앱 · 시계 · 상태). 그 뷰는 홈 폭 기준으로 제 여백을 두므로
+ * 내용 폭 [contentW] + 양쪽 [outer] 로 받아 왼쪽으로 당겨 둔다(제 여백 28dp 가 상자 안 8dp 가 된다).
+ */
+class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style) {
+    init { addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer }) }
+}
+
+/**
+ * 통계 위젯(최근 7일 · 독서 달력): 내용 칸에 직접 그린다(전자잉크, [PictureView] 처럼 명암 필터를 다시 걸지 않는다).
+ * 값 글자는 없고(이름과 그림만), 내용은 제목(·구분선) 아래 칸의 가운데. 글자는 내용 칸 안 좌우 [PAD_X_DP] 안쪽.
+ */
+class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, private val firstDay: DayOfWeek) : WidgetBox(context, kind, style) {
+    var summary: ReadingSummary? = null
+        set(v) { if (v != field) { field = v; invalidate() } }
+    /** 날마다 하루 목표(분, 0 이면 목표 없음). 독서 잔디의 진하기 */
+    var goals: (LocalDate) -> Int = { 30 }
+
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.bold; textSize = context.spf(13f) }
+    /** 독서 달력의 달 이름 */
+    private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textSize = context.spf(11f) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
+    private val flameRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Ui.GRAY; this.style = Paint.Style.STROKE; strokeWidth = context.dpf(1.5f); strokeJoin = Paint.Join.ROUND
+    }
+    private val faintFlame = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    /** 독서 기록의 링: 바탕(크레마는 연한 회색을 어둡게 그려 밝게 잡는다)과 둥근 끝 호 */
+    private val ringTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = 0xFFF2F2F2.toInt() }
+    private val ringArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = Palette.current.goal; strokeCap = Paint.Cap.ROUND }
+    /** 제목 아래 구분선(자주 쓰는 앱 제목 아래 선과 같은 검정) */
+    private val titleLine = Paint().apply { color = Ui.BLACK }
+
+    /** 내용 칸 크기(그리는 동안) */
+    private var cw = 0
+    private var ch = 0
+    private val px = context.dpf(PAD_X_DP)
+
+    /**
+     * 연속 읽기의 하루 불꽃(가운데 [cx]·[cy], 높이 [h]): 끝이 위로 뾰족하고 아래가 둥근 불꽃. 목표를 채운 날([frac] 1)은 검정으로 채우고 안쪽 아래에 흰 작은 불꽃,
+     * 못 채운 날은 회색 테두리 안을 아래부터 [frac] 만큼 검정([fillUpTo]), 안 읽은 날은 회색 테두리만. 상자 (0,0)~(1,1) 의 곡선을 폭 h × [FLAME_RATIO], 높이 h 로 늘린다.
+     */
+    private fun drawFlame(canvas: Canvas, cx: Float, cy: Float, h: Float, frac: Float) {
+        fun flame(x0: Float, y0: Float, fw: Float, fh: Float) = Path().apply {
+            fun pt(x: Float, y: Float) = floatArrayOf(x0 + x * fw, y0 + y * fh)
+            fun cubic(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {
+                val (p1, p2, p3) = Triple(pt(a, b), pt(c, d), pt(e, f))
+                cubicTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1])
+            }
+            pt(0.52f, 0f).let { moveTo(it[0], it[1]) }
+            cubic(0.62f, 0.22f, 1f, 0.38f, 1f, 0.66f)
+            cubic(1f, 0.87f, 0.78f, 1f, 0.5f, 1f)
+            cubic(0.22f, 1f, 0f, 0.87f, 0f, 0.66f)
+            cubic(0f, 0.48f, 0.14f, 0.36f, 0.24f, 0.26f)
+            cubic(0.26f, 0.38f, 0.32f, 0.44f, 0.38f, 0.46f)
+            cubic(0.36f, 0.28f, 0.44f, 0.12f, 0.52f, 0f)
+            close()
+        }
+        val fw = h * FLAME_RATIO
+        val outer = flame(cx - fw / 2, cy - h / 2, fw, h)
+        if (frac >= 1f) {
+            canvas.drawPath(outer, fill)
+            // 안쪽 아래 흰 작은 불꽃(폭 · 높이 반, 바닥에서 조금 띄워)
+            val iw = fw * 0.46f
+            val ih = h * 0.46f
+            canvas.drawPath(flame(cx - iw / 2, cy + h / 2 - ih - h * 0.08f, iw, ih), faintFlame)
+        } else fillUpTo(canvas, listOf(outer), cy - h / 2, h, frac)
+    }
+
+    /** 목표를 못 채운 날: 모양([shapes]) 회색 테두리, 그 안을 아래(상자 [top] + [h])부터 [frac] 만큼 검정 */
+    private fun fillUpTo(canvas: Canvas, shapes: List<Path>, top: Float, h: Float, frac: Float) {
+        if (frac > 0f) {
+            canvas.save()
+            canvas.clipRect(-1e5f, top + h * (1 - frac), 1e5f, 1e5f)
+            shapes.forEach { canvas.drawPath(it, fill) }
+            canvas.restore()
+        }
+        shapes.forEach { canvas.drawPath(it, flameRing) }
+    }
+
+    /** 그날 목표([goals])를 채운 몫(0 ~ 1 넘음). 목표가 없는 날은 5분 이상 읽었으면 1 */
+    private fun goalFrac(ms: Long, day: LocalDate): Float {
+        val goal = goals(day)
+        return if (goal > 0) ms / (goal * 60_000f) else if (ms >= ReadingLog.MIN_DAY_MS) 1f else 0f
+    }
+
+    /**
+     * 연속 읽기의 하루 고양이 발바닥(가운데 [cx]·[cy], 높이·폭 [h]): 통통한 구름 모양 볼록살(동그라미 넷을 합침)과 위로 동그란 발가락 넷.
+     * 목표를 채운 날은 검정으로 채우고, 못 채운 날은 회색 테두리 안을 아래부터 [frac] 만큼, 안 읽은 날은 회색 테두리만(합친 모양의 바깥선). 상자 (0,0)~(1,1) 을 h × h 로 늘린다.
+     */
+    private fun drawPaw(canvas: Canvas, cx: Float, cy: Float, h: Float, frac: Float) {
+        val x0 = cx - h / 2
+        val y0 = cy - h / 2
+        fun oval(x: Float, y: Float, rx: Float, ry: Float) = Path().apply {
+            addOval(x0 + (x - rx) * h, y0 + (y - ry) * h, x0 + (x + rx) * h, y0 + (y + ry) * h, Path.Direction.CW)
+        }
+        val pad = oval(0.5f, 0.66f, 0.20f, 0.17f).apply {
+            op(oval(0.34f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
+            op(oval(0.66f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
+            op(oval(0.5f, 0.80f, 0.17f, 0.13f), Path.Op.UNION)
+        }
+        val shapes = listOf(pad) + listOf(oval(0.15f, 0.42f, 0.10f, 0.12f), oval(0.37f, 0.22f, 0.11f, 0.13f), oval(0.63f, 0.22f, 0.11f, 0.13f), oval(0.85f, 0.42f, 0.10f, 0.12f))
+        if (frac >= 1f) shapes.forEach { canvas.drawPath(it, fill) } else fillUpTo(canvas, shapes, y0, h, frac)
+    }
+
+    /**
+     * 연속 읽기의 하루 원(독서 기록 달력의 링과 같은 모양, 가운데 [cx]·[cy], 지름 [d]): 옅은 바탕 링 위에 12시부터 그날 목표([goals])를 채운 만큼
+     * 둥근 끝 호(검정, 컬러면 테마의 목표 색). 목표가 없는 날은 5분 이상 읽었으면 다 채운다.
+     */
+    private fun drawGoalRing(canvas: Canvas, cx: Float, cy: Float, d: Float, ms: Long, day: LocalDate) {
+        val stroke = d * 0.2f
+        val r = (d - stroke) / 2
+        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        ringTrack.strokeWidth = stroke
+        ringArc.strokeWidth = stroke
+        canvas.drawOval(oval, ringTrack)
+        val frac = goalFrac(ms, day)
+        if (frac >= 1f) canvas.drawOval(oval, ringArc)
+        else if (frac > 0f) canvas.drawArc(oval, -90f, 360f * frac, false, ringArc)
+    }
+
+    override fun drawContent(canvas: Canvas, w: Int, h: Int) {
+        cw = w
+        ch = h
+        drawStat(canvas)
+    }
+
+    private fun drawStat(canvas: Canvas) {
+        val w = cw - 2 * px
+        val s = summary
+        val name = context.getString(kind.label)
+        // 낮으면 이름 한 줄만(통계 위젯에 값은 없다: 최근 7일은 이레만 보여 연속일을 넣지 않고 이번 주 위젯은 없앴다, 2026-12-17 사용자 결정)
+        if (ch < context.dp(TWO_LINE_DP)) {
+            if (style.title) canvas.drawText(name, px, ch / 2f - (label.ascent() + label.descent()) / 2, label)
+            return
+        }
+        val pad = context.dpf(6)
+        val top = pad - label.ascent()
+        // 제목을 끄면 제목 줄(이름·구분선)을 통째로 빼고 내용을 위로
+        val titled = style.title
+        if (titled) canvas.drawText(name, px, top, label)
+        // 제목 아래 구분선(기본 설정, 처음은 없음): 자주 쓰는 앱 제목의 선과 같게 글자 아래 8dp 에 검정 1dp. 아래 내용은 선 밑부터([head])
+        val line = style.showLine(kind.lineByDefault)
+        var head = if (titled) top + label.descent() else pad
+        if (line) {
+            if (titled) head += context.dpf(8)
+            canvas.drawRect(px, head, cw - px, head + context.dpf(1), titleLine)
+            head += context.dpf(1)
+        }
+        when (kind) {
+            HomeWidget.STREAK -> {
+                // 칸 가득 지난 7일 불꽃(오늘이 맨 오른쪽, 연속일 값은 없다):
+                // 5분 이상 읽은 날은 채운 불꽃, 아니면 회색 테두리 불꽃. 불꽃은 남은 높이·폭에 드는 만큼 크게([FLAME_DP] 까지)
+                val areaTop = head + context.dpf(6)
+                val areaBottom = ch - context.dpf(6)
+                val slot = w / 7
+                val fh = minOf(context.dpf(FLAME_DP), areaBottom - areaTop, slot * 0.62f / FLAME_RATIO)
+                if (fh > 0) {
+                    // 제목(·구분선) 아래 남은 칸의 가운데(모든 위젯 공통): 선이 없으면 칸이 위로 넓어져 그만큼 올라간다
+                    val cy = (areaTop + areaBottom) / 2
+                    val days = s?.last7 ?: emptyList()
+                    for (i in 0 until 7) {
+                        val ms = days.getOrNull(i) ?: 0
+                        val day = LocalDate.now().minusDays((6 - i).toLong())
+                        val x = px + slot * (i + 0.5f)
+                        when (style.mark) {
+                            WidgetStyle.MARK_PAW -> drawPaw(canvas, x, cy, fh, goalFrac(ms, day))
+                            WidgetStyle.MARK_RING -> drawGoalRing(canvas, x, cy, fh, ms, day)
+                            else -> drawFlame(canvas, x, cy, fh, goalFrac(ms, day))
+                        }
+                    }
+                }
+            }
+            HomeWidget.GRASS -> drawGrass(canvas, s, px, head + context.dpf(6), cw - px, ch - context.dpf(GRASS_BOTTOM_DP))
+            else -> Unit
+        }
+    }
+
+    /**
+     * 독서 잔디: 한 칸이 하루, 위젯에 드는 만큼 오늘까지의 날을 채운다. 한 열이 한 주([firstDay] 부터 위에서 아래로 7칸,
+     * 맨 오른쪽 열이 이번 주. 위젯 최소 높이 [grassMinHeight] 가 7칸을 담는다). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
+     * 열 수는 폭에 드는 만큼, 남는 폭은 양쪽에 나눈다. 앞으로 올 날과 기록이 시작되기 전 날은 테두리만.
+     * 진하기는 그날 목표에 견준 읽은 시간(안 읽음 · 목표 절반 미만 · 목표 미만 · 목표 두 배 미만 · 그 이상, 목표가 없으면 30분 기준).
+     */
+    private fun drawGrass(canvas: Canvas, s: ReadingSummary?, gridLeft: Float, gridTop: Float, gridRight: Float, gridBottom: Float) {
+        val today = LocalDate.now()
+        val gap = context.dpf(3)
+        val h = gridBottom - gridTop
+        val w = gridRight - gridLeft
+        // 맨 위 한 줄은 달 이름(그 달 1일이 든 열 위에 `12월`)
+        val monthRow = context.dpf(GRASS_MONTH_DP)
+        val cell = minOf((h - monthRow - 6 * gap) / 7, context.dpf(GRASS_CELL_MAX_DP))
+        if (cell < context.dpf(3)) return
+        val cols = ((w + gap) / (cell + gap)).toInt()
+        if (cols < 1) return
+        val left = gridLeft + (w - (cols * cell + (cols - 1) * gap)) / 2
+        // 맨 왼쪽 위 칸의 날
+        val first = today.minusDays(((today.dayOfWeek.value - firstDay.value + 7) % 7).toLong()).minusWeeks((cols - 1).toLong())
+        val history = s?.history ?: emptyList()
+        val since = s?.since
+        // 칸은 달 이름 줄 아래부터, 남는 높이는 아래로
+        // 달 이름 줄과 칸 묶음을 남은 높이 가운데에(칸이 가장 크기에 막히면 남는 높이를 위아래로)
+        val gridY = gridTop + monthRow + maxOf(0f, (h - monthRow - (7 * cell + 6 * gap)) / 2)
+        val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+        var labelEnd = Float.NEGATIVE_INFINITY
+        for (c in 0 until cols) {
+            // 그 달 1일이 든 열(첫 열은 1일이 없어도 그 달), 앞 이름과 겹치면 건너뛴다
+            val top = first.plusDays(c * 7L)
+            val start = (0..6).map { top.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 } ?: if (c == 0) top else continue
+            val label = start.format(monthFmt)
+            val x = left + c * (cell + gap)
+            if (x < labelEnd) continue
+            canvas.drawText(label, x, gridY - context.dpf(4), monthText)
+            labelEnd = x + monthText.measureText(label) + context.dpf(6)
+        }
+        for (c in 0 until cols) for (r in 0 until 7) {
+            val day = first.plusDays(c * 7L + r)
+            val x = left + c * (cell + gap)
+            val y = gridY + r * (cell + gap)
+            if (day.isAfter(today) || (since != null && day.isBefore(since))) {
+                canvas.drawRect(x + 0.5f, y + 0.5f, x + cell - 0.5f, y + cell - 0.5f, grassLine)
+                continue
+            }
+            val back = java.time.temporal.ChronoUnit.DAYS.between(day, today).toInt()
+            val ms = history.getOrNull(history.lastIndex - back) ?: 0L
+            val goal = goals(day).takeIf { it > 0 } ?: 30
+            val min = ms / 60_000f
+            grass.color = when {
+                ms <= 0L -> GRASS_EMPTY
+                min < goal / 2f -> GRASS_LEVELS[0]
+                min < goal -> GRASS_LEVELS[1]
+                min < goal * 2f -> GRASS_LEVELS[2]
+                else -> GRASS_LEVELS[3]
+            }
+            canvas.drawRect(x, y, x + cell, y + cell, grass)
+        }
+    }
+
+    private val grassLine = Paint().apply { this.style = Paint.Style.STROKE; color = Ui.DIVIDER }
+    private val grass = Paint()
+
+    companion object {
+        /** 독서 잔디: 오늘까지 받아 두는 날 수(가장 작은 칸으로 넓은 화면을 채워도 드는 만큼, 53주), 진하기(안 읽은 날 · 네 단계) */
+        const val GRASS_DAYS = 371
+        /** 독서 잔디 칸 가장 큰 크기(dp): 큰 위젯에서 칸이 지나치게 커지지 않게 */
+        private const val GRASS_CELL_MAX_DP = 28f
+        /** 칸 가장 작은 크기(dp): 위젯 최소 높이가 이 칸 7줄을 담는다 */
+        private const val GRASS_CELL_MIN_DP = 8f
+        /** 이름 줄과 칸 사이, 칸 아래(dp) */
+        /** 연속 읽기 하루 불꽃의 가장 큰 높이(dp, 남은 칸에 맞춰 줄어든다)와 폭 ÷ 높이 */
+        private const val FLAME_DP = 40f
+        private const val FLAME_RATIO = 0.78f
+        private const val GRASS_GAP_DP = 8f
+        /** 독서 달력의 달 이름 줄 높이 */
+        private const val GRASS_MONTH_DP = 16f
+        private const val GRASS_BOTTOM_DP = 6f
+        private const val GRASS_EMPTY = 0xFFEDEDED.toInt()
+        private val GRASS_LEVELS = intArrayOf(0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
+        /** 독서 달력 처음 높이(dp) */
+        const val GRASS_HEIGHT_DP = 140
+
+        /** 독서 달력 내용 칸의 가장 낮은 높이(px): 이름 줄 아래 달 이름 줄과 가장 작은 칸 7줄(한 주)이 든다. 이름 글자 크기를 따른다 */
+        fun grassMinHeight(context: Context): Int {
+            val name = Paint().apply { typeface = Ui.bold; textSize = context.spf(13f) }
+            val grid = 7 * context.dpf(GRASS_CELL_MIN_DP) + 6 * context.dpf(3)
+            return Math.ceil((context.dpf(6) - name.ascent() + context.dpf(GRASS_GAP_DP) + context.dpf(GRASS_MONTH_DP) + grid + context.dpf(GRASS_BOTTOM_DP)).toDouble()).toInt()
+        }
+
+        /** 통계 위젯 처음 높이(dp)와 가장 낮은 높이(이름과 값 한 줄) */
+        const val HEIGHT_DP = 96
+        const val MIN_DP = 40
+        /** 이보다 낮으면 이름과 값을 한 줄에 */
+        private const val TWO_LINE_DP = 64
+        /** 글자 좌우 안쪽(dp, 꾸미기 내부 여백과 따로) */
+        private const val PAD_X_DP = 8f
+
+        /** 오늘까지 [n] 일의 읽은 시간(오래된 날부터, 독서 잔디) */
+        fun lastDays(days: ReadingDays, today: LocalDate, n: Int): List<Long> = (n - 1 downTo 0).map { days.total(today.minusDays(it.toLong())) }
+
+        /** 오늘까지 7일의 읽은 시간(오래된 날부터) */
+        fun last7(days: ReadingDays, today: LocalDate): List<Long> = (6 downTo 0).map { days.total(today.minusDays(it.toLong())) }
+    }
+}
+
+/**
+ * 홈 편집 중 위젯 위에 덮는 층: 위젯 내용을 옅게 덮고, 위젯마다 안쪽에 점선 테두리.
+ * 고른 위젯만 굵은 테두리, 왼쪽 위 이름표 · `편집`, 가운데 화살표(누를 때마다 [STEP_DP] 옮김), 네 변 가운데 크기 손잡이(끌거나 눌러 고른다).
+ * 위젯을 끌면 놓을 자리를 굵은 테두리로 보이고(다른 위젯 가운데에 놓으면 자리 바꾸기), 놓으면 옮긴다. 모든 누르기를 받는다.
+ * 전자잉크라 끄는 동안 위젯을 따라 그리지 않고, 놓일 자리·손잡이 선이 [STEP_DP] 씩 바뀔 때만 다시 그린다.
+ */
+class WidgetEditOverlay(context: Context) : View(context) {
+    /**
+     * 위젯 하나: [id] 는 위젯 번호, 고르면 보일 화살표([arrows]: 갈 수 있는 [UP]·[DOWN]·[LEFT]·[RIGHT]),
+     * 크기 손잡이([EDGE_RIGHT]·[EDGE_BOTTOM]·[EDGE_LEFT]·[EDGE_TOP] 차례)마다 변을 옮길 수 있는 범위([edges], px, 오른쪽·아래로 +).
+     */
+    class Box(val id: Int, val rect: Rect, val arrows: List<Int>, val edges: List<IntRange>)
+
+    var boxes: List<Box> = emptyList()
+    var selected: Int? = null
+    /** 고른 크기 손잡이(변): [EDGE_RIGHT]·[EDGE_BOTTOM]·[EDGE_LEFT]·[EDGE_TOP] */
+    var picked: Int? = null
+    /** 크기 단계: 고른 위젯에 네 변 크기 손잡이만, 아니면 옮기기 단추만 */
+    var sizing = false
+
+    var onTapBox: (Int) -> Unit = {}
+    var onTapHandle: (Int) -> Unit = {}
+    var onTapEmpty: () -> Unit = {}
+    /** 화살표: 위젯, 방향 */
+    var onArrow: (Int, Int) -> Unit = { _, _ -> }
+    /** 끌어 옮겼다: 위젯, 옮긴 dp(x, y, [STEP_DP] 씩) */
+    var onMove: (Int, Int, Int) -> Unit = { _, _, _ -> }
+    /** 다른 위젯 가운데에 놓았다: 위젯, 그 위젯 */
+    var onSwap: (Int, Int) -> Unit = { _, _ -> }
+    /** 크기 손잡이를 끌었다: 변, 옮긴 dp(오른쪽·아래로 +, [STEP_DP] 씩. 끝은 딱 붙는 만큼) */
+    var onResize: (Int, Int) -> Unit = { _, _ -> }
+
+    private val wash = Paint().apply { color = 0x99FFFFFF.toInt() }
+    private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Ui.LIGHT_GRAY; strokeWidth = context.dpf(1.5f)
+        pathEffect = DashPathEffect(floatArrayOf(context.dpf(6), context.dpf(5)), 0f)
+    }
+    private val thick = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(3) }
+    private val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(2)
+        pathEffect = DashPathEffect(floatArrayOf(context.dpf(8), context.dpf(6)), 0f)
+    }
+    private val tagFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** 조작 단추: 이름표와 같은 검은 바탕, 둘레에 흰 테(어두운 내용 위에서도 떨어져 보이게), 흰 선 그림, 칸 사이 회색 선 */
+    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
+    private val knobRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = context.dpf(3) }
+    private val knobSplit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = KNOB_SPLIT; strokeWidth = context.dpf(1) }
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = context.dpf(2.5f)
+        strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+    }
+
+    /** 그린 자리(누르기 판단): 화살표(위젯, 방향, 자리) */
+    private val arrows = mutableListOf<Triple<Int, Int, RectF>>()
+    /** 크기 손잡이의 줄이기·늘리기 꺾쇠: 변, 옮길 dp(오른쪽·아래로 +), 자리 */
+    private val sizeArrows = mutableListOf<Triple<Int, Int, RectF>>()
+    private val gripLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = context.dpf(1.5f); strokeCap = Paint.Cap.ROUND }
+
+    private var downHere = false
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    /** 끄는 위젯과 옮긴 dp, 놓으면 자리 바꿀 위젯 */
+    private var dragBox: Int? = null
+    private var moveX = 0
+    private var moveY = 0
+    private var swapWith: Int? = null
+    /** 끄는 크기 손잡이와 바꾼 dp */
+    private var dragHandle: Int? = null
+    private var dragDp = 0
+
+    private val sel get() = boxes.firstOrNull { it.id == selected }
+
+    override fun onDraw(canvas: Canvas) {
+        arrows.clear()
+        sizeArrows.clear()
+        for (b in boxes) {
+            val r = RectF(b.rect)
+            canvas.drawRect(r, wash)
+            val on = b.id == selected
+            val p = if (on) thick else dash
+            val inset = p.strokeWidth / 2
+            canvas.drawRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, p)
+            if (!on) continue
+            // 이름표는 두지 않는다(굵은 테두리로 고른 것이 보이고, 이름은 `편집` 메뉴 제목에). 옮기기 단추는 위젯 한가운데(위·아래 손잡이는 비켜)
+            if (!sizing && dragBox == null && dragHandle == null && b.arrows.isNotEmpty()) {
+                val handle = context.dpf(HANDLE_SHORT_DP / 2 + 6)
+                drawArrows(canvas, b, RectF(r.left, r.top + handle, r.right, r.bottom - handle))
+            }
+        }
+        // 끄는 위젯이 놓일 자리(점선 굵은 테두리) 또는 자리 바꿀 위젯(굵은 테두리)
+        dragBox?.let { id ->
+            val b = boxes.first { it.id == id }
+            val sw = swapWith?.let { s -> boxes.firstOrNull { it.id == s } }
+            if (sw != null) canvas.drawRect(RectF(sw.rect).apply { inset(context.dpf(3), context.dpf(3)) }, thick)
+            else if (moveX != 0 || moveY != 0) canvas.drawRect(RectF(b.rect).apply { offset(context.dpf(moveX.toFloat()), context.dpf(moveY.toFloat())) }, ghost)
+        }
+        sel?.let { b -> if (sizing && dragBox == null) EDGES.forEach { drawHandle(canvas, b, it) } }
+    }
+
+    /** 크기 손잡이 자리: 네 변의 가운데 */
+    private fun handlePos(b: Box, kind: Int): PointF = when (kind) {
+        EDGE_RIGHT -> PointF(b.rect.right.toFloat(), b.rect.exactCenterY())
+        EDGE_LEFT -> PointF(b.rect.left.toFloat(), b.rect.exactCenterY())
+        EDGE_BOTTOM -> PointF(b.rect.exactCenterX(), b.rect.bottom.toFloat())
+        else -> PointF(b.rect.exactCenterX(), b.rect.top.toFloat())
+    }
+
+    /** 왼쪽·오른쪽 변(좌우로 끈다) */
+    private fun sideways(kind: Int) = kind == EDGE_RIGHT || kind == EDGE_LEFT
+
+    private fun drawHandle(canvas: Canvas, b: Box, kind: Int) {
+        val vertical = sideways(kind)
+        val at = handlePos(b, kind)
+        val shift = if (kind == dragHandle) context.dpf(dragDp.toFloat()) else 0f
+        val p = (if (vertical) at.x else at.y) + shift
+        val a = if (vertical) at.y else at.x
+        if (kind == picked || kind == dragHandle) {
+            tagFill.color = Ui.BLACK
+            val half = (if (vertical) b.rect.height() else b.rect.width()) / 2f
+            if (vertical) canvas.drawRect(p - context.dpf(1.5f), a - half, p + context.dpf(1.5f), a + half, tagFill)
+            else canvas.drawRect(a - half, p - context.dpf(1.5f), a + half, p + context.dpf(1.5f), tagFill)
+            return
+        }
+        // 손잡이: 변을 따라 놓인 검은 알약 [줄이기 꺾쇠 | 끄는 줄 | 늘리기 꺾쇠](왼쪽·오른쪽 변은 위가 줄이기)
+        val r = handleRect(b, kind, p, a)
+        val round = r.width().coerceAtMost(r.height()) / 2
+        canvas.drawRoundRect(r, round, round, knobRing)
+        canvas.drawRoundRect(r, round, round, knob)
+        val cell = context.dpf(HANDLE_CELL_DP)
+        val grow = growDir(kind)
+        val shrink = when (grow) { UP -> DOWN; DOWN -> UP; LEFT -> RIGHT; else -> LEFT }
+        val range = b.edges[kind]
+        // 늘리기: 오른쪽·아래 변은 + 쪽, 왼쪽·위 변은 - 쪽으로 옮길 수 있을 때
+        val outward = kind == EDGE_RIGHT || kind == EDGE_BOTTOM
+        val canGrow = if (outward) range.last > 0 else range.first < 0
+        val canShrink = if (outward) range.first < 0 else range.last > 0
+        val first = if (vertical) RectF(r.left, r.top, r.right, r.top + cell) else RectF(r.left, r.top, r.left + cell, r.bottom)
+        val last = if (vertical) RectF(r.left, r.bottom - cell, r.right, r.bottom) else RectF(r.right - cell, r.top, r.right, r.bottom)
+        val s = context.dpf(5)
+        chevron(canvas, first.centerX(), first.centerY(), s, shrink, canShrink)
+        chevron(canvas, last.centerX(), last.centerY(), s, grow, canGrow)
+        val step = STEP_DP * (if (outward) 1 else -1)
+        if (canShrink) sizeArrows += Triple(kind, -step, first)
+        if (canGrow) sizeArrows += Triple(kind, step, last)
+        // 가운데 끄는 줄 둘(변 방향으로), 칸 사이 회색 선
+        if (vertical) {
+            canvas.drawLine(r.left + r.width() * 0.25f, first.bottom, r.right - r.width() * 0.25f, first.bottom, knobSplit)
+            canvas.drawLine(r.left + r.width() * 0.25f, last.top, r.right - r.width() * 0.25f, last.top, knobSplit)
+        } else {
+            canvas.drawLine(first.right, r.top + r.height() * 0.25f, first.right, r.bottom - r.height() * 0.25f, knobSplit)
+            canvas.drawLine(last.left, r.top + r.height() * 0.25f, last.left, r.bottom - r.height() * 0.25f, knobSplit)
+        }
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val l = context.dpf(6)
+        for (d in listOf(-2.5f, 2.5f)) {
+            val o = context.dpf(d)
+            if (vertical) canvas.drawLine(cx - l, cy + o, cx + l, cy + o, gripLine)
+            else canvas.drawLine(cx + o, cy - l, cx + o, cy + l, gripLine)
+        }
+    }
+
+    /** 변 [kind] 을 늘리는 쪽(화살표 방향) */
+    private fun growDir(kind: Int) = when (kind) { EDGE_RIGHT -> RIGHT; EDGE_LEFT -> LEFT; EDGE_BOTTOM -> DOWN; else -> UP }
+
+    /** 손잡이 알약 자리: 변([p]) 위 [a] 가운데, 화면 밖으로 나가지 않게 */
+    private fun handleRect(b: Box, kind: Int, p: Float, a: Float): RectF {
+        val long = context.dpf(HANDLE_LONG_DP)
+        val short = context.dpf(HANDLE_SHORT_DP)
+        val r = if (sideways(kind)) RectF(p - short / 2, a - long / 2, p + short / 2, a + long / 2) else RectF(a - long / 2, p - short / 2, a + long / 2, p + short / 2)
+        r.offset(minOf(0f, width - r.right) + maxOf(0f, -r.left), minOf(0f, height - r.bottom) + maxOf(0f, -r.top))
+        return r
+    }
+
+    /**
+     * 고른 위젯 가운데 옮기기 단추. 들면 둥근 십자 단추(위·아래·왼쪽·오른쪽 자리에 꺾쇠, 가운데 점),
+     * 위젯이 낮거나 좁으면 꺾쇠 넷을 가로로 붙인 알약. 갈 수 없는 쪽은 꺾쇠를 흐리게 두고 누르지 않는다.
+     */
+    private fun drawArrows(canvas: Canvas, b: Box, r: RectF) {
+        if (b.arrows.isEmpty()) return
+        val pd = minOf(context.dpf(PAD_DP), r.height(), r.width() - context.dpf(8))
+        if (pd >= context.dpf(PAD_MIN_DP)) dpad(canvas, b, r.centerX(), r.centerY(), pd) else arrowRow(canvas, b, r)
+    }
+
+    private fun dpad(canvas: Canvas, b: Box, cx: Float, cy: Float, d: Float) {
+        val rad = d / 2
+        canvas.drawCircle(cx, cy, rad, knobRing)
+        canvas.drawCircle(cx, cy, rad, knob)
+        val far = rad * 0.62f
+        val s = rad * 0.17f
+        for (dir in listOf(UP, DOWN, LEFT, RIGHT)) {
+            val (x, y) = when (dir) { UP -> cx to cy - far; DOWN -> cx to cy + far; LEFT -> cx - far to cy; else -> cx + far to cy }
+            val on = dir in b.arrows
+            chevron(canvas, x, y, s, dir, on)
+            if (on) arrows += Triple(b.id, dir, RectF(x - rad * 0.38f, y - rad * 0.38f, x + rad * 0.38f, y + rad * 0.38f))
+        }
+        // 가운데: 옮기기라는 표시로 작은 고리
+        glyph.color = KNOB_OFF
+        canvas.drawCircle(cx, cy, rad * 0.1f, glyph)
+        glyph.color = Color.WHITE
+    }
+
+    private fun arrowRow(canvas: Canvas, b: Box, r: RectF) {
+        val h = minOf(context.dpf(ROW_DP), r.height() - context.dpf(4))
+        if (h < context.dpf(18)) return
+        val cell = minOf(h * 1.2f, r.width() / 4)
+        if (cell < context.dpf(18)) return
+        val all = RectF(r.centerX() - cell * 2, r.centerY() - h / 2, r.centerX() + cell * 2, r.centerY() + h / 2)
+        canvas.drawRoundRect(all, h / 2, h / 2, knobRing)
+        canvas.drawRoundRect(all, h / 2, h / 2, knob)
+        listOf(LEFT, UP, DOWN, RIGHT).forEachIndexed { k, dir ->
+            val o = RectF(all.left + k * cell, all.top, all.left + (k + 1) * cell, all.bottom)
+            if (k > 0) canvas.drawLine(o.left, o.top + h * 0.25f, o.left, o.bottom - h * 0.25f, knobSplit)
+            val on = dir in b.arrows
+            chevron(canvas, o.centerX(), o.centerY(), h * 0.16f, dir, on)
+            if (on) arrows += Triple(b.id, dir, RectF(o.left, o.top - context.dpf(6), o.right, o.bottom + context.dpf(6)))
+        }
+    }
+
+    /** 꺾쇠(∧): [dir] 쪽을 가리킨다. [s] 는 반 폭, 갈 수 없으면 흐리게 */
+    private fun chevron(canvas: Canvas, x: Float, y: Float, s: Float, dir: Int, on: Boolean) {
+        glyph.color = if (on) Color.WHITE else KNOB_OFF
+        val h = s * 0.55f
+        val path = android.graphics.Path()
+        when (dir) {
+            UP -> { path.moveTo(x - s, y + h); path.lineTo(x, y - h); path.lineTo(x + s, y + h) }
+            DOWN -> { path.moveTo(x - s, y - h); path.lineTo(x, y + h); path.lineTo(x + s, y - h) }
+            LEFT -> { path.moveTo(x + h, y - s); path.lineTo(x - h, y); path.lineTo(x + h, y + s) }
+            else -> { path.moveTo(x - h, y - s); path.lineTo(x + h, y); path.lineTo(x - h, y + s) }
+        }
+        canvas.drawPath(path, glyph)
+        glyph.color = Color.WHITE
+    }
+
+    /** 이 자리의 고른 위젯 크기 손잡이(고른 손잡이는 변 어디서나) */
+    private fun handleAt(x: Float, y: Float): Int? {
+        if (!sizing) return null
+        val b = sel ?: return null
+        val reach = context.dpf(HANDLE_REACH_DP)
+        val long = context.dpf(HANDLE_LONG_DP / 2)
+        val edge = context.dpf(8)
+        return EDGES.filter { k ->
+            val at = handlePos(b, k)
+            val vertical = sideways(k)
+            val p = if (vertical) x - at.x.coerceIn(edge, width - edge) else y - at.y.coerceIn(edge, height - edge)
+            val a = if (vertical) y - at.y else x - at.x
+            kotlin.math.abs(p) <= reach && (k == picked || kotlin.math.abs(a) <= long)
+        }.firstOrNull()
+    }
+
+    private fun clearDrag() {
+        downHere = false; dragging = false; dragBox = null; moveX = 0; moveY = 0; swapWith = null; dragHandle = null; dragDp = 0
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x
+        val y = event.y
+        if (event.actionMasked != MotionEvent.ACTION_DOWN && !downHere) return true
+        val step = context.dpf(STEP_DP)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downHere = true
+                downX = x; downY = y; dragging = false
+                val onButton = arrows.any { it.third.contains(x, y) } || sizeArrows.any { it.third.contains(x, y) }
+                dragHandle = if (onButton) null else handleAt(x, y)
+                dragBox = if (onButton || dragHandle != null) null else boxes.firstOrNull { it.rect.contains(x.toInt(), y.toInt()) }?.id
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && Math.hypot((x - downX).toDouble(), (y - downY).toDouble()) < context.dp(DRAG_SLOP_DP)) return true
+                if (!dragging) { dragging = true; invalidate() }
+                val hi = dragHandle
+                val id = dragBox
+                if (hi != null) {
+                    // 크기: [STEP_DP] 씩 끊고 범위 안에서. 바뀔 때만 다시 그린다(전자잉크)
+                    val b = sel ?: return true
+                    val range = b.edges[hi]
+                    val moved = if (sideways(hi)) x - downX else y - downY
+                    // 끝(최소·이웃 위젯·칸 끝)은 10dp 단위가 아니어도 딱 그만큼
+                    val one = context.dpf(1)
+                    val dp = (Math.round(moved / step) * STEP_DP).coerceIn(minOf(0, Math.round(range.first / one)), maxOf(0, Math.round(range.last / one)))
+                    if (dp != dragDp) { dragDp = dp; invalidate() }
+                } else if (id != null) {
+                    // 다른 위젯 가운데(폭·높이의 가운데 절반)에 있으면 자리 바꾸기, 아니면 옮길 자리
+                    val sw = boxes.firstOrNull { b ->
+                        b.id != id && RectF(b.rect).apply { inset(b.rect.width() / 4f, b.rect.height() / 4f) }.contains(x, y)
+                    }?.id
+                    val mx = Math.round((x - downX) / step) * STEP_DP
+                    val my = Math.round((y - downY) / step) * STEP_DP
+                    if (sw != swapWith || mx != moveX || my != moveY) { swapWith = sw; moveX = mx; moveY = my; invalidate() }
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val hi = dragHandle
+                val id = dragBox
+                val sw = swapWith
+                val mx = moveX
+                val my = moveY
+                val dd = dragDp
+                val was = dragging
+                clearDrag()
+                when {
+                    was && hi != null -> if (dd != 0) onResize(hi, dd) else invalidate()
+                    was && id != null -> when {
+                        sw != null -> onSwap(id, sw)
+                        mx != 0 || my != 0 -> onMove(id, mx, my)
+                        else -> invalidate()
+                    }
+                    was -> invalidate()
+                    else -> sizeArrows.firstOrNull { it.third.contains(x, y) }?.let { onResize(it.first, it.second) }
+                        ?: arrows.firstOrNull { it.third.contains(x, y) }?.let { onArrow(it.first, it.second) }
+                        ?: handleAt(x, y)?.let(onTapHandle)
+                        ?: boxes.firstOrNull { it.rect.contains(x.toInt(), y.toInt()) }?.let { onTapBox(it.id) }
+                        ?: onTapEmpty()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { clearDrag(); invalidate() }
+        }
+        return true
+    }
+
+    companion object {
+        /** 크기 손잡이를 누르는 자리: 변에서 이만큼(dp) */
+        private const val HANDLE_REACH_DP = 16f
+        /** 크기 손잡이 알약: 변을 따라 길이·두께, 양끝 꺾쇠 칸(dp) */
+        private const val HANDLE_LONG_DP = 92f
+        private const val HANDLE_SHORT_DP = 28f
+        private const val HANDLE_CELL_DP = 30f
+        /** 이만큼(dp) 움직여야 끌기로 본다 */
+        private const val DRAG_SLOP_DP = 8
+        /** 옮기고 크기를 바꾸는 단위(dp) */
+        const val STEP_DP = WidgetFrames.STEP
+        /** 가운데 십자 단추 지름(dp, 위젯이 작으면 줄인다) */
+        private const val PAD_DP = 96
+        /** 이보다 작게 들면 십자 단추 대신 가로 알약 */
+        private const val PAD_MIN_DP = 76
+        /** 가로 알약 높이(dp) */
+        private const val ROW_DP = 36
+        /** 칸 사이 선, 갈 수 없는 쪽 꺾쇠 */
+        private const val KNOB_SPLIT = 0xFF5A5A5A.toInt()
+        private const val KNOB_OFF = 0xFF6E6E6E.toInt()
+        const val UP = 0
+        const val DOWN = 1
+        const val LEFT = 2
+        const val RIGHT = 3
+        /** 크기 손잡이(변): [WidgetFrames] 와 같은 값 */
+        const val EDGE_RIGHT = WidgetFrames.RIGHT
+        const val EDGE_BOTTOM = WidgetFrames.BOTTOM
+        const val EDGE_LEFT = WidgetFrames.LEFT
+        const val EDGE_TOP = WidgetFrames.TOP
+        private val EDGES = listOf(EDGE_RIGHT, EDGE_BOTTOM, EDGE_LEFT, EDGE_TOP)
+    }
+}
+
+/**
+ * 위젯 추가 창의 그림 칸(60 : 42): 위젯마다 단순한 선 그림(2026-12-17 사용자 결정, 진짜 위젯 그림 대신).
+ * 넣을 수 없는 위젯([enabled] 아님)은 흐리게.
+ */
+class WidgetThumb(context: Context, private val kind: HomeWidget, private val enabled: Boolean) : View(context) {
+    private val ink = if (enabled) Ui.BLACK else Ui.DIVIDER
+    private val soft = if (enabled) Ui.DIVIDER else 0xFFE6E6E6.toInt()
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = ink; strokeWidth = context.dpf(1.5f) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
+    private val pale = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = soft }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.DIVIDER; strokeWidth = context.dpf(1) }
+    private val clock = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textAlign = Paint.Align.RIGHT; typeface = Ui.regular }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(w, w * 42 / 60)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Color.WHITE)
+        val e = edge.strokeWidth / 2
+        canvas.drawRect(e, e, width - e, height - e, edge)
+        // 그림 자리: 가운데 폭 76%·높이 64%
+        val w = width * 0.76f
+        val h = height * 0.64f
+        val l = (width - w) / 2
+        val t = (height - h) / 2
+        val r = context.dpf(2)
+        fun bar(x: Float, y: Float, bw: Float, bh: Float, p: Paint = fill) = canvas.drawRoundRect(x, y, x + bw, y + bh, bh / 2, bh / 2, p)
+        when (kind) {
+            HomeWidget.MAIN -> {
+                // 표지 · 제목 두 줄 · 저자 · 진행률 막대
+                val cw = h * 0.68f
+                canvas.drawRoundRect(l, t, l + cw, t + h, r, r, line)
+                val x = l + cw + w * 0.08f
+                val rw = l + w - x
+                bar(x, t + h * 0.04f, rw * 0.9f, h * 0.12f)
+                bar(x, t + h * 0.24f, rw * 0.6f, h * 0.12f)
+                bar(x, t + h * 0.46f, rw * 0.45f, h * 0.07f, pale)
+                bar(x, t + h * 0.88f, rw, h * 0.08f, pale)
+                bar(x, t + h * 0.88f, rw * 0.55f, h * 0.08f)
+            }
+            HomeWidget.ALSO -> {
+                // 작은 표지 셋과 그 아래 제목
+                val gap = w * 0.08f
+                val cw = (w - 2 * gap) / 3
+                val ch = minOf(cw * 1.4f, h * 0.78f)
+                val cw2 = ch / 1.4f
+                for (n in 0 until 3) {
+                    val x = l + n * (cw + gap) + (cw - cw2) / 2
+                    canvas.drawRoundRect(x, t, x + cw2, t + ch, r, r, line)
+                    bar(x, t + ch + h * 0.1f, cw2, h * 0.08f, pale)
+                }
+            }
+            HomeWidget.FAV -> {
+                // 앱 아이콘 4 × 2
+                val cols = 4
+                val gap = w * 0.08f
+                val s = minOf((w - (cols - 1) * gap) / cols, (h - gap) / 2)
+                val x0 = l + (w - cols * s - (cols - 1) * gap) / 2
+                val y0 = t + (h - 2 * s - gap) / 2
+                for (row in 0 until 2) for (c in 0 until cols) {
+                    val x = x0 + c * (s + gap)
+                    val y = y0 + row * (s + gap)
+                    canvas.drawRoundRect(x, y, x + s, y + s, s * 0.25f, s * 0.25f, line)
+                }
+            }
+            HomeWidget.STREAK -> {
+                // 제목과 이레 동그라미(읽은 날은 칠함)
+                bar(l, t, w * 0.35f, h * 0.1f, pale)
+                val n = 7
+                val d = w / (n * 1.4f)
+                val gap = (w - n * d) / (n - 1)
+                val cy = t + h * 0.62f
+                for (i in 0 until n) {
+                    val cx = l + d / 2 + i * (d + gap)
+                    canvas.drawCircle(cx, cy, d / 2, if (i < 5) fill else line)
+                }
+            }
+            HomeWidget.GRASS -> {
+                // 날마다 한 칸(읽은 날은 칠함)
+                val cols = 10
+                val rows = 6
+                val gap = context.dpf(1.5f)
+                val s = minOf((w - (cols - 1) * gap) / cols, (h - (rows - 1) * gap) / rows)
+                val x0 = l + (w - cols * s - (cols - 1) * gap) / 2
+                val y0 = t + (h - rows * s - (rows - 1) * gap) / 2
+                for (c in 0 until cols) for (rr in 0 until rows) {
+                    val on = (c * 7 + rr * 3) % 5 < 2
+                    val x = x0 + c * (s + gap)
+                    val y = y0 + rr * (s + gap)
+                    canvas.drawRect(x, y, x + s, y + s, if (on) fill else pale)
+                }
+            }
+            HomeWidget.TOP -> {
+                // 큰 시계와 그 아래 상태 줄(오른쪽 정렬)
+                clock.textSize = h * 0.5f
+                canvas.drawText("10:08", l + w, t + h * 0.55f, clock)
+                bar(l + w * 0.4f, t + h * 0.78f, w * 0.6f, h * 0.1f, pale)
+            }
+            else -> {
+                // 사진: 틀 안에 산과 해
+                canvas.drawRoundRect(l, t, l + w, t + h, r, r, line)
+                val path = Path().apply {
+                    moveTo(l, t + h * 0.85f)
+                    lineTo(l + w * 0.35f, t + h * 0.4f)
+                    lineTo(l + w * 0.55f, t + h * 0.65f)
+                    lineTo(l + w * 0.7f, t + h * 0.5f)
+                    lineTo(l + w, t + h * 0.85f)
+                }
+                canvas.drawPath(path, line)
+                canvas.drawCircle(l + w * 0.78f, t + h * 0.25f, h * 0.1f, line)
+            }
+        }
+    }
+}

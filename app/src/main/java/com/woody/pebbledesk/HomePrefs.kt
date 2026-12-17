@@ -186,6 +186,16 @@ class HomePrefs(context: Context) {
         get() = HomeStyle.of(sp.getString("home_style", null))
         set(v) = sp.edit().putString("home_style", v.key).apply()
 
+    /** `직접` 홈 모양의 위젯 자리·크기(dp, [WidgetFrames]). null 이면 처음 자리(홈 편집의 `기본 배치로 되돌리기` 도). 없는 위젯은 홈에 없다. */
+    var homeFrames: Map<HomeWidget, WidgetFrame>?
+        get() = WidgetFrames.parse(sp.getString("home_frames", null))
+        set(v) = sp.edit().apply { if (v == null) remove("home_frames") else putString("home_frames", WidgetFrames.format(v)) }.apply()
+
+    /** `직접 배치` 의 위젯마다 꾸미기(위젯 이름 → [WidgetStyle]). 없는 위젯은 꾸미지 않음. */
+    var homeStyles: Map<String, WidgetStyle>
+        get() = WidgetStyles.parse(sp.getString("home_widget_styles", null))
+        set(v) = sp.edit().putString("home_widget_styles", WidgetStyles.format(v)).apply()
+
     /**
      * 기본·표지 모양에서 책이 한 권일 때(홈 모양 창의 `책이 한 권일 때`): true(처음)면 맨 앞 책을 남는 높이만큼 크게(1.8.1 까지의 기본 모양),
      * false 면 두 권 이상일 때와 같은 크기·자리로 그리고 함께 읽는 책 자리는 비운다(1.8.1 까지의 표지 모양. 배경 사진을 배치에 맞춘 사람).
