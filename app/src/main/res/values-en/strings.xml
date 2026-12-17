@@ -484,6 +484,8 @@
     <string name="widget_fill_custom">Enter a color</string>
     <string name="widget_fill_custom_hint">Six hex digits, like #RRGGBB</string>
     <string name="widget_fill_custom_wrong">Enter six hex digits, like #RRGGBB</string>
+    <string name="widget_fill_white">White</string>
+    <string name="widget_fill_strength">Strength</string>
     <string name="widget_fill_none">None</string>
     <string name="widget_top_name">Clock · status</string>
     <string name="widget_clock">Clock</string>

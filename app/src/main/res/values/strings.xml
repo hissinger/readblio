@@ -487,6 +487,8 @@
     <string name="widget_fill_custom">직접 입력</string>
     <string name="widget_fill_custom_hint">#RRGGBB 처럼 16진수 여섯 자리</string>
     <string name="widget_fill_custom_wrong">#RRGGBB 처럼 16진수 여섯 자리로 넣으세요</string>
+    <string name="widget_fill_white">흰색</string>
+    <string name="widget_fill_strength">진하기</string>
     <string name="widget_fill_none">없음</string>
     <string name="widget_top_name">시계 · 상태</string>
     <string name="widget_clock">시계</string>

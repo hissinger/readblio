@@ -1895,7 +1895,6 @@ class HomeActivity : EinkActivity() {
             }
             editChanged(setOf(w))
         }
-        fun pct(v: Int) = if (v == 0) getString(R.string.widget_fill_none) else "$v%"
         fun pad(p: Int) = "${p}dp"
         /** 고르는 메뉴: 고르거나 `취소` 하면 이 메뉴로 */
         fun choose(title: Int, options: List<Pair<String, (WidgetStyle) -> WidgetStyle>>) {
@@ -2109,20 +2108,34 @@ class HomeActivity : EinkActivity() {
         sheet.item(getString(R.string.widget_corner), right = cornerName(), stay = ::cornerName) {
             set(now().copy(radius = if (now().radius > 0) 0 else WidgetStyle.ROUND))
         }
+        // 배경 색을 빼면 진하기도 처음 값으로(저장되지 않는 진하기가 메뉴에 남지 않게)
+        fun fillTo(v: Int?) = now().copy(fill = v, fillOpacity = if (v == null) 100 else now().fillOpacity)
         if (Palette.current.color) {
             // 컬러 테마: 색 칸·`#RRGGBB` 로 고른다(테마 색면은 어느 색인지 알 수 없어 넣지 않는다, 2026-12-17 사용자 결정)
             sheet.item(getString(R.string.widget_bg_color), right = st.fill?.let { "#" + WidgetStyle.hex(it) } ?: getString(R.string.widget_fill_none),
-                heading = getString(R.string.widget_bg)) { colorSheet(R.string.widget_fill, now().fill, R.string.widget_fill_none, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(now().copy(fill = v)) } }
+                heading = getString(R.string.widget_bg)) { colorSheet(R.string.widget_fill, now().fill, R.string.widget_fill_none, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(fillTo(v)) } }
         } else {
-            // 흑백 테마: 회색 진하기 `− 20% +`(5% 씩, 0 이면 없음). 컬러 테마에서 고른 색은 같은 밝기의 회색에서 시작한다
-            fun grayNow() = now().fill?.let { (WidgetStyle.grayPct(it) + WidgetStyle.GRAY_STEP / 2) / WidgetStyle.GRAY_STEP * WidgetStyle.GRAY_STEP } ?: 0
+            // 흑백 테마: `없음 · 흰색 · 5% … 100%`(회색 진하기 5% 씩). 흰색은 없음과 따로 둔다: 배경 사진 위에서는 흰 바탕과 바탕 없음이 다르게
+            // 그려지는데 둘 다 `없음` 으로 보였다(2026-12-17). 컬러 테마에서 고른 색은 같은 밝기의 회색에서 시작한다
+            fun grayNow() = now().fill?.let { (WidgetStyle.grayPct(it) + WidgetStyle.GRAY_STEP / 2) / WidgetStyle.GRAY_STEP * WidgetStyle.GRAY_STEP } ?: NO_FILL
+            fun grayStep(d: Int): Int = when (val g = grayNow()) {
+                NO_FILL -> if (d > 0) 0 else NO_FILL
+                0 -> if (d > 0) WidgetStyle.GRAY_STEP else NO_FILL
+                else -> g + d * WidgetStyle.GRAY_STEP
+            }
             val steps = Sheet.Steps(
-                now = { pct(grayNow()) },
-                can = { d -> (grayNow() + d * WidgetStyle.GRAY_STEP) in 0..100 },
-                by = { d -> val g = grayNow() + d * WidgetStyle.GRAY_STEP; set(now().copy(fill = if (g == 0) null else WidgetStyle.gray(g))) },
+                now = { when (val g = grayNow()) { NO_FILL -> getString(R.string.widget_fill_none); 0 -> getString(R.string.widget_fill_white); else -> "$g%" } },
+                can = { d -> grayNow() != grayStep(d) && grayStep(d) <= 100 },
+                by = { d -> val g = grayStep(d); set(fillTo(if (g == NO_FILL) null else WidgetStyle.gray(g))) },
             )
             sheet.stepper(getString(R.string.widget_bg_color), steps, heading = getString(R.string.widget_bg))
         }
+        // 배경 색 진하기 `− 100% +`(10% 씩, 10% 까지): 낮추면 홈 배경 사진이 비친다(2026-12-17 사용자 요청). 배경 색이 없으면 바꿀 수 없다
+        sheet.stepper(getString(R.string.widget_fill_strength), Sheet.Steps(
+            now = { "${now().fillOpacity}%" },
+            can = { d -> now().fill != null && (now().fillOpacity + d * WidgetStyle.OPACITY_STEP) in WidgetStyle.OPACITY_MIN..100 },
+            by = { d -> set(now().copy(fillOpacity = now().fillOpacity + d * WidgetStyle.OPACITY_STEP)) },
+        ))
         // 배경 사진 고르기·빼기(보일 자리는 고른 뒤 바로 여는 틀 옮기기 화면에서 정한다)
         val photoMenu: () -> Unit = {
             val menu = Sheet(this).header(getString(R.string.widget_bg_photo))
@@ -2900,6 +2913,8 @@ class HomeActivity : EinkActivity() {
         /** 위젯 추가 창의 그림 칸: 한 줄 칸 수와 칸 사이(dp) */
         private const val ADD_COLUMNS = 4
         private const val ADD_GAP_DP = 16
+        /** 흑백 테마 배경 색 단계에서 배경 없음(흰색 0% 과 따로) */
+        private const val NO_FILL = -1
         /** 직접 모양의 옆 글자 칸에서 표지 아래 남기는 그림자 자리(dp) */
         private const val SIDE_SHADOW_DP = 8
         private const val COVER_BAR_GAP_DP = 8

@@ -121,9 +121,9 @@ class HomeArrangementTest {
     }
 
     @Test fun `꾸미기 저장 글자 - 내부 여백·배경 사진·연하게·표지 그림자도 읽고 쓴다, 처음 값은 적지 않는다`() {
-        val st = WidgetStyle(border = true, radius = 8, fill = 0xFF3E7CB8.toInt(), image = true, fade = 50, shadow = false).withPad(20)
+        val st = WidgetStyle(border = true, radius = 8, fill = 0xFF3E7CB8.toInt(), fillOpacity = 60, image = true, fade = 50, shadow = false).withPad(20)
         val text = WidgetStyles.format(mapOf("grass" to st, "main" to WidgetStyle()))
-        assertEquals("grass:b,r8,g3E7CB8,p20,i,w50,s0", text)
+        assertEquals("grass:b,r8,g3E7CB8,o60,p20,i,w50,s0", text)
         assertEquals(mapOf("grass" to st), WidgetStyles.parse(text))
         // 여백이 변마다 다르면 변마다(0 인 변은 적지 않는다)
         val sides = WidgetStyle(padTop = 10, padBottom = 30)
