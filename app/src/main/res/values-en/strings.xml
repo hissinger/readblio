@@ -459,10 +459,10 @@
     <string name="widget_bg_photo">Background photo</string>
     <string name="widget_bg_photo_on">On</string>
     <string name="widget_bg_photo_remove">Remove photo</string>
+    <string name="widget_fill_custom">Enter a color</string>
+    <string name="widget_fill_custom_hint">Six hex digits, like #RRGGBB</string>
+    <string name="widget_fill_custom_wrong">Enter six hex digits, like #RRGGBB</string>
     <string name="widget_fill_none">None</string>
-    <string name="widget_fill_light">Light gray</string>
-    <string name="widget_fill_gray">Gray</string>
-    <string name="widget_fill_theme">Theme color</string>
     <string name="widget_top_name">Clock · status</string>
     <string name="widget_clock">Clock</string>
     <string name="widget_status_line">Status line</string>
