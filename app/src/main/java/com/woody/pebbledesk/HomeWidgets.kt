@@ -478,10 +478,12 @@ object WidgetFrames {
 data class WidgetStyle(
     val border: Boolean = false, val radius: Int = 0,
     /**
-     * 배경 색(0xFFRRGGBB, null 이면 없음). 흑백 테마는 회색 진하기 %(`없음 − 20% +`)로 고르고, 컬러 테마는 색 칸·`#RRGGBB` 로 고른다(2026-12-17 사용자 결정:
+     * 배경 색(0xFFRRGGBB, null 이면 없음). 흑백 테마는 `없음 · 흰색 · 5% … 100%`(회색 진하기)로 고르고, 컬러 테마는 색 칸·`#RRGGBB` 로 고른다(2026-12-17 사용자 결정:
      * 테마 색면은 어느 색인지 알 수 없어 빼고 색 고르기만). 컬러 테마에서 고른 색은 흑백 테마에서 같은 밝기의 회색으로 그린다
      */
     val fill: Int? = null,
+    /** 배경 색 진하기(%, 100 이면 불투명). 낮추면 뒤의 홈 배경 사진이 비친다(2026-12-17 사용자 요청) */
+    val fillOpacity: Int = 100,
     val padTop: Int = 0, val padRight: Int = 0, val padBottom: Int = 0, val padLeft: Int = 0,
     val image: Boolean = false, val fade: Int = 0,
     /** 표지 그림자(표지가 든 위젯: 맨 앞 책 · 함께 읽는 책). 처음은 켬(다른 홈 모양과 같다) */
@@ -523,7 +525,7 @@ data class WidgetStyle(
     fun withPad(p: Int) = copy(padTop = p, padRight = p, padBottom = p, padLeft = p)
 
     /** 그릴 배경 색(없으면 null, 흑백 테마면 같은 밝기의 회색으로) */
-    fun fillColor(): Int? = fill?.let(::shown)
+    fun fillColor(): Int? = fill?.let(::shown)?.let { c -> (c and 0xFFFFFF) or (Math.round(255 * fillOpacity / 100f) shl 24) }
 
     /** 문구 위젯의 글·출처를 그릴 색(정하지 않았으면 검정·회색, 흑백 테마면 같은 밝기의 회색으로) */
     fun textInk(): Int = shown(textColor ?: Ui.BLACK)
@@ -567,6 +569,9 @@ data class WidgetStyle(
         /** 배경 사진 연하게(%) 한 번에 바꾸는 만큼과 가장 연하게 */
         const val FADE_STEP = 10
         const val FADE_MAX = 70
+        /** 배경 색 진하기(%) 한 번에 바꾸는 만큼과 가장 연하게 */
+        const val OPACITY_STEP = 10
+        const val OPACITY_MIN = 10
         /** 1.9.6 다음 시험판의 배경 색 `f1`·`f2`(옅은 회색·회색). 크레마는 연한 회색을 어둡게 그려 디자인 값보다 밝게 잡았다(CLAUDE.md 기기 특성) */
         const val LEGACY_LIGHT = 0xFFF2F2F2.toInt()
         const val LEGACY_GRAY = 0xFFE0E0E0.toInt()
@@ -629,6 +634,7 @@ object WidgetStyles {
                 t.startsWith("k") -> t.drop(1).toIntOrNull()?.let { st = st.copy(mark = it) }
                 t.startsWith("d") -> t.drop(1).toIntOrNull()?.takeIf { it in 1..7 }?.let { st = st.copy(weekStart = DayOfWeek.of(it)) }
                 t.startsWith("r") -> t.drop(1).toIntOrNull()?.let { st = st.copy(radius = it) }
+                t.startsWith("o") -> t.drop(1).toIntOrNull()?.let { st = st.copy(fillOpacity = it.coerceIn(WidgetStyle.OPACITY_MIN, 100)) }
                 t.startsWith("g") -> WidgetStyle.parseHex(t.drop(1))?.let { st = st.copy(fill = it) }
                 // 같은 날 시험판의 배경 색 번호(옅은 회색 · 회색 · 테마 색면). 테마 색면은 지금 테마의 그 색으로
                 t.startsWith("f") -> when (t.drop(1).toIntOrNull()) {
@@ -660,7 +666,7 @@ object WidgetStyles {
 
     fun format(m: Map<String, WidgetStyle>): String = m.filterValues { it != WidgetStyle() }.entries.joinToString(";") { (k, st) ->
         k + ":" + listOfNotNull(
-            "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) },
+            "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) }, "o${st.fillOpacity}".takeIf { st.fill != null && st.fillOpacity != 100 },
             *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.image && st.fade > 0 },
             "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME }, st.weekStart?.let { "d${it.value}" },
             "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
