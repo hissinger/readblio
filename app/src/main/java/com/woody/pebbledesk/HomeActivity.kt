@@ -1724,7 +1724,7 @@ class HomeActivity : EinkActivity() {
             // 사진이 아직 없으면 바로 고르게
             if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) pickPhoto(w)
         }
-        // 그림 칸으로 한 줄에 셋(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
+        // 그림 칸으로 한 줄에 넷(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
         sheet.note(vbox().apply {
             setPadding(0, dp(4), 0, 0)
             val lines = kinds.chunked(ADD_COLUMNS)
@@ -2898,9 +2898,8 @@ class HomeActivity : EinkActivity() {
         private const val COVER_ROW_GAP_DP = 10
         private const val COVER_ROW_EXTRA_DP = 16
         /** 위젯 추가 창의 그림 칸: 한 줄 칸 수와 칸 사이(dp) */
-        private const val ADD_COLUMNS = 3
+        private const val ADD_COLUMNS = 4
         private const val ADD_GAP_DP = 16
-        /** 위젯 추가 창 그림의 가장 큰 폭(px) */
         /** 직접 모양의 옆 글자 칸에서 표지 아래 남기는 그림자 자리(dp) */
         private const val SIDE_SHADOW_DP = 8
         private const val COVER_BAR_GAP_DP = 8

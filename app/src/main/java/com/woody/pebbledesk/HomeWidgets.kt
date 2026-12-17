@@ -873,6 +873,21 @@ class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land:
     }
 }
 
+/** 고양이 발바닥 모양(가운데 [cx]·[cy], 높이·폭 [h]): 볼록살(동그라미 넷을 합침)과 발가락 넷. 상자 (0,0)~(1,1) 을 h × h 로 늘린다. 최근 7일 위젯과 그 그림 칸이 같이 쓴다 */
+private fun pawShapes(cx: Float, cy: Float, h: Float): List<Path> {
+    val x0 = cx - h / 2
+    val y0 = cy - h / 2
+    fun oval(x: Float, y: Float, rx: Float, ry: Float) = Path().apply {
+        addOval(x0 + (x - rx) * h, y0 + (y - ry) * h, x0 + (x + rx) * h, y0 + (y + ry) * h, Path.Direction.CW)
+    }
+    val pad = oval(0.5f, 0.66f, 0.20f, 0.17f).apply {
+        op(oval(0.34f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
+        op(oval(0.66f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
+        op(oval(0.5f, 0.80f, 0.17f, 0.13f), Path.Op.UNION)
+    }
+    return listOf(pad, oval(0.15f, 0.42f, 0.10f, 0.12f), oval(0.37f, 0.22f, 0.11f, 0.13f), oval(0.63f, 0.22f, 0.11f, 0.13f), oval(0.85f, 0.42f, 0.10f, 0.12f))
+}
+
 /**
  * 통계 위젯(최근 7일 · 독서 달력): 내용 칸에 직접 그린다(전자잉크, [PictureView] 처럼 명암 필터를 다시 걸지 않는다).
  * 값 글자는 없고(이름과 그림만), 내용은 제목(·구분선) 아래 칸의 가운데. 글자는 내용 칸 안 좌우 [PAD_X_DP] 안쪽.
@@ -955,18 +970,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
      * 목표를 채운 날은 검정으로 채우고, 못 채운 날은 회색 테두리 안을 아래부터 [frac] 만큼, 안 읽은 날은 회색 테두리만(합친 모양의 바깥선). 상자 (0,0)~(1,1) 을 h × h 로 늘린다.
      */
     private fun drawPaw(canvas: Canvas, cx: Float, cy: Float, h: Float, frac: Float) {
-        val x0 = cx - h / 2
-        val y0 = cy - h / 2
-        fun oval(x: Float, y: Float, rx: Float, ry: Float) = Path().apply {
-            addOval(x0 + (x - rx) * h, y0 + (y - ry) * h, x0 + (x + rx) * h, y0 + (y + ry) * h, Path.Direction.CW)
-        }
-        val pad = oval(0.5f, 0.66f, 0.20f, 0.17f).apply {
-            op(oval(0.34f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
-            op(oval(0.66f, 0.77f, 0.15f, 0.14f), Path.Op.UNION)
-            op(oval(0.5f, 0.80f, 0.17f, 0.13f), Path.Op.UNION)
-        }
-        val shapes = listOf(pad) + listOf(oval(0.15f, 0.42f, 0.10f, 0.12f), oval(0.37f, 0.22f, 0.11f, 0.13f), oval(0.63f, 0.22f, 0.11f, 0.13f), oval(0.85f, 0.42f, 0.10f, 0.12f))
-        if (frac >= 1f) shapes.forEach { canvas.drawPath(it, fill) } else fillUpTo(canvas, shapes, y0, h, frac)
+        val shapes = pawShapes(cx, cy, h)
+        if (frac >= 1f) shapes.forEach { canvas.drawPath(it, fill) } else fillUpTo(canvas, shapes, cy - h / 2, h, frac)
     }
 
     /**
@@ -1624,16 +1629,14 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                 }
             }
             HomeWidget.STREAK -> {
-                // 제목과 이레 동그라미(읽은 날은 칠함)
+                // 제목과 이레 고양이 발바닥(읽은 날은 칠함, 2026-12-17 사용자 결정)
                 bar(l, t, w * 0.35f, h * 0.1f, pale)
                 val n = 7
-                val d = w / (n * 1.4f)
+                // 발바닥 사이를 거의 붙여 크게, 안 읽은 날은 가는 테두리(굵은 선이면 작은 발바닥이 칠한 것처럼 보였다)
+                val d = w / (n * 1.04f)
                 val gap = (w - n * d) / (n - 1)
-                val cy = t + h * 0.62f
-                for (i in 0 until n) {
-                    val cx = l + d / 2 + i * (d + gap)
-                    canvas.drawCircle(cx, cy, d / 2, if (i < 5) fill else line)
-                }
+                val cy = t + h * 0.6f
+                for (i in 0 until n) pawShapes(l + d / 2 + i * (d + gap), cy, d).forEach { canvas.drawPath(it, if (i < 5) fill else edge) }
             }
             HomeWidget.GRASS -> {
                 // 날마다 한 칸(읽은 날은 칠함)
