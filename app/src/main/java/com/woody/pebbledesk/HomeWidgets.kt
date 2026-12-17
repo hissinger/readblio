@@ -16,6 +16,8 @@ import android.view.View
 import android.widget.FrameLayout
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /**
@@ -31,6 +33,8 @@ enum class HomeWidget(val key: String, val label: Int) {
     PHOTO("photo", R.string.widget_photo),
     /** 상단: 시계와 상태 줄(로고·날짜·배터리·와이파이 등), 기본 모양의 상단과 같은 그림([TopBarView]) */
     TOP("top", R.string.widget_top_name),
+    /** 이달 달력(제목은 `12월`, 요일 줄과 날짜, 오늘은 검정 동그라미). 한 주 시작은 위젯마다([WidgetStyle.weekStart], 2026-12-17 사용자 결정) */
+    CAL("cal", R.string.widget_calendar),
     /** 사진 위젯 둘째부터(사진 위젯은 여러 개, [PHOTOS]. 2026-12-17 사용자 결정). 사진은 위젯마다 따로([WidgetPhoto.fileOf]) */
     PHOTO2("photo2", R.string.widget_photo),
     PHOTO3("photo3", R.string.widget_photo),
@@ -52,7 +56,12 @@ enum class HomeWidget(val key: String, val label: Int) {
     TOP3("top3", R.string.widget_top_name),
     TOP4("top4", R.string.widget_top_name),
     TOP5("top5", R.string.widget_top_name),
-    TOP6("top6", R.string.widget_top_name);
+    TOP6("top6", R.string.widget_top_name),
+    CAL2("cal2", R.string.widget_calendar),
+    CAL3("cal3", R.string.widget_calendar),
+    CAL4("cal4", R.string.widget_calendar),
+    CAL5("cal5", R.string.widget_calendar),
+    CAL6("cal6", R.string.widget_calendar);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -69,6 +78,7 @@ enum class HomeWidget(val key: String, val label: Int) {
             STREAK to listOf(STREAK, STREAK2, STREAK3, STREAK4, STREAK5, STREAK6),
             GRASS to listOf(GRASS, GRASS2, GRASS3, GRASS4, GRASS5, GRASS6),
             TOP to listOf(TOP, TOP2, TOP3, TOP4, TOP5, TOP6),
+            CAL to listOf(CAL, CAL2, CAL3, CAL4, CAL5, CAL6),
         )
         private val BASE: Map<HomeWidget, HomeWidget> = COPIES.flatMap { (k, l) -> l.map { it to k } }.toMap()
     }
@@ -80,7 +90,7 @@ enum class HomeWidget(val key: String, val label: Int) {
     val isPhoto: Boolean get() = base == PHOTO
 
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
-    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS }
+    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL }
 
     /** 처음에 제목 아래 구분선이 있는 위젯(기본 모양과 같게) */
     val lineByDefault: Boolean get() = this == ALSO || this == FAV
@@ -281,23 +291,77 @@ object WidgetFrames {
     }
 
     /**
-     * 빈 곳에 [w] 를 놓을 자리: 다른 위젯과 [STEP] 떨어지게, 위에서부터 [STEP] 씩 훑어 폭 [width]·높이 [h] 가 드는 첫 자리(왼쪽 [x0] 부터).
-     * 없으면 높이를 [minH] 까지 [STEP] 씩 줄여 보고, 그래도 없으면 null.
+     * 홈 편집에서 누른 빈 곳([px]·[py] dp)의 자리: 그 점이 든 가장 넓은 빈 네모(다른 위젯과 [STEP] 떨어지고, 왼쪽·오른쪽은 여백 [x0] 안, [STEP] 칸에 맞춤).
+     * 그 빈 곳 크기 그대로 넣고 크기는 사용자가 고친다(2026-12-17 사용자 결정). 위젯 사이 틈을 눌렀거나 [MIN_DP] 보다 좁으면 null.
      */
-    fun place(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, width: Int, h: Int, minH: Int, x0: Int, bw: Int, bh: Int): WidgetFrame? {
-        var hh = h
-        while (hh >= minH) {
-            for (y in 0..(bh - hh) step STEP) for (x in listOf(x0) + (0..(bw - width) step STEP)) {
-                val f = WidgetFrame(x, y, width, hh)
-                // 다른 위젯과는 [STEP] 떨어지게(처음 홈의 위젯 사이와 같게)
-                val around = WidgetFrame(x - STEP, y - STEP, width + 2 * STEP, hh + 2 * STEP)
-                if (free(frames, w, f, bw, bh) && frames.none { (o, of) -> o != w && of.overlaps(around) }) return f
+    fun emptyAt(frames: Map<HomeWidget, WidgetFrame>, px: Int, py: Int, x0: Int, bw: Int, bh: Int): WidgetFrame? {
+        val cols = (bw - 2 * x0) / STEP
+        val rows = bh / STEP
+        val pc = (px - x0) / STEP
+        val pr = py / STEP
+        if (px < x0 || pc !in 0 until cols || pr !in 0 until rows) return null
+        val open = openCells(frames, x0, cols, rows)
+        if (!open[pr][pc]) return null
+        var best: WidgetFrame? = null
+        // 위 줄 t(누른 줄부터 위로) × 아래 줄 b(누른 줄부터 아래로): 그 줄들이 모두 빈 열 가운데 누른 열이 든 이어진 열
+        val all = BooleanArray(cols) { true }
+        for (t in pr downTo 0) {
+            for (c in 0 until cols) all[c] = all[c] && open[t][c]
+            if (!all[pc]) break
+            val cur = all.copyOf()
+            for (b in pr until rows) {
+                if (b > pr) for (c in 0 until cols) cur[c] = cur[c] && open[b][c]
+                if (!cur[pc]) break
+                var l = pc
+                while (l > 0 && cur[l - 1]) l--
+                var r = pc
+                while (r < cols - 1 && cur[r + 1]) r++
+                val f = WidgetFrame(x0 + l * STEP, t * STEP, (r - l + 1) * STEP, (b - t + 1) * STEP)
+                if (best == null || f.w * f.h > best.w * best.h) best = f
             }
-            if (hh == minH) break
-            hh = maxOf(minH, hh - STEP)
         }
-        return null
+        return best?.takeIf { it.w >= MIN_DP && it.h >= MIN_DP }
     }
+
+    /** [STEP] 칸마다 비었는지([rows] × [cols], 왼쪽 [x0] 부터): 위젯을 사방 [STEP] 늘린 것과 겹치지 않는다 */
+    private fun openCells(frames: Map<HomeWidget, WidgetFrame>, x0: Int, cols: Int, rows: Int): Array<BooleanArray> {
+        val around = frames.values.map { WidgetFrame(it.x - STEP, it.y - STEP, it.w + 2 * STEP, it.h + 2 * STEP) }
+        return Array(rows) { r -> BooleanArray(cols) { c -> around.none { it.overlaps(WidgetFrame(x0 + c * STEP, r * STEP, STEP, STEP)) } } }
+    }
+
+    /**
+     * `+ 위젯` 으로 넣을 자리: 칸 전체에서 가장 넓은 빈 네모(다른 위젯과 [STEP] 떨어지고 왼쪽·오른쪽 여백 [x0] 안, 넓이가 같으면 위에 있는 것).
+     * 빈 곳을 최대한 채우고 크기는 사용자가 고친다(2026-12-17 사용자 결정). [MIN_DP] 보다 좁으면 null.
+     */
+    fun largestEmpty(frames: Map<HomeWidget, WidgetFrame>, x0: Int, bw: Int, bh: Int): WidgetFrame? {
+        val cols = (bw - 2 * x0) / STEP
+        val rows = bh / STEP
+        if (cols <= 0 || rows <= 0) return null
+        val open = openCells(frames, x0, cols, rows)
+        // 줄마다 위로 이어진 빈 칸 높이(막대그래프)에서 가장 넓은 네모(스택), [MIN_DP] 이상만
+        val min = (MIN_DP + STEP - 1) / STEP
+        val height = IntArray(cols)
+        var best: WidgetFrame? = null
+        for (r in 0 until rows) {
+            for (c in 0 until cols) height[c] = if (open[r][c]) height[c] + 1 else 0
+            val stack = java.util.ArrayDeque<Int>()
+            for (c in 0..cols) {
+                val hc = if (c == cols) 0 else height[c]
+                while (stack.isNotEmpty() && height[stack.peek()] >= hc) {
+                    val hh = height[stack.pop()]
+                    val left = if (stack.isEmpty()) 0 else stack.peek() + 1
+                    val ww = c - left
+                    if (hh >= min && ww >= min && (best == null || ww * hh * STEP * STEP > best.w * best.h))
+                        best = WidgetFrame(x0 + left * STEP, (r - hh + 1) * STEP, ww * STEP, hh * STEP)
+                }
+                stack.push(c)
+            }
+        }
+        return best
+    }
+
+    /** 모든 위젯의 가장 작은 폭·높이이자 위젯을 넣을 빈 곳의 가장 작은 크기(dp, 2026-12-17 사용자 결정) */
+    const val MIN_DP = 50
 
     /** 끌어 놓기: 그 자리가 비었으면 바로 그 자리로, 아니면 [move] 처럼 막히기 전까지 */
     fun moveTo(frames: Map<HomeWidget, WidgetFrame>, w: HomeWidget, dx: Int, dy: Int, bw: Int, bh: Int): Map<HomeWidget, WidgetFrame> {
@@ -420,6 +484,8 @@ data class WidgetStyle(
     val clockScale: Int = 100, val clockAlign: Int = ALIGN_RIGHT,
     /** 상단 위젯의 상태 줄 글자·아이콘 크기(%)와 정렬 */
     val statusScale: Int = 100, val statusAlign: Int = ALIGN_RIGHT,
+    /** 달력 위젯의 한 주 시작(일요일 · 월요일). null 이면 설정 › 독서 › 한 주 시작 */
+    val weekStart: DayOfWeek? = null,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
 ) {
@@ -519,6 +585,7 @@ object WidgetStyles {
                 t == "l1" -> st = st.copy(line = true)
                 t.startsWith("n") -> t.drop(1).toIntOrNull()?.let { st = st.copy(icon = it) }
                 t.startsWith("k") -> t.drop(1).toIntOrNull()?.let { st = st.copy(mark = it) }
+                t.startsWith("d") -> t.drop(1).toIntOrNull()?.takeIf { it in 1..7 }?.let { st = st.copy(weekStart = DayOfWeek.of(it)) }
                 t.startsWith("r") -> t.drop(1).toIntOrNull()?.let { st = st.copy(radius = it) }
                 t.startsWith("g") -> WidgetStyle.parseHex(t.drop(1))?.let { st = st.copy(fill = it) }
                 // 같은 날 시험판의 배경 색 번호(옅은 회색 · 회색 · 테마 색면). 테마 색면은 지금 테마의 그 색으로
@@ -549,7 +616,7 @@ object WidgetStyles {
         k + ":" + listOfNotNull(
             "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) },
             *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.image && st.fade > 0 },
-            "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME },
+            "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME }, st.weekStart?.let { "d${it.value}" },
             "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
             "zs${st.statusScale}".takeIf { st.statusScale != 100 }, "zb${st.statusAlign}".takeIf { st.statusAlign != WidgetStyle.ALIGN_RIGHT },
         ).joinToString(",")
@@ -740,7 +807,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private fun drawStat(canvas: Canvas) {
         val w = cw - 2 * px
         val s = summary
-        val name = context.getString(kind.label)
+        // 달력은 제목 자리에 이달 이름(`12월`)
+        val name = if (kind.base == HomeWidget.CAL) monthName(LocalDate.now()) else context.getString(kind.label)
         // 낮으면 이름 한 줄만(통계 위젯에 값은 없다: 최근 7일은 이레만 보여 연속일을 넣지 않고 이번 주 위젯은 없앴다, 2026-12-17 사용자 결정)
         if (ch < context.dp(TWO_LINE_DP)) {
             if (style.title) canvas.drawText(name, px, ch / 2f - (label.ascent() + label.descent()) / 2, label)
@@ -794,13 +862,14 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
                 }
             }
             HomeWidget.GRASS -> drawGrass(canvas, s, px, head + context.dpf(6), cw - px, ch - context.dpf(GRASS_BOTTOM_DP))
+            HomeWidget.CAL -> drawMonth(canvas, px, head + context.dpf(6), cw - px, ch - context.dpf(6))
             else -> Unit
         }
     }
 
     /**
      * 독서 잔디: 한 칸이 하루, 위젯에 드는 만큼 오늘까지의 날을 채운다. 한 열이 한 주([firstDay] 부터 위에서 아래로 7칸,
-     * 맨 오른쪽 열이 이번 주. 위젯 최소 높이 [grassMinHeight] 가 7칸을 담는다). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
+     * 맨 오른쪽 열이 이번 주.). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
      * 열 수는 폭에 드는 만큼, 남는 폭은 양쪽에 나눈다. 앞으로 올 날과 기록이 시작되기 전 날은 테두리만.
      * 진하기는 그날 목표에 견준 읽은 시간(안 읽음 · 목표 절반 미만 · 목표 미만 · 목표 두 배 미만 · 그 이상, 목표가 없으면 30분 기준).
      */
@@ -859,6 +928,59 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         }
     }
 
+    private val locale: Locale get() = context.resources.configuration.locales[0]
+
+    /** 달력 제목: 한국어 `12월`, 그 밖은 `December` */
+    private fun monthName(d: LocalDate): String =
+        if (locale.language == "ko") "${d.monthValue}월" else d.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+
+    /** 달력을 그린 날: 시간 바뀜(시계 맞추기에도 온다)에 날이 그대로면 다시 그리지 않는다(전자잉크는 바뀐 것만) */
+    private var drawnDay: LocalDate? = null
+
+    /** 날짜·시간을 바꾼 뒤: 달력이 그린 날이 오늘이 아니면 다시 그린다 */
+    fun dayChanged() {
+        if (kind.base == HomeWidget.CAL && drawnDay != null && drawnDay != LocalDate.now()) invalidate()
+    }
+
+    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textAlign = Paint.Align.CENTER }
+    private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; textAlign = Paint.Align.CENTER }
+    private val todayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Ui.bold }
+
+    /**
+     * 이달 달력([l]..[r] × [t]..[b]): 맨 위 요일 줄(회색), 그 아래 주마다 한 줄(1일이 든 주부터 말일이 든 주까지, 다른 달 날은 비움).
+     * 칸은 남는 높이를 주 수로 나누고, 글자는 칸에 맞추되 [CAL_TEXT_MAX_SP] 까지. 오늘은 검정 동그라미에 흰 글자.
+     */
+    private fun drawMonth(canvas: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        val today = LocalDate.now()
+        drawnDay = today
+        val first = today.withDayOfMonth(1)
+        val start = first.with(TemporalAdjusters.previousOrSame(style.weekStart ?: firstDay))
+        val rows = ((today.withDayOfMonth(today.lengthOfMonth()).toEpochDay() - start.toEpochDay()) / 7 + 1).toInt()
+        val colW = (r - l) / 7
+        if (colW <= 0) return
+        // 요일 이름: 한국어는 `일`, 그 밖은 `Mon`(칸에 들지 않으면 `M`)
+        weekText.textSize = minOf(context.spf(11f), colW * 0.5f)
+        val days = (0 until 7).map { start.plusDays(it.toLong()).dayOfWeek }
+        val short = days.map { it.getDisplayName(TextStyle.SHORT, locale) }
+        val names = if (short.all { weekText.measureText(it) <= colW * 0.9f }) short else days.map { it.getDisplayName(TextStyle.NARROW, locale) }
+        val headH = weekText.descent() - weekText.ascent() + context.dpf(4)
+        names.forEachIndexed { i, n -> canvas.drawText(n, l + colW * (i + 0.5f), t - weekText.ascent(), weekText) }
+        val rowH = (b - t - headH) / rows
+        if (rowH <= 0) return
+        val size = minOf(context.spf(CAL_TEXT_MAX_SP), rowH * 0.5f, colW * 0.45f)
+        dayText.textSize = size
+        todayText.textSize = size
+        val rad = minOf(rowH, colW) * 0.42f
+        for (k in 0 until rows * 7) {
+            val d = start.plusDays(k.toLong())
+            if (d.month != today.month) continue
+            val cx = l + colW * (k % 7 + 0.5f)
+            val cy = t + headH + rowH * (k / 7 + 0.5f)
+            val paint = if (d == today) todayText.also { canvas.drawCircle(cx, cy, rad, fill) } else dayText
+            canvas.drawText(d.dayOfMonth.toString(), cx, cy - (paint.ascent() + paint.descent()) / 2, paint)
+        }
+    }
+
     private val grassLine = Paint().apply { this.style = Paint.Style.STROKE; color = Ui.DIVIDER }
     private val grass = Paint()
 
@@ -867,32 +989,18 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         const val GRASS_DAYS = 371
         /** 독서 잔디 칸 가장 큰 크기(dp): 큰 위젯에서 칸이 지나치게 커지지 않게 */
         private const val GRASS_CELL_MAX_DP = 28f
-        /** 칸 가장 작은 크기(dp): 위젯 최소 높이가 이 칸 7줄을 담는다 */
-        private const val GRASS_CELL_MIN_DP = 8f
-        /** 이름 줄과 칸 사이, 칸 아래(dp) */
         /** 연속 읽기 하루 불꽃의 가장 큰 높이(dp, 남은 칸에 맞춰 줄어든다)와 폭 ÷ 높이 */
         private const val FLAME_DP = 40f
         private const val FLAME_RATIO = 0.78f
-        private const val GRASS_GAP_DP = 8f
         /** 독서 달력의 달 이름 줄 높이 */
         private const val GRASS_MONTH_DP = 16f
         private const val GRASS_BOTTOM_DP = 6f
         /** 독서 달력 칸 색(안 읽음 · 목표 절반 미만 · 목표 미만 · 두 배 미만 · 그 이상): 흑백은 회색 단계, 컬러 테마는 GitHub 잔디 같은 초록(2026-12-17 사용자 결정) */
         private val GRASS_GRAY = intArrayOf(0xFFEDEDED.toInt(), 0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
         private val GRASS_GREEN = intArrayOf(0xFFEBEDF0.toInt(), 0xFF9BE9A8.toInt(), 0xFF40C463.toInt(), 0xFF30A14E.toInt(), 0xFF216E39.toInt())
-        /** 독서 달력 처음 높이(dp) */
-        const val GRASS_HEIGHT_DP = 140
+        /** 달력 날짜 글자 가장 큰 크기(sp) */
+        private const val CAL_TEXT_MAX_SP = 20f
 
-        /** 독서 달력 내용 칸의 가장 낮은 높이(px): 이름 줄 아래 달 이름 줄과 가장 작은 칸 7줄(한 주)이 든다. 이름 글자 크기를 따른다 */
-        fun grassMinHeight(context: Context): Int {
-            val name = Paint().apply { typeface = Ui.bold; textSize = context.spf(13f) }
-            val grid = 7 * context.dpf(GRASS_CELL_MIN_DP) + 6 * context.dpf(3)
-            return Math.ceil((context.dpf(6) - name.ascent() + context.dpf(GRASS_GAP_DP) + context.dpf(GRASS_MONTH_DP) + grid + context.dpf(GRASS_BOTTOM_DP)).toDouble()).toInt()
-        }
-
-        /** 통계 위젯 처음 높이(dp)와 가장 낮은 높이(이름과 값 한 줄) */
-        const val HEIGHT_DP = 96
-        const val MIN_DP = 40
         /** 이보다 낮으면 이름과 값을 한 줄에 */
         private const val TWO_LINE_DP = 64
         /** 글자 좌우 안쪽(dp, 꾸미기 내부 여백과 따로) */
@@ -928,7 +1036,8 @@ class WidgetEditOverlay(context: Context) : View(context) {
 
     var onTapBox: (Int) -> Unit = {}
     var onTapHandle: (Int) -> Unit = {}
-    var onTapEmpty: () -> Unit = {}
+    /** 위젯·단추 밖을 누름(누른 자리, px) */
+    var onTapEmpty: (Float, Float) -> Unit = { _, _ -> }
     /** 화살표: 위젯, 방향 */
     var onArrow: (Int, Int) -> Unit = { _, _ -> }
     /** 끌어 옮겼다: 위젯, 옮긴 dp(x, y, [STEP_DP] 씩) */
@@ -1219,7 +1328,7 @@ class WidgetEditOverlay(context: Context) : View(context) {
                         ?: arrows.firstOrNull { it.third.contains(x, y) }?.let { onArrow(it.first, it.second) }
                         ?: handleAt(x, y)?.let(onTapHandle)
                         ?: boxes.firstOrNull { it.rect.contains(x.toInt(), y.toInt()) }?.let { onTapBox(it.id) }
-                        ?: onTapEmpty()
+                        ?: onTapEmpty(x, y)
                 }
             }
             MotionEvent.ACTION_CANCEL -> { clearDrag(); invalidate() }
@@ -1352,6 +1461,19 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                     val x = x0 + c * (s + gap)
                     val y = y0 + rr * (s + gap)
                     canvas.drawRect(x, y, x + s, y + s, if (on) fill else pale)
+                }
+            }
+            HomeWidget.CAL -> {
+                // 제목과 날짜 칸 5줄 × 7(오늘은 칠한 동그라미)
+                bar(l, t, w * 0.25f, h * 0.1f, pale)
+                val top = t + h * 0.22f
+                val cw = w / 7
+                val rh = (t + h - top) / 5
+                val d = minOf(cw, rh) * 0.35f
+                for (k in 2 until 33) {
+                    val cx = l + cw * (k % 7 + 0.5f)
+                    val cy = top + rh * (k / 7 + 0.5f)
+                    if (k == 18) canvas.drawCircle(cx, cy, d * 1.3f, fill) else canvas.drawCircle(cx, cy, d / 2, pale)
                 }
             }
             HomeWidget.TOP -> {

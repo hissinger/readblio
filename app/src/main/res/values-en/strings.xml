@@ -407,6 +407,7 @@
     <string name="widget_main">Current book</string>
     <string name="widget_streak">Last 7 days</string>
     <string name="widget_grass">Reading calendar</string>
+    <string name="widget_calendar">Calendar</string>
     <string name="widget_photo">Photo</string>
     <string name="widget_photo_pick">Choose photo</string>
     <string name="widget_photo_empty">Choose a photo in Edit</string>

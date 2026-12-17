@@ -83,10 +83,12 @@ class HomeArrangementTest {
         assertEquals(tall, WidgetFrames.swap(tall, MAIN, STREAK, W, H) { w -> if (w == MAIN) 300 to 150 else 100 to 50 })
     }
 
-    @Test fun `넣을 자리는 위에서부터 다른 위젯과 10dp 떨어져 처음 드는 빈 곳, 없으면 높이를 줄여 보고 그래도 없으면 null`() {
-        assertEquals(WidgetFrame(20, 320, 460, 200), WidgetFrames.place(start, ALSO, 460, 200, 100, 20, W, H))
-        assertEquals(WidgetFrame(20, 320, 460, 380), WidgetFrames.place(start, ALSO, 460, 500, 100, 20, W, H))
-        assertEquals(null, WidgetFrames.place(start, ALSO, 460, 500, 400, 20, W, H))
+    @Test fun `+ 위젯은 다른 위젯과 10dp 떨어진 가장 넓은 빈 곳을 채운다, 50dp 보다 좁으면 null`() {
+        // 칸 571 × 717, 여백 20: 위에 전체 폭(0..200), 아래 왼쪽 반(300..717). 가장 넓은 빈 곳은 오른쪽 아래(왼쪽 위젯 옆 ~ 위 위젯 아래)
+        val frames = mapOf(MAIN to WidgetFrame(20, 0, 531, 200), FAV to WidgetFrame(20, 300, 250, 417))
+        assertEquals(WidgetFrame(280, 210, 270, 500), WidgetFrames.largestEmpty(frames, 20, 571, 717))
+        assertEquals(null, WidgetFrames.largestEmpty(mapOf(MAIN to WidgetFrame(20, 0, 531, 677)), 20, 571, 717))
+        assertEquals(WidgetFrame(20, 0, 530, 710), WidgetFrames.largestEmpty(emptyMap(), 20, 571, 717))
     }
 
     @Test fun `틈이 10dp 단위가 아니어도 마지막은 이웃 위젯·칸 끝에 딱 붙는다`() {
@@ -136,6 +138,11 @@ class HomeArrangementTest {
         assertEquals(0xFFE0E0E0.toInt(), WidgetStyles.parse("also:f2")["also"]?.fill)
         // 틀린 색 글자는 버린다
         assertEquals(WidgetStyle(), WidgetStyles.parse("also:gXYZ123")["also"])
+        // 달력의 한 주 시작: 정하지 않으면 저장하지 않고(설정 › 독서 › 한 주 시작), 1 ~ 7 밖은 버린다
+        val sunday = WidgetStyle(weekStart = java.time.DayOfWeek.SUNDAY)
+        assertEquals("cal:d7", WidgetStyles.format(mapOf("cal" to sunday)))
+        assertEquals(sunday, WidgetStyles.parse("cal:d7")["cal"])
+        assertEquals(WidgetStyle(), WidgetStyles.parse("cal:d9")["cal"])
     }
 
     @Test fun `배경 색 - 회색 진하기와 16진수`() {
@@ -150,6 +157,24 @@ class HomeArrangementTest {
         assertEquals(null, WidgetStyle.parseHex("#GGGGGG"))
         assertEquals("3E7CB8", WidgetStyle.hex(0xFF3E7CB8.toInt()))
         assertEquals(24, WidgetStyle.SWATCHES.size)
+    }
+
+    @Test
+    fun emptyAtFillsTheTappedHole() {
+        // 칸 571 × 717, 여백 20: 위에 전체 폭 위젯(0..200), 아래 왼쪽 반 위젯(300..717). 오른쪽 아래가 빈 곳
+        val frames = mapOf(
+            HomeWidget.MAIN to WidgetFrame(20, 0, 531, 200),
+            HomeWidget.FAV to WidgetFrame(20, 300, 250, 417),
+        )
+        // 오른쪽 아래를 누르면: 위 위젯 아래 10dp 부터 칸 끝까지, 왼쪽 위젯 오른쪽 10dp 부터 오른쪽 여백까지
+        assertEquals(WidgetFrame(280, 210, 270, 500), WidgetFrames.emptyAt(frames, 400, 600, 20, 571, 717))
+        // 위젯 사이 틈(위젯에서 10dp 안)이나 위젯 위·여백은 null
+        assertEquals(null, WidgetFrames.emptyAt(frames, 400, 205, 20, 571, 717))
+        assertEquals(null, WidgetFrames.emptyAt(frames, 100, 100, 20, 571, 717))
+        assertEquals(null, WidgetFrames.emptyAt(frames, 5, 600, 20, 571, 717))
+        // 가장 작은 크기보다 좁은 빈 곳(30dp)은 null
+        val tight = mapOf(HomeWidget.MAIN to WidgetFrame(20, 0, 531, 677))
+        assertEquals(null, WidgetFrames.emptyAt(tight, 300, 700, 20, 571, 717))
     }
 
     @Test
