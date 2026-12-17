@@ -150,7 +150,7 @@ class HomeStyleThumb(context: Context, private val style: HomeStyle, private val
                 for (i in 0 until 4) cover(left + i * (w + 2.5f), top + 30, w)
             }
             HomeStyle.CUSTOM -> {
-                // 처음 배치처럼 맨 앞 책, 그 아래 최근 7일(한 줄 전체), 작은 표지 줄
+                // 처음 배치는 기본과 같아서, 위젯을 더한 홈으로 그린다: 맨 앞 책, 그 아래 최근 7일(한 줄 전체), 작은 표지 줄
                 mainBook()
                 box(left, top + 29, inner, 7f, Ui.DIVIDER)
                 val w = (inner - 3 * 2.5f) / 4

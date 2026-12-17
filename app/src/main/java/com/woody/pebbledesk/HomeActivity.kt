@@ -1333,18 +1333,17 @@ class HomeActivity : EinkActivity() {
     }
 
     /**
-     * 처음 자리(정한 것이 없을 때, `기본 배치로 되돌리기`): 시계 · 상태 / 맨 앞 책 / 최근 7일 / 함께 읽는 책 / 자주 쓰는 앱을 위에서부터(시계 · 상태와 맨 앞 책은 붙여) 사이 10dp 로.
-     * 통계 96dp, 자주 쓰는 앱은 지금 줄 수 높이, 맨 앞 책과 함께 읽는 책은 남는 높이를 기본 모양처럼 나눈다([HomeLayout]).
+     * 처음 자리(정한 것이 없을 때, `기본 배치로 되돌리기`): 홈 모양 `기본` 과 같게(2026-12-17 사용자 결정) 시계 · 상태 / 맨 앞 책 / 함께 읽는 책 / 자주 쓰는 앱을
+     * 위에서부터(시계 · 상태와 맨 앞 책은 붙여) 사이 10dp 로. 자주 쓰는 앱은 지금 줄 수 높이, 맨 앞 책과 함께 읽는 책은 남는 높이를 기본 모양처럼 나눈다([HomeLayout]).
      */
     private fun defaultFrames(m: CustomMetrics, reading: AppEntry?): Map<HomeWidget, WidgetFrame> {
         val gapDp = WIDGET_GAP_DP
         val gap = dp(gapDp)
         val boxW = m.width - 2 * m.outer
-        val statH = dp(StatWidget.HEIGHT_DP)
         val favH = favHeight(m.grid)
         // 상단 위젯은 기본 모양의 상단 높이(맨 앞 책과 붙인다)
         val topH = topBarDp
-        val flex = m.height - dp(topH) - statH - favH - 3 * gap
+        val flex = m.height - dp(topH) - favH - 2 * gap
         val capW = m.mainCapW(boxW)
         val shelf = m.shelf(boxW, styleOf(HomeWidget.ALSO).shelfText)
         fun plan(level: MainLevel) = HomeLayout.split(HomeLayout.Input(flex - dp(heroPad) - m.mainBottom() + 2 * gap, gap,
@@ -1355,14 +1354,12 @@ class HomeActivity : EinkActivity() {
         fun d(px: Int) = Math.round(px / dpf(1))
         val x = d(m.outer)
         val w = m.bw - 2 * x
-        val y1 = topH + d(mainH) + gapDp
-        val y2 = y1 + d(statH) + gapDp
+        val y2 = topH + d(mainH) + gapDp
         val y3 = m.bh - d(favH)
         val alsoH = y3 - gapDp - y2
         return linkedMapOf(
             HomeWidget.TOP to WidgetFrame(x, 0, w, topH),
             HomeWidget.MAIN to WidgetFrame(x, topH, w, d(mainH)),
-            HomeWidget.STREAK to WidgetFrame(x, y1, w, d(statH)),
             HomeWidget.FAV to WidgetFrame(x, y3, w, d(favH)),
         ).apply {
             // 함께 읽는 책은 남는 높이가 그 최소만큼 될 때만(책이 한 권이면 맨 앞 책이 다 차지해 1dp 짜리 보이지 않는 위젯이 생겨 다른 위젯을 막았다, 2026-12-17)
