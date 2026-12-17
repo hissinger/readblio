@@ -270,7 +270,7 @@ class Sheet(private val context: Context) {
      * 메뉴가 화면(이 화면의 내용 칸) 높이를 넘으면 넘는 만큼 줄을 덜어 쪽으로 나눈다(카테고리가 많은 보기·고르기 메뉴). 넘지 않으면 그대로.
      * 별점·입력이 있는 메뉴는 나누지 않는다. 칸([note])이 있는 메뉴(책 상세)는 부르는 쪽이 칸을 먼저 줄여 맞추고, 그래도 넘치면 줄을 나눈다.
      */
-    private fun fitRows() {
+    private fun fitRows(root: View): Boolean {
         // 소제목도 한 줄로 쪽에 들어간다(layout 의 heading). 두 칸이면 소제목 사이 줄들을 두 개씩 한 줄로 센다([columns], layout 과 같은 묶기)
         val seq = ArrayList<Boolean>().apply {
             checks.forEach { if (it.heading != null) add(true); add(false) }
@@ -284,13 +284,14 @@ class Sheet(private val context: Context) {
             seq.forEach { h -> if (h) { count += (run + 1) / 2 + 1; run = 0 } else run++ }  // 줄 하나뿐인 묶음도 한 줄
             count += (run + 1) / 2
         }
-        if (perPage != null || count < 2 || centered || review != null || hasInput) return
+        if (perPage != null || count < 2 || centered || review != null || hasInput) return false
         val avail = (context as? android.app.Activity)?.findViewById<View>(android.R.id.content)?.height?.takeIf { it > 0 }
             ?: context.resources.displayMetrics.heightPixels
-        val over = height() - avail
-        if (over <= 0) return
+        val over = root.heightAt(context.resources.displayMetrics.widthPixels) - avail
+        if (over <= 0) return false
         val rowH = context.rowDp(Ui.ROW_DP) + context.dp(1)
         perPage = (count - (over + rowH - 1) / rowH).coerceAtLeast(1)
+        return true
     }
 
     /** 닫히면(닫기·뒤로 가기·바깥 누르기, 항목을 눌러 닫힐 때도) 부를 일 */
@@ -304,9 +305,13 @@ class Sheet(private val context: Context) {
     fun onBack(action: () -> Unit) = apply { onBack = action }
 
     fun show(): Dialog {
-        fitRows()
         val dialog = Dialog(context, R.style.Sheet)
-        val root = layout(dialog)
+        // 띄울 내용을 그대로 재어 화면을 넘을 때만 쪽으로 나눠 다시 만든다(따로 한 벌 더 만들어 재면 메뉴마다 만들기가 두 번이었다)
+        var root = layout(dialog)
+        if (fitRows(root)) {
+            notes.forEach { (it.view.parent as? ViewGroup)?.removeView(it.view) }
+            root = layout(dialog)
+        }
         val shown = Shown(dialog, context, Db.changes())
         prune()
         // 닫지 못하게 한 메뉴(받는 중 진행 막대)와 기록을 저장하지 않는 안내 창은 기록이 바뀌어도 닫지 않는다

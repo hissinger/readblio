@@ -167,6 +167,8 @@ class HomeActivity : EinkActivity() {
         var sizing = false
         /** 미리 보기: 편집 층·단추 줄 없이 저장될 홈을 보인다(아무 데나 누르거나 뒤로 가기면 편집으로) */
         var preview = false
+        /** 자리·꾸미기를 바꿨는지(취소할 때 위젯을 다시 만들어야 하는지) */
+        var dirty = false
     }
     private var editing: EditState? = null
     /** 직접 배치를 칸에 맞춰 줄인 자리와 그때의 책 자리 높이(px): 그 높이로 그릴 때 저장한다([buildCustom]) */
@@ -763,6 +765,7 @@ class HomeActivity : EinkActivity() {
         val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null,
             custom, prefs.homeFrames, prefs.homeStyles, WidgetPhoto.photoStamps(this), WidgetPhoto.backgroundStamps(this), Palette.current, grid)
         // 아이콘이 바뀌었을 수 있는 앱(그사이 업데이트된 앱)이 보이는 자리만 다시 그린다(다른 앱 업데이트로 홈 전체가 깜빡이지 않게).
+        if (adoptHero) { adoptHero = false; shownHero = heroState }
         if (reading?.pkg in changedPkgs || heroState != shownHero) {
             shownHero = heroState
             buildHero(books, reading)
@@ -1021,6 +1024,12 @@ class HomeActivity : EinkActivity() {
 
     /** 편집 중 위젯 위의 층(편집 중이 아니면 null) */
     private var editOverlay: WidgetEditOverlay? = null
+    /** 직접 배치: 지금 그린 위젯 상자와 그때의 맨 앞 책 앱(옮기기만 했으면 다시 만들지 않고 자리만 바꾼다, [moveWidgets]) */
+    private val customBoxes = HashMap<HomeWidget, View>()
+    private var customReading: AppEntry? = null
+    /** 직접 배치: 위젯을 담은 판과 그때의 책(꾸미기·크기를 바꾼 위젯만 다시 만들 때, [rebuildWidgets]) */
+    private var customArea: FrameLayout? = null
+    private var customBooks: List<ShelfBook> = emptyList()
 
     /**
      * `직접`(DESIGN.md `직접`): 상단·하단 줄 사이 위젯 칸에 위젯마다 사용자가 정한 자리·크기([WidgetFrames], dp)로 그린다. 빈 곳은 그대로 둔다.
@@ -1028,15 +1037,8 @@ class HomeActivity : EinkActivity() {
      * 위젯 안 내용은 크기에 맞춘다. 맨 앞 책이 없으면 함께 읽는 책이 모든 책(`읽고 있는 책`). 자주 쓰는 앱 목록([favRows])은 그 자리로 옮겨 쓴다.
      * 편집 중이면 위에 [WidgetEditOverlay].
      */
-    private fun buildCustom(books: List<ShelfBook>, reading: AppEntry?) {
-        hero.removeAllViews()
-        (favRows.parent as? ViewGroup)?.removeView(favRows)
-        mainLevel = MAIN_NORMAL
-        alsoView = null
-        fillAlso = null
-        statViews.clear()
-        topWidget = null
-        editOverlay = null
+    private fun buildCustom(books: List<ShelfBook>, reading: AppEntry?, only: Set<HomeWidget>? = null) {
+        if (only == null) resetCustom()
         // 자주 쓰는 앱 제목 위 여백은 [FAV_TITLE_TOP_TRIM_DP] 만(위젯 사이는 사용자가 띄운다)
         val trim = dp(FAV_TITLE_TOP_DP - FAV_TITLE_TOP_TRIM_DP)
         trimWanted = trim
@@ -1062,11 +1064,28 @@ class HomeActivity : EinkActivity() {
         // 다 줄여도 들지 않아 칸 안으로 밀어 넣은(겹친) 자리는 저장하지 않는다(가려진 위젯이 그대로 남는다)
         fittedFrames = if (frames != kept && !WidgetFrames.overlapping(frames) && (e != null || prefs.homeFrames != null)) height to frames else null
         customMetrics = m
+        // [only] 만 다시 만든다: 같은 판에 같은 위젯들이 있을 때만(아니면 모두)
+        val area = customArea?.takeIf { only != null && it.parent === hero && customBoxes.keys == frames.keys }
+        if (only != null && area == null) resetCustom()
+        // 다시 만들 위젯: [only] 와 크기가 달라진 위젯
+        val redo = if (area == null) emptySet() else only.orEmpty() + frames.filter { (w, f) ->
+            val lp = frameLp(f)
+            customBoxes.getValue(w).layoutParams.let { it.width != lp.width || it.height != lp.height }
+        }.keys
+        if (area != null) {
+            if (HomeWidget.MAIN in redo) mainLevel = MAIN_NORMAL
+            if (HomeWidget.ALSO in redo) { alsoView = null; fillAlso = null }
+            if (HomeWidget.TOP in redo) topWidget = null
+            if (HomeWidget.FAV in redo) (favRows.parent as? ViewGroup)?.removeView(favRows)
+            statViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
+            editOverlay?.let(area::removeView)
+            editOverlay = null
+        }
+        customBooks = books
         val hasMain = HomeWidget.MAIN in frames
         if (HomeWidget.ALSO !in frames) setPages(emptyList(), 0, alsoPerPage)
         val outer = m.outer
         val title = getString(if (hasMain) R.string.also_reading else R.string.now_reading)
-        fun px(f: WidgetFrame) = Rect(dp(f.x), dp(f.y), dp(f.right), dp(f.bottom))
         fun mainWidget(boxW: Int, boxH: Int): View {
             customMainW = boxW + 2 * outer
             val capW = m.mainCapW(boxW)
@@ -1133,14 +1152,20 @@ class HomeActivity : EinkActivity() {
             setOnLongClickListener { startEdit(); true }
             topWidget = this
         }
-        val area = FrameLayout(this)
+        val board = area ?: FrameLayout(this)
         // 맨 앞 책부터 그린다(맨 앞 책 폭 [customMainW] 를 먼저 정하게)
         for ((w, f) in frames.entries.sortedBy { it.key.ordinal }) {
-            val r = px(f)
+            val lp = frameLp(f)
+            val old = if (area != null) customBoxes[w] else null
+            if (old != null && w !in redo) {
+                // 다시 만들지 않는 위젯은 자리만 맞춘다
+                place(old, lp)
+                continue
+            }
             val st = styles[w.key] ?: WidgetStyle()
             // 내용 칸: 꾸미기의 내부 여백 안쪽
-            val cw = r.width() - dp(st.padLeft + st.padRight)
-            val chh = r.height() - dp(st.padTop + st.padBottom)
+            val cw = lp.width - dp(st.padLeft + st.padRight)
+            val chh = lp.height - dp(st.padTop + st.padBottom)
             val box: WidgetBox = when (w) {
                 HomeWidget.MAIN -> ContentWidget(this, w, st, mainWidget(cw, chh).widget(), cw, outer)
                 HomeWidget.ALSO -> ContentWidget(this, w, st, alsoWidget(cw, chh, st).widget(), cw, outer)
@@ -1150,8 +1175,14 @@ class HomeActivity : EinkActivity() {
                 else -> statWidget(w, st)
             }
             box.setOnLongClickListener { startEdit(); true }
-            area.addView(box, FrameLayout.LayoutParams(r.width(), r.height()).apply { leftMargin = r.left; topMargin = r.top })
+            customBoxes[w] = box
+            if (old != null) {
+                val at = board.indexOfChild(old)
+                board.removeView(old)
+                board.addView(box, at, lp)
+            } else board.addView(box, lp)
         }
+        customReading = reading
         if (e != null && !e.preview) {
             val overlay = WidgetEditOverlay(this)
             overlay.boxes = frames.map { (w, f) -> editBox(w, f, frames, m, reading) }
@@ -1185,10 +1216,27 @@ class HomeActivity : EinkActivity() {
                 })
             }
             overlay.onResize = { k, by -> resizeSelected(k, by) }
-            area.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+            board.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
             editOverlay = overlay
         }
-        hero.addView(area, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (area == null) {
+            hero.addView(board, FrameLayout.LayoutParams(MATCH, MATCH))
+            customArea = board
+        }
+    }
+
+    /** 직접 배치를 처음부터: 홈 자리를 비우고 위젯마다 남긴 것을 지운다 */
+    private fun resetCustom() {
+        hero.removeAllViews()
+        (favRows.parent as? ViewGroup)?.removeView(favRows)
+        mainLevel = MAIN_NORMAL
+        alsoView = null
+        fillAlso = null
+        statViews.clear()
+        topWidget = null
+        editOverlay = null
+        customBoxes.clear()
+        customArea = null
     }
 
     /** 위젯 [w] 의 꾸미기 내부 여백(dp, 편집 중이면 편집의 것) */
@@ -1338,7 +1386,41 @@ class HomeActivity : EinkActivity() {
         val e = editing ?: return
         if (f == e.frames) return
         e.frames = f
-        editChanged()
+        e.dirty = true
+        if (moveWidgets(f)) return renderEditBar()
+        // 크기가 바뀐 위젯만 다시 만든다(위젯이 늘거나 줄었으면 모두)
+        val resized = f.filter { (w, fr) -> customBoxes[w]?.layoutParams?.let { it.width to it.height } != frameLp(fr).let { it.width to it.height } }.keys
+        editChanged(resized.takeIf { customBoxes.keys == f.keys })
+    }
+
+    /** 위젯 자리(dp) → 판 안의 자리(px) */
+    private fun frameLp(f: WidgetFrame) = FrameLayout.LayoutParams(dp(f.right) - dp(f.x), dp(f.bottom) - dp(f.y)).apply { leftMargin = dp(f.x); topMargin = dp(f.y) }
+
+    /** [view] 를 [lp] 자리로(같으면 그대로 두어 다시 배치하지 않는다) */
+    private fun place(view: View, lp: FrameLayout.LayoutParams) {
+        val o = view.layoutParams as FrameLayout.LayoutParams
+        if (o.leftMargin != lp.leftMargin || o.topMargin != lp.topMargin || o.width != lp.width || o.height != lp.height) view.layoutParams = lp
+    }
+
+    /**
+     * 위젯 크기는 그대로 자리만 바뀌었으면(화살표·끌기·크기가 같은 자리 바꾸기) 위젯을 다시 만들지 않고 자리만 옮긴다.
+     * 다시 만들면 한 번에 40ms 남짓 더 들고 홈 전체가 다시 그려졌다(전자잉크는 바뀐 자리만 다시 그리는 게 낫다). 못 하면 false.
+     */
+    private fun moveWidgets(f: Map<HomeWidget, WidgetFrame>): Boolean {
+        val e = editing ?: return false
+        val m = customMetrics ?: return false
+        val overlay = editOverlay ?: return false
+        if (customBoxes.keys != f.keys || f.values.any { it.x < 0 || it.y < 0 || it.right > m.bw || it.bottom > m.bh }) return false
+        // 자리를 px 로 바꿀 때 반올림 때문에 1px 달라지는 것은 크기가 같은 것으로 본다
+        val lps = f.mapValues { (_, fr) -> frameLp(fr) }
+        if (lps.any { (w, lp) -> val old = customBoxes.getValue(w).layoutParams; Math.abs(old.width - lp.width) > 1 || Math.abs(old.height - lp.height) > 1 }) return false
+        for ((w, lp) in lps) place(customBoxes.getValue(w), lp)
+        overlay.boxes = f.map { (w, fr) -> editBox(w, fr, f, m, customReading) }
+        overlay.selected = e.selected?.ordinal
+        overlay.picked = e.handle
+        overlay.sizing = e.sizing
+        overlay.invalidate()
+        return true
     }
 
     /** 고른 위젯의 변 [edge] 를 [byDp] 만큼(오른쪽·아래로 +): 최소 밑으로, 다른 위젯·칸 밖으로는 가지 않는다(끝은 딱 붙는다) */
@@ -1355,12 +1437,28 @@ class HomeActivity : EinkActivity() {
     private fun startEdit() {
         if (!custom || editing != null) return
         editing = EditState(prefs.homeFrames, prefs.homeStyles, prefs.showStatusBar, favLook())
+        editPhotos = photoStamps()
         footerMain.visibility = View.INVISIBLE
         editBar.visibility = View.VISIBLE
         renderEditBar()
-        shownHero = null
+        keepWidgets()
+    }
+
+    /** 편집을 열 때의 사진 위젯·위젯 배경 사진(취소할 때 그사이 고른 사진이 있으면 다시 그린다) */
+    private var editPhotos: Any? = null
+    private fun photoStamps() = WidgetPhoto.photoStamps(this) to WidgetPhoto.backgroundStamps(this)
+
+    /**
+     * 위젯은 그대로 두고 편집 층만 넣거나 거둔다(편집 열기·닫기·미리 보기: 위젯 내용은 편집과 상관없다).
+     * 모두 다시 만들면 한 번에 140~170ms 들었다. 못 하면 홈 전체를 다시 만든다.
+     */
+    private fun keepWidgets() {
+        if (rebuildWidgets(emptySet())) adoptHero = true else shownHero = null
         refresh()
     }
+
+    /** [refresh] 가 지금 그린 홈을 그대로 받아들인다(다시 만들지 않는다, [keepWidgets]) */
+    private var adoptHero = false
 
     /** 편집을 닫는다. [save] 면 자리·꾸미기를 저장하고, 아니면 편집 중 바꾼 기기 상단 바를 되돌린다. */
     private fun endEdit(save: Boolean) {
@@ -1382,8 +1480,8 @@ class HomeActivity : EinkActivity() {
         }
         editBar.visibility = View.GONE
         footerMain.visibility = View.VISIBLE
-        shownHero = null
-        refresh()
+        // 저장했거나 바꾼 것이 없으면 보이는 위젯이 그대로 맞다
+        if (save || (!e.dirty && photoStamps() == editPhotos)) keepWidgets() else { shownHero = null; refresh() }
     }
 
     /** 미리 보기를 켜고 끈다: 켜면 편집 층·단추 줄을 거두고 원래 하단 줄을 보인다 */
@@ -1396,15 +1494,26 @@ class HomeActivity : EinkActivity() {
         editBar.visibility = if (on) View.GONE else View.VISIBLE
         footerMain.visibility = if (on) View.VISIBLE else View.INVISIBLE
         renderEditBar()
+        keepWidgets()
+    }
+
+    /** 자리·꾸미기가 바뀌었다: 위젯을 다시 그리고 단추 줄을 맞춘다 */
+    private fun editChanged(only: Set<HomeWidget>? = null) {
+        editing?.dirty = true
+        renderEditBar()
+        if (only != null && rebuildWidgets(only)) return
         shownHero = null
         refresh()
     }
 
-    /** 자리·꾸미기가 바뀌었다: 위젯을 다시 그리고 단추 줄을 맞춘다 */
-    private fun editChanged() {
-        renderEditBar()
-        shownHero = null
-        refresh()
+    /**
+     * 꾸미기·크기를 바꾼 위젯 [only] 만 다시 만든다(다른 위젯은 그대로 두어 만들기·그리기가 줄고 전자잉크는 그 자리만 바뀐다).
+     * 자주 쓰는 앱은 앱 줄까지 다시 채워야 해서([refresh]) 빼고, 못 하면 false(홈 전체를 다시 만든다).
+     */
+    private fun rebuildWidgets(only: Set<HomeWidget>): Boolean {
+        if (!custom || HomeWidget.FAV in only || customArea?.parent !== hero) return false
+        buildCustom(customBooks, customReading, only)
+        return true
     }
 
     /** 고른 것만 바뀌었다: 편집 층과 단추 줄만 다시 그린다 */
@@ -1575,7 +1684,7 @@ class HomeActivity : EinkActivity() {
         PhotoFrame.show(this, getString(w.label) + " · " + getString(R.string.photo_frame_title), file, bw.toFloat() / bh, st.focus, Palette.current.color) { focus ->
             val now = e.styles[w.key] ?: WidgetStyle()
             e.styles = e.styles + (w.key to now.copy(focus = focus))
-            editChanged()
+            editChanged(setOf(w))
         }
     }
 
@@ -1675,7 +1784,7 @@ class HomeActivity : EinkActivity() {
                 r = WidgetFrames.resizeEdge(r, w, WidgetFrames.BOTTOM, maxOf(0, minHDp(m, w, g.w, null) - g.h), 0, minHDp(m, w, g.w, null), m.bw, m.bh)
                 e.frames = r
             }
-            editChanged()
+            editChanged(setOf(w))
         }
         fun pct(v: Int) = if (v == 0) getString(R.string.widget_fill_none) else "$v%"
         fun pad(p: Int) = "${p}dp"
@@ -1703,7 +1812,7 @@ class HomeActivity : EinkActivity() {
             if (e.styles[w.key] == before && frame == beforeFrame) return
             e.styles = if (before == null) e.styles - w.key else e.styles + (w.key to before)
             if (beforeFrame != null && frame != null) e.frames = e.frames?.plus(w to beforeFrame)
-            editChanged()
+            editChanged(setOf(w))
         }
         // 모든 위젯이 같은 모양: 위젯 메뉴(두 칸) 맨 위 `기본 설정 ›`(모든 위젯 같은 항목) 아래에 위젯마다 다른 항목(앱 · 표지 · 사진 · 최근 7일 아이콘 · 시계와 상태 줄)
         if (!common) {
