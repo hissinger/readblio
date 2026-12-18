@@ -51,6 +51,8 @@ class Sheet(private val context: Context) {
     private class Item(
         val label: String, val bold: Boolean, val right: String?, val swatch: List<Int>?, val sub: String?, val rightFit: FitText.Fit?,
         val heading: String?, val stay: (() -> String?)?, val steps: Steps?, val action: () -> Unit,
+        /** 이름 글꼴(글꼴 목록에서 그 글꼴로 보이기, null 이면 앱 글꼴)과 길게 누르기(누르면 메뉴를 닫고) */
+        val face: android.graphics.Typeface? = null, val longClick: (() -> Unit)? = null,
     )
 
     /**
@@ -168,12 +170,13 @@ class Sheet(private val context: Context) {
      */
     fun item(
         label: String, bold: Boolean = false, right: String? = null, swatch: List<Int>? = null, sub: String? = null,
-        rightFit: FitText.Fit? = null, heading: String? = null, stay: (() -> String?)? = null, action: () -> Unit,
-    ) = apply { items += Item(label, bold, right, swatch, sub, rightFit, heading, stay, null, action) }
+        rightFit: FitText.Fit? = null, heading: String? = null, stay: (() -> String?)? = null,
+        face: android.graphics.Typeface? = null, longClick: (() -> Unit)? = null, action: () -> Unit,
+    ) = apply { items += Item(label, bold, right, swatch, sub, rightFit, heading, stay, null, action, face, longClick) }
 
     /** 두 칸 메뉴의 값 바꾸기 칸: 이름 오른쪽에 `−  값  +`, 누르면 닫지 않고 한 단계씩(끝이면 그쪽 단추를 흐리게) */
     fun stepper(label: String, steps: Steps, heading: String? = null) =
-        apply { items += Item(label, false, null, null, null, null, heading, null, steps) {} }
+        apply { items += Item(label, false, null, null, null, null, heading, null, steps, {}) }
 
     /**
      * 체크 줄(왼쪽 체크 칸 · 이름([sub] 는 그 아래 작게, [tag] 는 뒤에 작게) · 오른쪽 회색 [right]). 누르면 [onClick] 하고 닫지 않는다.
@@ -442,6 +445,7 @@ class Sheet(private val context: Context) {
             root.addView(hint, lp(MATCH, WRAP).apply { topMargin = c.dp(8); bottomMargin = c.dp(14) })
             root.addView(c.hline(1, Ui.DIVIDER))
             val field = EditText(c).apply {
+                typeface = Ui.regular
                 setText(initial.text)
                 setSp(22f)
                 setTextColor(Ui.BLACK)
@@ -482,6 +486,7 @@ class Sheet(private val context: Context) {
         onFields?.let { onDone ->
             val edits = fields.mapIndexed { i, (initial, placeholder) ->
                 EditText(c).apply {
+                    typeface = Ui.regular
                     setText(initial)
                     setSelection(text.length)
                     setSp(24f)
@@ -645,7 +650,8 @@ class Sheet(private val context: Context) {
                 item.swatch?.let { colors ->
                     addView(Swatch(c, colors), lp(c.dp(SWATCH_DP) * colors.size, c.dp(SWATCH_DP)).apply { marginEnd = c.dp(18) })
                 }
-                val name = c.text(item.label, 24f, if (item.bold) Ui.bold else Ui.regular)
+                val name = c.text(item.label, 24f, item.face?.let { f -> if (item.bold) android.graphics.Typeface.create(f, 700, false) else f }
+                    ?: if (item.bold) Ui.bold else Ui.regular)
                 val label = item.sub?.let { sub -> c.vbox().apply { addView(name); addView(c.text(sub, 15f, color = Ui.GRAY)); subPadding() } } ?: name
                 addView(label, if (item.right == null && item.rightFit == null) lp(MATCH, WRAP) else lp(WRAP, WRAP))
                 val right = item.rightFit?.let { FitText(c, it).style(21f, color = Ui.GRAY) } ?: item.right?.let { c.text(it, 21f, color = Ui.GRAY) }
@@ -656,6 +662,7 @@ class Sheet(private val context: Context) {
                     if (item.stay == null) dismissThen(item.action)
                     else { item.action(); refreshAll() }
                 }
+                item.longClick?.let { long -> setOnLongClickListener { dismissThen(long); true } }
             })
         }
         // 두 칸: 소제목 사이의 줄을 둘씩 나란히(소제목은 한 줄 전체, 높이는 높은 칸에 맞춘다, 칸 사이 옅은 세로 선)

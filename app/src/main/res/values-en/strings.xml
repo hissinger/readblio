@@ -890,4 +890,21 @@
     <string name="day_manual_book">Added by you</string>
     <string name="day_new_book">+ New book (title and author)</string>
     <string name="day_new_book_desc">Paper books too. It is also added to the books you are reading.</string>
+    <!-- Fonts -->
+    <string name="font">Font</string>
+    <string name="font_device">Device font</string>
+    <string name="font_app">App font</string>
+    <string name="font_add_files">+ Font files</string>
+    <string name="font_add_folder">+ Whole folder</string>
+    <string name="font_hint">TTF, OTF and TTC files are copied into the app. Long-press to remove</string>
+    <string name="font_remove">Remove</string>
+    <string name="font_remove_hint">Places that used this font go back to the app font or device font</string>
+    <string name="font_added">Added %d fonts</string>
+    <string name="font_none_added">No fonts added</string>
+    <string name="font_duplicate">%d already added</string>
+    <string name="font_failed">Could not add: %s</string>
+    <string name="font_pick_failed">Cannot pick files</string>
+    <string name="font_clock">Clock font</string>
+    <string name="font_quote">Quote font</string>
+    <string name="font_note">Source font</string>
 </resources>

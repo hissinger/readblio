@@ -31,6 +31,9 @@ abstract class EinkActivity : Activity() {
     /** 이 화면이 쓰는 배율([Ui.textScale]·[Ui.rowScale]). 앱 전체 값이라 이 화면으로 돌아올 때마다 다시 맞춘다. */
     private var textScale = 1f
     private var rowScale = 1f
+    /** 이 화면을 만들 때의 앱 글꼴 id([HomePrefs.appFont])와 그 글꼴(진단 화면은 기기 글꼴 null) */
+    private var createdFont: String? = null
+    private var font: android.graphics.Typeface? = null
 
     /**
      * true 면 글자 · 간격 설정과 기기 글꼴 크기를 따르지 않고 늘 기본(100%) 크기로 그린다.
@@ -53,6 +56,10 @@ abstract class EinkActivity : Activity() {
         rowScale = if (fixedTextSize) 1f else createdRowScale / 100f
         Ui.textScale = textScale
         Ui.rowScale = rowScale
+        // 글꼴: 진단 화면(기본 크기로 그리는 화면)은 사진으로 받아 읽으므로 기기 글꼴 그대로
+        createdFont = HomePrefs.appFont(newBase)
+        font = if (fixedTextSize) null else Fonts.typeface(newBase, createdFont)
+        Ui.setFont(font)
         val config = Configuration(newBase.resources.configuration)
         config.setLocale(if (createdEnglish) Locale.ENGLISH else Locale.KOREAN)
         if (fixedTextSize) config.fontScale = 1f
@@ -90,10 +97,11 @@ abstract class EinkActivity : Activity() {
         // 기본 크기로 그리는 화면(기기 정보)에서 돌아왔으면 이 화면의 배율로 되돌린다(새로 그리는 줄·메뉴가 이 값을 쓴다).
         Ui.textScale = textScale
         Ui.rowScale = rowScale
+        Ui.setFont(font)
         Palette.current = createdPalette
         // 언어는 기기 언어를 따르면 떠나 있는 사이 기기 언어가 바뀌었을 수도 있어 지금 값으로 다시 가른다
         if (HomePrefs.isEnglish(this) != createdEnglish || prefs.textScalePercent != createdTextScale ||
-            prefs.rowScalePercent != createdRowScale || prefs.palette != createdPalette) {
+            prefs.rowScalePercent != createdRowScale || prefs.palette != createdPalette || prefs.appFont != createdFont) {
             recreating = true
             recreate()
             return

@@ -45,6 +45,7 @@ class BookSearchActivity : EinkActivity() {
 
         // 제목 입력 줄: 박스 없이 아래 굵은 선만
         input = EditText(this).apply {
+            typeface = Ui.regular
             hint = getString(R.string.book_query_hint)
             setSp(24f)
             setTextColor(Ui.BLACK)
