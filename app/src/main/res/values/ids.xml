@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 내용 색을 건 뷰에 그 내용 색(WidgetInk)을 적어 둔다(ContentWidget) -->
+    <item name="widget_ink" type="id" />
+</resources>

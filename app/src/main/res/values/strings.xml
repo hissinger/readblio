@@ -476,6 +476,9 @@
     <string name="widget_border_line">선</string>
     <string name="widget_bg">배경</string>
     <string name="widget_bg_color">색</string>
+    <string name="widget_ink">내용 색</string>
+    <string name="widget_ink_auto">자동</string>
+    <string name="widget_ink_section">내용</string>
     <string name="widget_bg_image">사진</string>
     <string name="widget_pad_top">위</string>
     <string name="widget_pad_bottom">아래</string>

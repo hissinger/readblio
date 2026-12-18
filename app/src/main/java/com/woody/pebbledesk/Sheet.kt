@@ -112,7 +112,10 @@ class Sheet(private val context: Context) {
 
     fun noClose() = apply { closeRow = false }
 
-    /** 체크·항목 줄을 두 칸씩 나란히(위젯 메뉴). 항목은 이름 왼쪽, 지금 값([Item.right])은 같은 줄 오른쪽 끝에 회색으로 */
+    /**
+     * 체크·항목 줄을 두 칸씩 나란히(위젯 메뉴). 항목은 이름 왼쪽, 지금 값([Item.right])은 같은 줄 오른쪽 끝에 회색으로.
+     * 줄이 많아 머리·소제목·줄 높이를 모두 좁게 잡는다([COMPACT_ROW_DP], 위젯 기본 설정이 한 화면에 들게, 2026-12-18 사용자 결정)
+     */
     private var twoColumns = false
     fun columns() = apply { twoColumns = true }
 
@@ -244,7 +247,7 @@ class Sheet(private val context: Context) {
         val stampDp = if (small) SPLIT_STAMP_DP else STAMP_DP
         val stampEnd = if (small) SPLIT_STAMP_END_DP else STAMP_END_DP
         val head = (if (stamped) StampedRow(c, stampDp, stampEnd, if (small) SPLIT_STAMP_TOP_DP else STAMP_TOP_DP) else c.hbox())
-            .apply { setPadding(c.dp(Ui.MARGIN), c.dp(22), c.dp(Ui.MARGIN), c.dp(20)) }
+            .apply { if (twoColumns) setPadding(c.dp(Ui.MARGIN), c.dp(16), c.dp(Ui.MARGIN), c.dp(12)) else setPadding(c.dp(Ui.MARGIN), c.dp(22), c.dp(Ui.MARGIN), c.dp(20)) }
         app?.let {
             head.addView(c.picture(AppIcons.icon(c, it, c.dp(45))),
                 lp(c.dp(45), c.dp(45)).apply { marginEnd = c.dp(16) })
@@ -304,10 +307,13 @@ class Sheet(private val context: Context) {
             ?: context.resources.displayMetrics.heightPixels
         val over = root.heightAt(context.resources.displayMetrics.widthPixels) - avail
         if (over <= 0) return false
-        val rowH = context.rowDp(Ui.ROW_DP) + context.dp(1)
+        val rowH = context.rowDp(rowDp()) + context.dp(1)
         perPage = (count - (over + rowH - 1) / rowH).coerceAtLeast(1)
         return true
     }
+
+    /** 줄 높이(dp, 줄 간격을 곱하기 전): 두 칸 메뉴는 좁게 */
+    private fun rowDp() = if (twoColumns) COMPACT_ROW_DP else Ui.ROW_DP
 
     /** 닫히면(닫기·뒤로 가기·바깥 누르기, 항목을 눌러 닫힐 때도) 부를 일 */
     private var onDismiss: (() -> Unit)? = null
@@ -539,10 +545,10 @@ class Sheet(private val context: Context) {
         val rows = mutableListOf<View>()
         // [Item.stay] 줄마다 지금 값 다시 쓰기: 한 줄을 누르면 모든 줄을 맞춘다(제목을 끄면 구분선 값도 바뀐다)
         val restay = mutableListOf<() -> Unit>()
-        // 줄 높이는 [Ui.ROW_DP] 이고, 이름 아래 설명이 있는 줄은 글자를 키워 넘치면 그만큼 늘어난다(설명이 잘리지 않게)
+        // 줄 높이는 [rowDp] 이고, 이름 아래 설명이 있는 줄은 글자를 키워 넘치면 그만큼 늘어난다(설명이 잘리지 않게)
         fun row(i: Int, content: View) = c.vbox().apply {
             if ((!split && !headless) || i > 0) addView(c.hline(1, Ui.DIVIDER))
-            content.minimumHeight = c.rowDp(Ui.ROW_DP)
+            content.minimumHeight = c.rowDp(rowDp())
             addView(content, lp(MATCH, WRAP))
         }.also { rows += it }
         fun ViewGroup.subPadding() = setPadding(0, c.dp(SUB_PAD_DP), 0, c.dp(SUB_PAD_DP))
@@ -557,7 +563,7 @@ class Sheet(private val context: Context) {
         fun refreshAll() { restay.forEach { it() }; stepViews.forEach { it() } }
         fun heading(text: String) = c.vbox().apply {
             if ((!split && !headless) || rows.isNotEmpty()) addView(c.hline(1, Ui.DIVIDER))
-            addView(c.text(text, 15f, Ui.bold, Ui.GRAY).apply { setPadding(c.dp(Ui.MARGIN), c.dp(14), c.dp(Ui.MARGIN), c.dp(8)) })
+            addView(c.text(text, 15f, Ui.bold, Ui.GRAY).apply { setPadding(c.dp(Ui.MARGIN), c.dp(if (twoColumns) 9 else 14), c.dp(Ui.MARGIN), c.dp(if (twoColumns) 4 else 8)) })
         }.also { rows += it; headings += it }
         checks.forEach { check ->
             check.heading?.let { heading(it) }
@@ -716,7 +722,7 @@ class Sheet(private val context: Context) {
                 setPadding(c.dp(24), 0, c.dp(Ui.MARGIN), 0)
                 setOnClickListener { done?.second?.let { dismissThen(it) } ?: dialog.dismiss() }
             }, lp(WRAP, MATCH))
-        }, lp(MATCH, c.dp(CLOSE_ROW_DP)))
+        }, lp(MATCH, c.dp(if (twoColumns) COMPACT_ROW_DP else CLOSE_ROW_DP)))
 
         // 입력이 없는 메뉴는 초점을 받지 않는다(받을 수 있으면 기기 버튼을 눌렀을 때 누를 수 있는 글자에 회색 초점 표시가 남는다).
         if (!hasInput && review == null) root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -862,6 +868,8 @@ const val SHEET_COVER_DP = 76
 private const val NOTE_PAD_TOP_DP = 10
 private const val NOTE_PAD_BOTTOM_DP = 14
 private const val CLOSE_ROW_DP = 62
+/** 두 칸 메뉴(위젯 메뉴)의 줄·`닫기` 줄 높이 */
+private const val COMPACT_ROW_DP = 58
 
 /** 머리의 완독 도장: 지름, 가운데가 오른쪽 끝에서 안쪽으로, 위에서 아래로(지름의 절반보다 작아 위가 잘리고, 아래는 머리 밖으로 조금 넘친다) */
 private const val STAMP_DP = 220

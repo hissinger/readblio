@@ -51,7 +51,7 @@ import java.time.format.TextStyle
 import kotlin.math.pow
 
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
-class HomeActivity : EinkActivity() {
+class HomeActivity : EinkActivity(), WallpaperUnder {
     private lateinit var topBar: TopBarView
     /** 홈 `직접` 의 시계 · 상태 위젯([HomeWidget.TOP], 여러 개일 수 있다)의 그림. 시계·상태는 [topBar] 와 같이 고친다 */
     private val topWidgets = HashMap<HomeWidget, TopBarView>()
@@ -232,6 +232,18 @@ class HomeActivity : EinkActivity() {
     /** 배경 사진([Wallpaper.spec], 홈으로 돌아올 때마다 [refresh] 가 정한다). null 이면 흰 바탕 */
     private var wallpaperSpec: Wallpaper.Spec? = null
     private val wallpaper = Wallpaper.Cache()
+
+    // 위젯 내용 색의 배경: 위젯이 덮는 자리의 홈 배경 사진 평균 색(홈 바탕과 같은 그림, 2026-12-18 사용자 결정)
+    override fun wallpaperUnder(v: View): Int? {
+        val spec = wallpaperSpec ?: return null
+        if (!::root.isInitialized || root.width <= 0) return null
+        val bmp = wallpaper.get(this, spec, root.width, root.height) ?: return null
+        val at = IntArray(2).also(v::getLocationInWindow)
+        val origin = IntArray(2).also(root::getLocationInWindow)
+        val x = at[0] - origin[0]
+        val y = at[1] - origin[1]
+        return WidgetInk.average(bmp, android.graphics.Rect(x, y, x + v.width, y + v.height), spec.tone)
+    }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -810,7 +822,9 @@ class HomeActivity : EinkActivity() {
         // 맨 앞 책의 읽은·남은 시간(다른 앱에서 읽고 오면 달라진다)
         // 보이는 글자로 비교한다(몇 초 더 읽어 분이 그대로면 다시 그리지 않게). 서재 모양은 맨 앞 책 글자 칸이 없다
         mainExtras = books.firstOrNull()?.takeIf { homeStyle != HomeStyle.LIBRARY }?.let(::mainExtras) ?: MainExtras()
-        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, heroWidth, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null,
+        val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, heroWidth, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig,
+            // 배경 사진(바꾸거나 진하기를 바꾸면 위젯 내용 색의 배경도 달라진다)
+            wall,
             custom, savedFrames, savedStyles, photoStamps(), Palette.current, grid,
             // 넣은 글꼴(설정에서 뺀 글꼴을 쓰던 시계 · 문구 위젯을 앱 글꼴로 다시 그리게, 새로 넣은 것은 상관없지만 같이 센다)
             if (custom) Fonts.list(this).map { it.id } else null)
@@ -1939,8 +1953,8 @@ class HomeActivity : EinkActivity() {
             val sheet = Sheet(this).header(getString(title))
                 .note(SwatchGrid(this, cur) { c -> dialog?.dismiss(); put(c); back() })
             sheet.item(getString(none), bold = cur == null, right = if (cur == null) "✓" else null) { if (cur != null) put(null); back() }
-            // 글자 색에는 색 칸에 없는 검정 · 흰색도
-            if (title == R.string.widget_text_color) for ((name, c) in listOf(R.string.widget_text_black to Ui.BLACK, R.string.widget_text_white to Color.WHITE)) {
+            // 글자 색 · 내용 색에는 색 칸에 없는 검정 · 흰색도
+            if (title == R.string.widget_text_color || title == R.string.widget_ink) for ((name, c) in listOf(R.string.widget_text_black to Ui.BLACK, R.string.widget_text_white to Color.WHITE)) {
                 sheet.item(getString(name), bold = cur == c, right = if (cur == c) "✓" else null) { if (cur != c) put(c); back() }
             }
             sheet.item(getString(R.string.widget_fill_custom), right = cur?.takeIf { it !in WidgetStyle.SWATCHES }?.let(::hex)) {
@@ -2188,6 +2202,23 @@ class HomeActivity : EinkActivity() {
                 open = photoMenu,
             ))
         } else sheet.item(getString(R.string.widget_bg_image), right = getString(R.string.widget_fill_none)) { photoMenu() }
+        // `내용` 묶음(2026-12-18 사용자 결정: 배경 묶음 안은 이상하다). 컬러 테마는 색: 위젯 안 글자 · 선 · 그림 · 독서 달력 칸의 색
+        if (Palette.current.color) sheet.item(getString(R.string.widget_bg_color), right = st.ink?.let { "#" + WidgetStyle.hex(it) } ?: getString(R.string.widget_ink_auto),
+            heading = getString(R.string.widget_ink_section)) {
+            colorSheet(R.string.widget_ink, now().ink, R.string.widget_ink_auto, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(now().copy(ink = v)) }
+        }
+        // 흑백 테마의 `내용` 묶음은 색 대신 진하기 `−  자동  +`(10% 씩 0 ~ 100%): 회색 글자 · 선 · 빈 칸을 검정(어두운 배경이면 흰색) 쪽으로.
+        // 자동 값(어두운 배경 30% · 밝은 배경 0%)에서 시작하고, 자동 값에 오면 다시 `자동`(2026-12-18 사용자 결정)
+        if (!Palette.current.color) {
+            // 자동 값은 지금 위젯이 잰 배경(홈 배경 사진 · 위젯 배경 사진)으로
+            fun autoNow() = (customBoxes[w] as? WidgetBox).let { b -> now().autoLift(b?.inkUnder ?: Color.WHITE, b?.inkPhoto) }
+            fun liftNow() = now().inkLift ?: autoNow()
+            sheet.stepper(getString(R.string.widget_fill_strength), Sheet.Steps(
+                now = { now().inkLift?.let { "$it%" } ?: getString(R.string.widget_ink_auto) },
+                can = { d -> (liftNow() + d * INK_LIFT_STEP) in 0..100 },
+                by = { d -> val v = liftNow() + d * INK_LIFT_STEP; set(now().copy(inkLift = v.takeIf { it != autoNow() })) },
+            ), heading = getString(R.string.widget_ink_section))
+        }
         listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(
             Triple(R.string.widget_pad_top, { it.padTop }, { v, p -> v.copy(padTop = p) }),
             Triple(R.string.widget_pad_bottom, { it.padBottom }, { v, p -> v.copy(padBottom = p) }),
@@ -2740,7 +2771,7 @@ class HomeActivity : EinkActivity() {
      * 자리에 뷰 밖으로 그린다(배치는 그대로). 오른쪽과 아래는 같은 폭이다. 밖에 그리려고 [stopAt] 까지 위 묶음의 잘라 그리기를 끈다.
      * 화면에 [SHADOW_GRAY] 로 보이게 크레마 화면 대비만큼 미리 밝힌다([Crema.contrastTone]: 페블은 #dc 를 그려 #aa 로 보인다).
      */
-    private class ShadowFrame(context: Context, private val stopAt: View, main: Boolean, private val drawShadow: Boolean) : FrameLayout(context) {
+    private class ShadowFrame(context: Context, private val stopAt: View, main: Boolean, private val drawShadow: Boolean) : FrameLayout(context), KeepsInk {
         private val off = context.dpf(if (main) SHADOW_DP else SHADOW_SMALL_DP)
         private val tone = Crema.contrastTone(context)
         private val blur = context.dpf(SHADOW_BLUR_DP)
@@ -2824,6 +2855,8 @@ class HomeActivity : EinkActivity() {
         /** 사진 위젯의 사진 고르기 */
         private const val PICK_PHOTO = 41
         private const val PICK_BG = 42
+        /** 내용 진하기(%) 한 번에 바꾸는 만큼 */
+        private const val INK_LIFT_STEP = 10
         private const val PICK_FONT_FILES = 43
         private const val PICK_FONT_FOLDER = 44
         private const val STATE_PICK_PHOTO = "pick_photo"

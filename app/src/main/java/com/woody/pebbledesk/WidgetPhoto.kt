@@ -102,6 +102,8 @@ class PhotoWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: 
     private var made = ""
     private val empty = Paint().apply { color = 0xFFF2F2F2.toInt() }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textSize = context.spf(13f); textAlign = Paint.Align.CENTER }
+    // 사진은 그대로(내용 색을 걸지 않는다)
+    override val inkLayer get() = false
 
     override fun drawContent(canvas: Canvas, w: Int, h: Int) {
         val key = "${WidgetPhoto.stamp(context, name)}/$w/$h/${style.focus}"
