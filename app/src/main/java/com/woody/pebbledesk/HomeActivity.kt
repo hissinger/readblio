@@ -2669,7 +2669,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel, extras: Boolean = true): MainText {
         val top = column()
         val title = text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply {
-            // 테마 색 강조: 내용 색이 있는 위젯에서는 단계 없이 내용 색 그대로(ContentWidget)
+            // 강조: 내용 색이 있는 위젯에서는 컬러 테마도 단계 없이 내용 색 그대로(ContentWidget)
             setTag(R.id.widget_accent, true)
             fitLines(MAIN_TITLE_SP, infoW)
             if (lineCountAt(infoW) > 1) {
@@ -2707,6 +2707,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         val chapter = book.chapter.ifEmpty { null }
         val read = if (extras) mainExtras.read else null
         val times = if (read == null) null else MainTimesView(this, read, getString(R.string.read_time), mainExtras.left, getString(R.string.time_left))
+            ?.apply { setTag(R.id.widget_text, true) }
         val progress = when {
             // 화 이름만 아는 책(만화)은 진행률 줄 자리에 `112화 읽는 중`(굵게 회색, 왼쪽. 2026-11-29 사용자 결정: 오른쪽 아래 큰 `112화` 는 따로 놀았고,
             // 읽는 화는 진행률처럼 아래에 늘 있게. 진행률 줄과 같은 한 줄이라 자리가 모자라도 빠지지 않고 앱 줄로 옮기지도 않는다)

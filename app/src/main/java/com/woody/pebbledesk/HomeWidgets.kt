@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -574,9 +575,12 @@ data class WidgetStyle(
     /** 그릴 배경 색(없으면 null, 흑백 테마면 같은 밝기의 회색으로) */
     fun fillColor(): Int? = fill?.let(::shown)?.let { c -> (c and 0xFFFFFF) or (Math.round(255 * fillOpacity / 100f) shl 24) }
 
-    /** 문구 위젯의 글·출처를 그릴 색(정하지 않았으면 검정·회색, 흑백 테마면 같은 밝기의 회색으로) */
+    /**
+     * 문구 위젯의 글·출처(숫자 통계는 숫자·이름)를 그릴 색. 고른 색이 있으면 그 색(흑백 테마면 같은 밝기의 회색), 없으면 검정·회색.
+     * 내용 색이 있으면 글은 내용 색, 출처는 흑백 테마는 내용 색 그대로 · 컬러 테마는 단계로([ContentWidget] 와 같은 규칙)
+     */
     fun textInk(ink: WidgetInk?): Int = textColor?.let(::shown) ?: ink?.map(Ui.BLACK) ?: Ui.BLACK
-    fun noteInk(ink: WidgetInk?): Int = noteColor?.let(::shown) ?: ink?.map(Ui.GRAY) ?: Ui.GRAY
+    fun noteInk(ink: WidgetInk?): Int = noteColor?.let(::shown) ?: ink?.let { if (Palette.current.color) it.map(Ui.GRAY) else it.ink } ?: Ui.GRAY
 
     /**
      * 위젯 안을 그릴 내용 색(바꿀 것이 없으면 null: 자동인데 배경이 밝다). 배경은 [inkBg], 자동은 그 배경에서 검정과 흰색 중 대비가 큰 쪽(WCAG 대비비).
@@ -856,9 +860,9 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
     }
 
     // 내용 색: 담은 뷰의 글자 · 선 · 그림마다 색을 바꾸는 층을 건다(표지 [KeepsInk] 와 컬러 테마의 앱 아이콘은 그대로).
-    // 강조 내용([R.id.widget_accent] 표시를 붙인 뷰: 맨 앞 책 제목 · 위젯 제목과 쪽 표시)은 단계 없이 내용 색 그대로([WidgetInk.solid]:
-    // 밝기로 옮기면 테마 색 제목은 진하기 약 70% 라 고른 노랑도 어두운 노랑으로, 회색 #555 위젯 제목은 67% 라 크레마가 어두운 배경에 묻었다.
-    // 색이 아니라 표시로 가린다, 2026-12-18 사용자 지적).
+    // 흑백 테마는 글자(TextView 와 글자만 그리는 뷰 [R.id.widget_text])를 단계 없이 내용 색 그대로([WidgetInk.solid]), 선 · 칸 · 막대 · 그림만 단계로:
+    // 회색 보조 글자를 단계로 옮기면 크레마 화면 대비가 어두운 배경에서 거의 검게 눌렀다. 배경 사진 위 런처 글자처럼 한 색으로(2026-12-19 사용자 결정).
+    // 컬러 테마는 우선 제목([R.id.widget_accent]: 맨 앞 책 제목 · 위젯 제목과 쪽 표시)만 내용 색 그대로, 보조 글자는 단계로(2026-12-19 사용자 결정)
     // 담은 뷰는 홈이 계속 쓰며 줄 · 쪽을 새로 만들기도 해서 배치할 때마다 새로 든 뷰에도 건다
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -870,7 +874,7 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
             v is KeepsInk -> return
             v is ViewGroup -> for (i in 0 until v.childCount) paint(v.getChildAt(i))
             v is PictureView && Palette.current.color -> apply(v, null)
-            else -> apply(v, ink, v.getTag(R.id.widget_accent) == true)
+            else -> apply(v, ink, v.getTag(R.id.widget_accent) == true || !Palette.current.color && (v is TextView || v.getTag(R.id.widget_text) == true))
         }
     }
 
@@ -892,7 +896,7 @@ interface WallpaperUnder {
 
 /**
  * 위젯의 내용 색: 흰 바탕용으로 정한 무채색(검정 · 회색 · 옅은 회색 · 흰색)을 배경 [bg] 위 [ink] 의 단계로 옮긴다. 색의 진하기 a(검정 1 · 흰색 0)를
- * 배경에서 [ink] 쪽으로 a 만큼 섞는다. 들어 올리지 않는다: 어두운 배경에서 흐리면 사용자가 내용 색을 바꾼다(2026-12-18 사용자 결정). 색이 있는 것(독서 달력 초록)도 밝기로 옮긴다. 테마 색 강조 내용(맨 앞 책 제목 · 목표 링)은 단계 없이 내용 색 그대로([solid], 직접 그리는 것은 검정으로 그려 이 식에서 내용 색 100%). 뷰 층 · 그리기 층은 같은 식의 [paint] 를 쓴다.
+ * 배경에서 [ink] 쪽으로 a 만큼 섞는다. 들어 올리지 않는다: 어두운 배경에서 흐리면 사용자가 내용 색을 바꾼다(2026-12-18 사용자 결정). 색이 있는 것(독서 달력 초록)도 밝기로 옮긴다. 글자(컬러 테마는 제목만) · 목표 링은 단계 없이 내용 색 그대로([solid], 직접 그리는 것은 검정으로 그려 이 식에서 내용 색 100%). 이 식은 선 · 칸 · 막대 · 그림과 컬러 테마의 보조 글자에 쓴다. 뷰 층 · 그리기 층은 같은 식의 [paint] 를 쓴다.
  */
 class WidgetInk(val bg: Int, val ink: Int) {
 
@@ -915,7 +919,7 @@ class WidgetInk(val bg: Int, val ink: Int) {
         colorFilter = ColorMatrixColorFilter(ColorMatrix(m))
     } }
 
-    /** 단계 없이 [ink] 하나로 칠하는 거르개(테마 색 강조 내용, 투명도 · 가장자리는 그대로) */
+    /** 단계 없이 [ink] 하나로 칠하는 거르개(글자 · 제목, 투명도 · 가장자리는 그대로) */
     val solid by lazy { Paint().apply { colorFilter = android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN) } }
 
     override fun equals(other: Any?) = other is WidgetInk && other.bg == bg && other.ink == ink
@@ -1128,10 +1132,10 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     /** 날마다 하루 목표(분, 0 이면 목표 없음). 독서 잔디의 진하기 */
     var goals: (LocalDate) -> Int = { 30 }
 
-    /** 위젯 제목(달력은 달 이름): 내용 색이 있으면 내용 색 그대로([titleColor]) */
+    /** 위젯 제목(달력은 달 이름) */
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = titleColor(); typeface = Ui.bold; textSize = context.spf(13f) }
     /** 독서 달력의 달 이름 */
-    private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.regular; textSize = context.spf(11f) }
+    private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor(); typeface = Ui.regular; textSize = context.spf(11f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
     private val flameRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Ui.GRAY; this.style = Paint.Style.STROKE; strokeWidth = context.dpf(1.5f); strokeJoin = Paint.Join.ROUND
@@ -1141,10 +1145,12 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private val ringTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = 0xFFF2F2F2.toInt() }
     private val ringArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = goalColor(); strokeCap = Paint.Cap.ROUND }
 
-    // 목표 링 · 위젯 제목은 강조: 내용 색이 있으면 검정으로 그려 내용 색 그대로([WidgetInk] 에서 검정은 내용 색 100%)
+    // 목표 링 · 제목은 내용 색이 있으면 검정으로 그려 내용 색 그대로([WidgetInk] 에서 검정은 내용 색 100%).
+    // 회색 보조 글자(달 이름 · 요일)는 흑백 테마만 그렇게, 컬러 테마는 단계로([ContentWidget] 와 같은 규칙)
     private fun goalColor() = if (ink != null) Ui.BLACK else Palette.current.goal
     private fun titleColor() = if (ink != null) Ui.BLACK else Ui.GRAY
-    override fun onInkChanged() { ringArc.color = goalColor(); label.color = titleColor() }
+    private fun textColor() = if (ink != null && !Palette.current.color) Ui.BLACK else Ui.GRAY
+    override fun onInkChanged() { ringArc.color = goalColor(); label.color = titleColor(); textColor().let { monthText.color = it; weekText.color = it } }
     /** 제목 아래 구분선(자주 쓰는 앱 제목 아래 선과 같은 검정) */
     private val titleLine = Paint().apply { color = Ui.BLACK }
 
@@ -1384,7 +1390,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         if (kind.base == HomeWidget.CAL && drawnDay != null && drawnDay != LocalDate.now()) invalidate()
     }
 
-    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.bold; textAlign = Paint.Align.CENTER }
+    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor(); typeface = Ui.bold; textAlign = Paint.Align.CENTER }
     private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
     private val todayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Ui.bold }
 

@@ -2,6 +2,8 @@
 <resources>
     <!-- 내용 색을 건 뷰에 그 내용 색(WidgetInk)을 적어 둔다(ContentWidget) -->
     <item name="widget_ink" type="id" />
-    <!-- 강조 내용(맨 앞 책 제목 · 위젯 제목과 쪽 표시): 내용 색이 있으면 단계 없이 그 색 그대로(ContentWidget) -->
+    <!-- 제목(맨 앞 책 제목 · 위젯 제목과 쪽 표시): 내용 색이 있으면 컬러 테마도 단계 없이 그 색 그대로(ContentWidget) -->
     <item name="widget_accent" type="id" />
+    <!-- 흑백 테마에서 글자만 그리는 뷰(TextView 가 아닌 것, 맨 앞 책 시간 두 칸): 내용 색이 있으면 단계 없이 그 색 그대로(ContentWidget) -->
+    <item name="widget_text" type="id" />
 </resources>
