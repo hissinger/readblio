@@ -32,7 +32,7 @@ fun Context.chapterText(chapter: String): String = chapterNumber(chapter)?.let {
  */
 class MainTimesView(
     context: Context, private val read: String?, private val readLabel: String, private val end: String?, private val endLabel: String,
-) : View(context) {
+) : View(context), BoldText {
     private val value = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.regular; textSize = context.spf(VALUE_SP) }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.LIGHT_GRAY; typeface = Ui.regular; textSize = context.spf(LABEL_SP) }
     private val valueInk = Rect().also { r -> "0123456789${read.orEmpty()}${end.orEmpty()}".let { value.getTextBounds(it, 0, it.length, r) } }
@@ -41,6 +41,12 @@ class MainTimesView(
     private val ink = Rect()
     private val valueBase get() = -valueInk.top.toFloat()
     private val labelBase get() = valueBase + valueInk.bottom + gap - labelInk.top
+
+    override fun bold(px: Float) {
+        WidgetInk.boldText(value, px)
+        WidgetInk.boldText(label, px)
+        invalidate()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.ceil((labelBase + labelInk.bottom).toDouble()).toInt())
