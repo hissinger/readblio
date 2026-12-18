@@ -84,6 +84,11 @@ class HomePrefs(context: Context) {
         get() = percent(sp, KEY_TEXT_SCALE, TEXT_SCALES)
         set(v) = sp.edit().putInt(KEY_TEXT_SCALE, v).apply()
 
+    /** 앱 글꼴(설정 › 화면 › 글자 · 간격 › 글꼴): 넣은 글꼴의 id([Fonts]), null 이면 기기 글꼴 */
+    var appFont: String?
+        get() = sp.getString(KEY_APP_FONT, null)
+        set(v) = sp.edit().putString(KEY_APP_FONT, v).apply()
+
     /** 줄 간격(%): [ROW_SCALES] 중 하나. 목록·메뉴 줄 높이에 곱한다([Ui.rowScale]). */
     var rowScalePercent: Int
         get() = percent(sp, KEY_ROW_SCALE, ROW_SCALES)
@@ -429,6 +434,7 @@ class HomePrefs(context: Context) {
         private const val KEY_FAV_GRID = "fav_grid"
         private const val KEY_TEXT_SCALE = "text_scale"
         private const val KEY_ROW_SCALE = "row_scale"
+        private const val KEY_APP_FONT = "app_font"
         private const val KEY_THEME = "theme"
         private val DRAFT_KEYS = listOf("edit_draft", "edit_draft_port", "edit_draft_land", "edit_draft_styles", "edit_draft_styles_land", "edit_draft_status",
             "edit_draft_fav_grid", "edit_draft_fav_columns", "edit_draft_fav_names", "edit_draft_selected", "edit_draft_sizing")
@@ -453,6 +459,8 @@ class HomePrefs(context: Context) {
         /** 화면을 만들기 전에(attachBaseContext) 글자 크기·줄 간격을 정하려고 쓴다. */
         fun textScalePercent(context: Context) = percent(prefs(context), KEY_TEXT_SCALE, TEXT_SCALES)
         fun rowScalePercent(context: Context) = percent(prefs(context), KEY_ROW_SCALE, ROW_SCALES)
+        /** 화면을 만들기 전에(attachBaseContext) 앱 글꼴을 정하려고 쓴다 */
+        fun appFont(context: Context): String? = prefs(context).getString(KEY_APP_FONT, null)
 
         /** 화면을 만들기 전에(attachBaseContext) 색을 정하려고 쓴다. */
         fun palette(context: Context) = palette(prefs(context))

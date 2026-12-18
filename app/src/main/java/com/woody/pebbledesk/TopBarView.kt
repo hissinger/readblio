@@ -234,8 +234,10 @@ class TopBarView(context: Context) : View(context) {
      * 높이는 위젯이 정하고 시계와 상태 줄 두 줄 묶음을 그 가운데에 둔다(위젯 내용은 가운데, 2026-12-17 사용자 결정). 들지 않으면 상태 줄을 빼고 시계만.
      * 로고는 시계가 오른쪽일 때만(왼쪽 자리가 빌 때) 그린다.
      */
-    fun asWidget(clockScale: Int, clockAlign: Int, statusScale: Int, statusAlign: Int) {
+    fun asWidget(clockScale: Int, clockAlign: Int, statusScale: Int, statusAlign: Int, clockFace: android.graphics.Typeface? = null) {
         widget = true
+        // 시계 글꼴(위젯에서 고른 것, 없으면 앱 글꼴)
+        clockPaint.typeface = clockFace ?: Ui.regular
         this.clockAlign = clockAlign
         this.statusAlign = statusAlign
         clockPaint.textSize = context.spf(CLOCK_SP) * clockScale / 100f

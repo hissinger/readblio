@@ -891,4 +891,21 @@
     <string name="day_manual_book">직접 추가한 책</string>
     <string name="day_new_book">+ 새 책 (제목·저자만)</string>
     <string name="day_new_book_desc">종이책도 넣을 수 있습니다. 넣으면 읽고 있는 책에도 들어갑니다.</string>
+    <!-- 글꼴(Fonts) -->
+    <string name="font">글꼴</string>
+    <string name="font_device">기기 글꼴</string>
+    <string name="font_app">앱 글꼴</string>
+    <string name="font_add_files">+ 글꼴 파일</string>
+    <string name="font_add_folder">+ 폴더째</string>
+    <string name="font_hint">TTF · OTF · TTC 파일을 앱에 복사해 둡니다. 길게 누르면 뺍니다</string>
+    <string name="font_remove">빼기</string>
+    <string name="font_remove_hint">이 글꼴을 쓰던 곳은 앱 글꼴 · 기기 글꼴로 돌아갑니다</string>
+    <string name="font_added">글꼴 %d개를 넣었습니다</string>
+    <string name="font_none_added">넣은 글꼴이 없습니다</string>
+    <string name="font_duplicate">이미 있는 파일 %d개</string>
+    <string name="font_failed">넣지 못한 파일: %s</string>
+    <string name="font_pick_failed">파일을 고를 수 없습니다</string>
+    <string name="font_clock">시계 글꼴</string>
+    <string name="font_quote">문구 글꼴</string>
+    <string name="font_note">출처 글꼴</string>
 </resources>

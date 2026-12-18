@@ -51,6 +51,7 @@ class IconPickActivity : EinkActivity() {
 
         // 찾기 줄: 표지 찾기와 같은 모양(박스 없이 아래 굵은 선)
         input = EditText(this).apply {
+            typeface = Ui.regular
             hint = getString(R.string.icon_search_hint)
             setSp(24f)
             setTextColor(Ui.BLACK)

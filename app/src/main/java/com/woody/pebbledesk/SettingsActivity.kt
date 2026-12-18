@@ -33,6 +33,8 @@ class SettingsActivity : EinkActivity() {
     private var announceLatest = false
     /** 바뀐 점·설치·받는 중 창 */
     private val updates = UpdateSheets(this)
+    /** 앱 글꼴 목록 메뉴(글자 · 간격 › 글꼴) */
+    private val fontMenu = FontMenu(this, PICK_FONT_FILES, PICK_FONT_FOLDER)
     /** 자동 추가 안내·앱 안내의 쪽들(그 화면에서만) */
     private lateinit var guide: PagedBlocks
     /**
@@ -237,7 +239,9 @@ class SettingsActivity : EinkActivity() {
     private fun renderDisplay() {
         list.removeAllViews()
         // 글자 크기·줄 간격은 한 화면에서 슬라이더로 보며 고른다.
-        row(getString(R.string.text_spacing), "${prefs.textScalePercent}% · ${prefs.rowScalePercent}%", next = true) { open(PAGE_TEXT) }
+        // 앱 글꼴을 넣은 글꼴로 바꿨으면 그 이름도(기기 글꼴이면 전과 같다)
+        val font = Fonts.name(this, prefs.appFont)
+        row(getString(R.string.text_spacing), listOfNotNull("${prefs.textScalePercent}% · ${prefs.rowScalePercent}%", font).joinToString(" · "), next = true) { open(PAGE_TEXT) }
         // 색: 흑백 / 컬러 테마. 줄마다 그 테마의 색 칸(색면 · 제목 색). 바꾸면 이 화면부터 다시 만든다(색은 화면을 만들 때 정해진다).
         val themes = Palette.entries
         row(getString(R.string.color), getString(prefs.palette.label), next = true) {
@@ -471,11 +475,22 @@ class SettingsActivity : EinkActivity() {
         slider(R.string.line_spacing, HomePrefs.ROW_SCALES, prefs.rowScalePercent) {
             prefs.rowScalePercent = it; Ui.rowScale = it / 100f
         }
+        // 앱 글꼴: 고르면 이 화면을 새 글꼴로 다시 만든다(미리 보기도 그 글꼴로, 다른 화면은 돌아갈 때 EinkActivity 가 다시 만든다)
+        col.addView(View(this), lp(MATCH, dp(10)))
+        col.addView(hline(1, Ui.DIVIDER))
+        row(getString(R.string.font), Fonts.name(this, prefs.appFont) ?: getString(R.string.font_device), next = true, last = true) { showFonts() }
         col = right
         section(getString(R.string.preview))
         col.addView(hline(1))
         col.addView(preview)
         showPreview()
+    }
+
+    /** 앱 글꼴 목록([FontMenu]): 고르면 저장하고 이 화면을 새 글꼴로 다시 만든다 */
+    private fun showFonts() {
+        fontMenu.show(getString(R.string.font), prefs.appFont, follow = null, back = {}) { id ->
+            if (id != prefs.appFont) { prefs.appFont = id; recreate() }
+        }
     }
 
     /**
@@ -538,6 +553,7 @@ class SettingsActivity : EinkActivity() {
      */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (fontMenu.onResult(requestCode, resultCode, data)) return
         if (requestCode == PICK_ART_OVERLAY || requestCode == PICK_ART_FOLDER) return onScreenArtResult(requestCode, resultCode, data)
         if (requestCode == PICK_LOCK_COVER) return onLockCoverResult(resultCode, data)
         if (requestCode != PICK_WALLPAPER) return
@@ -940,6 +956,8 @@ class SettingsActivity : EinkActivity() {
         private const val PICK_ART_OVERLAY = 2
         private const val PICK_ART_FOLDER = 3
         private const val PICK_LOCK_COVER = 4
+        private const val PICK_FONT_FILES = 5
+        private const val PICK_FONT_FOLDER = 6
         /** 새로 만들 때 처음 이름(KOReader 의 기본 `cover.jpg` 와 같게) */
         private const val LOCK_COVER_NAME = "cover.jpg"
         /** 잠금 화면 묶음 설명의 최대 줄 수 */

@@ -128,10 +128,26 @@ object Ui {
         colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
     }
 
-    val heavy: Typeface = Typeface.create(Typeface.DEFAULT, 800, false)
-    val bold: Typeface = Typeface.create(Typeface.DEFAULT, 700, false)
-    val medium: Typeface = Typeface.create(Typeface.DEFAULT, 500, false)
-    val regular: Typeface = Typeface.create(Typeface.DEFAULT, 400, false)
+    /**
+     * 앱 글자의 네 굵기. 바탕 글꼴은 설정 › 화면 › 글자 · 간격 › 글꼴([HomePrefs.appFont], 처음은 기기 글꼴)이고 화면이 앞에 올 때마다 그 화면의 글꼴로
+     * 맞춘다([EinkActivity], 진단 화면은 기기 글꼴). 그 굵기가 없는 글꼴은 안드로이드가 두껍게 그린다
+     */
+    var heavy: Typeface = Typeface.create(Typeface.DEFAULT, 800, false); private set
+    var bold: Typeface = Typeface.create(Typeface.DEFAULT, 700, false); private set
+    var medium: Typeface = Typeface.create(Typeface.DEFAULT, 500, false); private set
+    var regular: Typeface = Typeface.create(Typeface.DEFAULT, 400, false); private set
+    private var base: Typeface = Typeface.DEFAULT
+
+    /** 앱 글꼴을 [face] 로(null 이면 기기 글꼴). 같으면 아무것도 하지 않는다 */
+    fun setFont(face: Typeface?) {
+        val b = face ?: Typeface.DEFAULT
+        if (b === base) return
+        base = b
+        heavy = Typeface.create(b, 800, false)
+        bold = Typeface.create(b, 700, false)
+        medium = Typeface.create(b, 500, false)
+        regular = Typeface.create(b, 400, false)
+    }
 }
 
 /**

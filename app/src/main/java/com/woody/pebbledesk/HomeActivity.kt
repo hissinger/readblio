@@ -811,7 +811,9 @@ class HomeActivity : EinkActivity() {
         // 보이는 글자로 비교한다(몇 초 더 읽어 분이 그대로면 다시 그리지 않게). 서재 모양은 맨 앞 책 글자 칸이 없다
         mainExtras = books.firstOrNull()?.takeIf { homeStyle != HomeStyle.LIBRARY }?.let(::mainExtras) ?: MainExtras()
         val heroState = listOf(books, reading, icons, packs, ownIcons[reading?.key], heroHeight, heroWidth, watching, status, covers, mainExtras, short, homeStyle, prefs.oneBookBig, wall != null,
-            custom, savedFrames, savedStyles, photoStamps(), Palette.current, grid)
+            custom, savedFrames, savedStyles, photoStamps(), Palette.current, grid,
+            // 넣은 글꼴(설정에서 뺀 글꼴을 쓰던 시계 · 문구 위젯을 앱 글꼴로 다시 그리게, 새로 넣은 것은 상관없지만 같이 센다)
+            if (custom) Fonts.list(this).map { it.id } else null)
         // 아이콘이 바뀌었을 수 있는 앱(그사이 업데이트된 앱)이 보이는 자리만 다시 그린다(다른 앱 업데이트로 홈 전체가 깜빡이지 않게).
         if (adoptHero) { adoptHero = false; shownHero = heroState }
         if (reading?.pkg in changedPkgs || heroState != shownHero) {
@@ -1239,7 +1241,7 @@ class HomeActivity : EinkActivity() {
             setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
         }
         fun topWidgetView(w: HomeWidget, st: WidgetStyle) = TopBarView(this).apply {
-            asWidget(st.clockScale, st.clockAlign, st.statusScale, st.statusAlign)
+            asWidget(st.clockScale, st.clockAlign, st.statusScale, st.statusAlign, Fonts.typeface(this@HomeActivity, st.clockFont))
             use24Hour = prefs.clock24h
             dateStyle = prefs.dateStyle
             update(DeviceStatus.read(this@HomeActivity, lostWifi))
@@ -1799,6 +1801,9 @@ class HomeActivity : EinkActivity() {
         }
     }
 
+    /** 시계 · 문구 위젯의 글꼴 목록 메뉴([FontMenu], 글꼴 넣기 결과는 [onActivityResult]) */
+    private val fontMenu = FontMenu(this, PICK_FONT_FILES, PICK_FONT_FOLDER)
+
     /** 사진을 고르는 사진 위젯([pickPhoto] → [onActivityResult]) */
     private var pickPhotoFor: HomeWidget = HomeWidget.PHOTO
     /** 사진을 고르기 시작한 방향(고르는 동안 기기를 돌려도 그 방향의 위젯에 넣는다. 셋 다 [onSaveInstanceState] 에 남긴다) */
@@ -1826,6 +1831,7 @@ class HomeActivity : EinkActivity() {
     @Deprecated("사진 고르기 결과")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (fontMenu.onResult(requestCode, resultCode, data)) return
         if (requestCode != PICK_PHOTO && requestCode != PICK_BG) return
         val uri = PickImage.uri(data) ?: return
         val bgFor = pickBgFor.takeIf { requestCode == PICK_BG }
@@ -1982,6 +1988,17 @@ class HomeActivity : EinkActivity() {
                 if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
             }
             val back = { styleSheet(w, before, beforeFrame, beforeFav) }
+            /**
+             * 글꼴 줄(시계 · 문구 글 · 출처): 지금 글꼴 이름(처음은 `앱 글꼴`), 누르면 글꼴 목록([FontMenu], 맨 위 `앱 글꼴` 줄에 지금 앱 글꼴 이름). 고르거나 닫으면 이 메뉴로
+             */
+            fun fontRow(title: Int, font: (WidgetStyle) -> String?, with: (WidgetStyle, String?) -> WidgetStyle) {
+                val id = font(now())
+                val name = if (id == Fonts.DEVICE) getString(R.string.font_device) else Fonts.name(this, id) ?: getString(R.string.font_app)
+                own.item(getString(R.string.font), right = name) {
+                    val app = Fonts.name(this, prefs.appFont) ?: getString(R.string.font_device)
+                    fontMenu.show(getString(title), font(now()), follow = app, back = back) { v -> set(with(now(), v)); back() }
+                }
+            }
             /** 색: 흑백 테마는 진하기 `− 100% +`, 컬러 테마는 색 고르기 */
             fun colorOf(color: (WidgetStyle) -> Int?, default: Int, withColor: (WidgetStyle, Int?) -> WidgetStyle) {
                 if (Palette.current.color) {
@@ -2045,10 +2062,12 @@ class HomeActivity : EinkActivity() {
                 own.item(getString(R.string.widget_align), right = alignName(), stay = ::alignName) {
                     set(now().copy(textAlign = (now().textAlign + 1) % 3))
                 }
+                fontRow(R.string.font_quote, { it.textFont }) { v, f -> v.copy(textFont = f) }
                 own.item(getString(R.string.widget_quote_text), right = short(now().note), heading = getString(R.string.widget_quote_note)) {
                     Sheet(this).header(getString(R.string.widget_quote_note)).input(now().note, allowEmpty = true) { t -> set(now().copy(note = t)); back() }.onBack(back).show()
                 }
                 sizeAndColor({ it.noteScale }, { v, x -> v.copy(noteScale = x) }, { it.noteColor }, Ui.GRAY) { v, c -> v.copy(noteColor = c) }
+                fontRow(R.string.font_note, { it.noteFont }) { v, f -> v.copy(noteFont = f) }
             }
             if (w.base == HomeWidget.TOP) {
                 // 시계 · 상태 줄마다 크기(− 100% +, 10% 씩 50 ~ 200%) · 정렬(누를 때마다 왼쪽 → 가운데 → 오른쪽)
@@ -2069,6 +2088,8 @@ class HomeActivity : EinkActivity() {
                     }
                 }
                 part(R.string.widget_clock, { it.clockScale }, { it.clockAlign }) { v, sc, al -> v.copy(clockScale = sc, clockAlign = al) }
+                // 시계만 글꼴을 따로(상태 줄은 앱 글꼴, 2026-12-18 사용자 결정)
+                fontRow(R.string.font_clock, { it.clockFont }) { v, f -> v.copy(clockFont = f) }
                 part(R.string.widget_status_line, { it.statusScale }, { it.statusAlign }) { v, sc, al -> v.copy(statusScale = sc, statusAlign = al) }
             }
             if (w.base == HomeWidget.STREAK) {
@@ -2803,6 +2824,8 @@ class HomeActivity : EinkActivity() {
         /** 사진 위젯의 사진 고르기 */
         private const val PICK_PHOTO = 41
         private const val PICK_BG = 42
+        private const val PICK_FONT_FILES = 43
+        private const val PICK_FONT_FOLDER = 44
         private const val STATE_PICK_PHOTO = "pick_photo"
         private const val STATE_PICK_BG = "pick_bg"
         private const val STATE_PICK_LAND = "pick_land"

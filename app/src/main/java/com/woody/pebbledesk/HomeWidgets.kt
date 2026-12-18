@@ -544,6 +544,11 @@ data class WidgetStyle(
      */
     val text: String = "", val textScale: Int = 100, val textAlign: Int = ALIGN_CENTER, val textColor: Int? = null,
     val note: String = "", val noteScale: Int = 100, val noteColor: Int? = null,
+    /**
+     * 글꼴(설정 › 화면 › 글자 · 간격 › 글꼴로 넣은 글꼴의 id, [Fonts.DEVICE] 는 기기 글꼴, null 이면 앱 글꼴): 상단 위젯의 시계 · 문구 위젯의 글 · 출처.
+     * 뺀 글꼴이면 앱 글꼴로 그린다
+     */
+    val clockFont: String? = null, val textFont: String? = null, val noteFont: String? = null,
     /** 숫자 통계 위젯이 보이는 통계([NumberStat] 순번) */
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
@@ -655,6 +660,10 @@ object WidgetStyles {
                 t.startsWith("zu") -> t.drop(2).toIntOrNull()?.let { st = st.copy(noteScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
                 t.startsWith("zv") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(textColor = it) }
                 t.startsWith("zw") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(noteColor = it) }
+                // 글꼴: zf 시계 · zg 문구 글 · zh 출처(넣은 글꼴 id `<파일>#<순번>` 이나 `device`, 구분자가 없는 글자)
+                t.startsWith("zf") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(clockFont = it) }
+                t.startsWith("zg") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(textFont = it) }
+                t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
                 // 숫자 통계: e 통계 순번
                 t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
                 t == "i" -> st = st.copy(image = true)
@@ -711,6 +720,7 @@ object WidgetStyles {
             st.note.takeIf { it.isNotEmpty() }?.let { "u" + encode(it) },
             "zu${st.noteScale}".takeIf { st.noteScale != 100 }, st.noteColor?.let { "zw" + WidgetStyle.hex(it) },
             "e${st.stat}".takeIf { st.stat != 0 },
+            st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
         ).joinToString(",")
     }
 }
@@ -783,9 +793,12 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
  * 칸에 들지 않으면 출처는 그대로 두고 글을 드는 줄까지만 그려 마지막 줄 끝을 `…` 로(크기를 저절로 줄이지 않는다). 글이 없으면 회색 `문구를 적어 주세요`.
  */
 class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
-    private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = context.spf(TEXT_SP * style.textScale / 100f) }
+    // 글 · 출처마다 고른 글꼴(없으면 · 뺀 글꼴이면 앱 글꼴)
+    private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = context.spf(TEXT_SP * style.textScale / 100f); typeface = Fonts.typeface(context, style.textFont) ?: Ui.regular
+    }
     private val notePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk()
+        textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk(); typeface = Fonts.typeface(context, style.noteFont) ?: Ui.regular
     }
 
     override fun drawContent(canvas: Canvas, w: Int, h: Int) {
@@ -940,7 +953,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
 
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.bold; textSize = context.spf(13f) }
     /** 독서 달력의 달 이름 */
-    private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textSize = context.spf(11f) }
+    private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.regular; textSize = context.spf(11f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
     private val flameRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Ui.GRAY; this.style = Paint.Style.STROKE; strokeWidth = context.dpf(1.5f); strokeJoin = Paint.Join.ROUND
@@ -1179,8 +1192,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         if (kind.base == HomeWidget.CAL && drawnDay != null && drawnDay != LocalDate.now()) invalidate()
     }
 
-    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textAlign = Paint.Align.CENTER }
-    private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; textAlign = Paint.Align.CENTER }
+    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
+    private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
     private val todayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Ui.bold }
 
     /**
