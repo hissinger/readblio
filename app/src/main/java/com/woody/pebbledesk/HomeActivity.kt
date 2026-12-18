@@ -955,6 +955,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         layoutParams = lp(MATCH, dp(topDp) + baseH + dp(8))
         gravity = Gravity.BOTTOM
         setPadding(dp(Ui.MARGIN), 0, dp(Ui.MARGIN), dp(8))
+        setTag(R.id.widget_accent, true)
     }
 
     /**
@@ -976,6 +977,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         val page = text("", 13f, Ui.bold, Ui.GRAY).apply {
             gravity = Gravity.BOTTOM
             setPadding(dp(24), 0, dp(Ui.MARGIN), dp(8))
+            setTag(R.id.widget_accent, true)
             pagesClick(rows)
         }
         val header = hbox().apply {
@@ -2208,17 +2210,23 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             colorSheet(R.string.widget_ink, now().ink, R.string.widget_ink_auto, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(now().copy(ink = v)) }
         }
         // 흑백 테마의 `내용` 묶음은 색 대신 밝기 `−  자동  +`(10% 씩, 0% 검정 ~ 100% 흰색, 배경과 상관없이): 내용 색을 그 회색으로.
-        // 자동(배경에서 대비가 큰 검정 · 흰색)에서 시작하고 자동 값에 오면 다시 `자동`. 어두우면 사용자가 바꾼다(2026-12-18 사용자 결정)
+        // `자동`(배경에서 대비가 큰 검정 · 흰색, 배경을 따라간다)은 0% 아래 한 칸: 자동 → 0% → … → 100%, 0% 에서 `−` 면 다시 자동.
+        // 자동 값과 같은 숫자도 숫자로 둔다(늘 100% · 늘 0% 를 고를 수 있게). 어두우면 사용자가 바꾼다(2026-12-18 사용자 결정)
         if (!Palette.current.color) {
-            // 자동 값은 지금 위젯이 잰 배경(홈 배경 사진 · 위젯 배경 사진)으로
-            fun bright(c: Int) = 100 - WidgetStyle.grayPct(c)
-            fun autoNow() = bright((customBoxes[w] as? WidgetBox).let { b -> now().autoInk(b?.inkUnder ?: Color.WHITE, b?.inkPhoto) })
-            fun brightNow() = now().ink?.let(::bright) ?: autoNow()
+            fun brightNow() = now().ink?.let { 100 - WidgetStyle.grayPct(it) }
+            // 다음 10% 칸(컬러 테마에서 고른 색은 92% 처럼 칸 사이일 수 있어 가까운 칸으로)
+            fun next(b: Int, d: Int) = if (d > 0) (b / INK_BRIGHT_STEP + 1) * INK_BRIGHT_STEP else ((b + INK_BRIGHT_STEP - 1) / INK_BRIGHT_STEP - 1) * INK_BRIGHT_STEP
             sheet.stepper(getString(R.string.widget_ink_brightness), Sheet.Steps(
-                now = { if (now().ink == null) getString(R.string.widget_ink_auto) else "${brightNow()}%" },
-                can = { d -> (brightNow() + d * INK_BRIGHT_STEP) in 0..100 },
-                // 자동 값(검정 0% · 흰색 100%)에 오면 다시 `자동`
-                by = { d -> val v = brightNow() + d * INK_BRIGHT_STEP; set(now().copy(ink = WidgetStyle.gray(100 - v).takeIf { v != autoNow() })) },
+                now = { brightNow()?.let { "$it%" } ?: getString(R.string.widget_ink_auto) },
+                can = { d -> brightNow().let { b -> if (b == null) d > 0 else d < 0 && b == 0 || next(b, d) in 0..100 } },
+                by = { d ->
+                    val b = brightNow()
+                    set(now().copy(ink = when {
+                        b == null -> WidgetStyle.gray(100)
+                        b == 0 && d < 0 -> null
+                        else -> WidgetStyle.gray(100 - next(b, d))
+                    }))
+                },
             ), heading = getString(R.string.widget_ink_section))
         }
         listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(

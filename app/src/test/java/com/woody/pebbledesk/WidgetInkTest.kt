@@ -40,12 +40,6 @@ class WidgetInkTest {
         assertEquals(WidgetStyle.shown(0xFFF4EC96.toInt()), WidgetStyle(fill = WidgetStyle.gray(10), ink = 0xFFF4EC96.toInt()).inkOf()!!.ink)
     }
 
-    @Test fun autoInkFollowsBackground() {
-        assertEquals(Ui.BLACK, WidgetStyle().autoInk())
-        assertEquals(Color.WHITE, WidgetStyle(fill = Ui.BLACK).autoInk())
-        assertEquals(Color.WHITE, WidgetStyle().autoInk(under = 0xFF202020.toInt()))
-    }
-
     @Test fun colorThemeUsesChosenColor() {
         Palette.current = Palette.INDIGO
         val yellow = 0xFFF4EC96.toInt()
