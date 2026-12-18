@@ -849,7 +849,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 lines.mapIndexed { i, line ->
                     {
                         val per = maxOf(1, favRows.perPage)
-                        gridRow(line, i % per, per, lastAlone = i == lines.lastIndex && i % per == 0)
+                        gridRow(line, i % per, per)
                     }
                 }
             }
@@ -881,40 +881,27 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
 
     /**
      * 격자 한 줄([pos]: 한 쪽 [per] 줄 중 몇째 줄): 아이콘(흑백, 컬러 [Palette] 면 원래 색) 아래 이름 한 줄. 칸 수는 [gridColumns].
-     * 줄들이 한 묶음으로 보이게 바깥(위 선 → 첫 줄, 끝 줄 → 하단 선)은 [GRID_OUTER_DP], 줄 사이는 [GRID_INNER_DP] 로 좁게 둔다.
-     * 줄 높이(목록 높이를 줄 수로 나눈 값)에서 여백·이름 한 줄을 뺀 만큼 아이콘을 키우고(최대 [GRID_ICON_MAX_DP]), 그래도 남는 높이는 바깥으로 보낸다
-     * (첫 줄은 아래에, 끝 줄은 위에, 가운데 줄(가로 화면)은 가운데에 붙인다). 한 줄뿐인 쪽([lastAlone])은 첫 줄 모양으로 위에 붙인다.
+     * 줄 높이(목록 높이를 줄 수로 나눈 값)에서 여백([GRID_OUTER_DP] · [GRID_INNER_DP])·이름 한 줄을 뺀 만큼 아이콘을 키운다(최대 [GRID_ICON_MAX_DP]).
      * 칸이 좁으면(5·6칸) 아이콘을 칸 폭의 [GRID_ICON_WIDTH_RATIO] 까지 줄인다(이름 한 줄과 어울리게, 이름은 길면 `…`).
-     * 이름을 끄면([gridNames]) 아이콘 크기는 이름이 있을 때의 높이로 정한 그대로 두고(칸 폭에는 들게), 줄 높이도 그대로(구역 높이가 변하지 않는다) 두고,
-     * 구역(제목 선 아래 ~ 하단 선)의 위 여백·줄 사이·아래 여백을 모두 같게 한다: 남는 높이를 (줄 수 + 1)로 나눈 [namelessGap].
-     * 몇째 줄이든 그 줄 칸 안에서 아이콘 위 여백은 gap × (줄 수 − 몇째) ÷ 줄 수(한 줄이면 가운데). 한 줄만 남은 쪽은 첫 줄 자리.
+     * 이름을 끄면([gridNames]) 아이콘 크기는 이름이 있을 때의 높이로 정한 그대로 두고(칸 폭에는 들게), 줄 높이도 그대로 둔다(구역 높이가 변하지 않는다).
+     * 줄 자리: 첫 줄은 제목 선 아래 [SHELF_CELL_TOP_DP], 줄 사이는 이름이 있으면 [GRID_INNER_DP] · 없으면 줄 사이와 아래 여백을 같게, 남는 높이는 맨 아래로
+     * (2026-12-18 사용자 결정: 위젯마다 선 아래 간격을 같게. 그 전은 남는 높이를 바깥으로, 이름 없으면 위 · 사이 · 아래 같게). 한 줄뿐인 쪽은 첫 줄 자리.
      * 격자에서는 '앱 아이콘' 설정과 상관없이 아이콘을 그린다.
      */
-    private fun gridRow(line: List<AppEntry>, pos: Int, per: Int, lastAlone: Boolean): View = hbox().apply {
+    private fun gridRow(line: List<AppEntry>, pos: Int, per: Int): View = hbox().apply {
         // 함께 읽는 책 줄과 같은 칸(좌우 여백 + 칸 사이 간격)으로 나누고, 칸마다 아이콘과 이름을 가운데에 맞춘다.
         val first = pos == 0
         val last = pos == per - 1
-        val inner = GRID_INNER_DP / 2
         // 이름은 한 줄(길면 `…`)이라 글자를 키워도 이름 칸은 한 줄만큼만 커진다. 남는 높이를 아이콘에 준다.
         val labelH = text("가", 13f).run { measure(0, 0); measuredHeight }
         // 한 쪽이 한 줄이면(격자 1줄) 위아래 모두 바깥 여백
-        val pads = if (first && last) 2 * GRID_OUTER_DP else GRID_OUTER_DP + inner
+        val pads = if (first && last) 2 * GRID_OUTER_DP else GRID_OUTER_DP + GRID_INNER_DP / 2
         // 줄이 여백·이름·가장 작은 아이콘보다 낮으면(직접 모양에서 위젯을 낮춤) 여백을 먼저 줄이고, 그래도 모자라면 아이콘을
         // [GRID_ICON_TINY_DP] 까지 줄인다(자동 크기는 위젯 높이를 따라 작아진다, 2026-12-18 사용자 지적)
         val room = favRows.rowHeightPx - labelH
         val padPx = dp(pads + GRID_LABEL_GAP_DP)
         val shrink = if (gridNames && room - padPx < dp(GRID_ICON_MIN_DP)) ((room - dp(GRID_ICON_MIN_DP)).coerceAtLeast(0).toFloat() / padPx).coerceAtMost(1f) else 1f
         fun shrunk(v: Int) = Math.round(dp(v) * shrink)
-        // 이름이 있으면 줄 묶음 모양으로 붙이고 여백을 둔다(이름이 없으면 아이콘 크기를 정한 뒤 아래에서 정한다)
-        if (gridNames) {
-            gravity = when {
-                first && last -> Gravity.CENTER_VERTICAL
-                first && !lastAlone -> Gravity.BOTTOM
-                first || last -> Gravity.TOP
-                else -> Gravity.CENTER_VERTICAL
-            }
-            setPadding(dp(Ui.MARGIN), shrunk(if (first) GRID_OUTER_DP else inner), dp(Ui.MARGIN), shrunk(if (last) GRID_OUTER_DP else inner))
-        }
         val byHeight = (room - Math.round(padPx * shrink)).coerceIn(dp(if (gridNames) GRID_ICON_TINY_DP else GRID_ICON_MIN_DP), dp(GRID_ICON_MAX_DP))
         // 칸 폭(좌우 여백·칸 사이 간격을 뺀 폭을 칸 수로)
         val rowWidth = favRows.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
@@ -924,11 +911,17 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             else if (gridNames) minOf(byHeight, maxOf(dp(32), (cell * GRID_ICON_WIDTH_RATIO).toInt()))
             // 이름 없는 칸은 위젯이 아주 좁으면(직접 모양 50dp) 0 이하가 된다: 가장 작은 아이콘으로 그리고 칸 밖은 잘린다
             else minOf(byHeight, cell - dp(GRID_ICON_SIDE_DP)).coerceAtLeast(dp(GRID_ICON_MIN_DP))
-        if (!gridNames) {
-            // 이름 없이: 위·줄 사이·아래 여백을 같게(한 줄만 남은 마지막 쪽은 pos 0 이라 앞 쪽 첫 줄 자리)
-            gravity = Gravity.TOP
-            setPadding(dp(Ui.MARGIN), namelessGap(icon, per) * (per - pos) / per, dp(Ui.MARGIN), 0)
-        }
+        // 줄 자리: 첫 줄은 제목 선 아래 [SHELF_CELL_TOP_DP](함께 읽는 책 표지 · 통계 위젯과 같게), 줄 사이는 이름이 있으면 [GRID_INNER_DP],
+        // 이름이 없으면 줄 사이 · 아래 여백을 같게. 남는 높이는 맨 아래로(2026-12-18 사용자 결정: 위젯마다 선 아래 간격을 같게).
+        // 줄 칸 높이는 고정이라, 칸 안에서 내리는 만큼은 위 여백으로, 올리는 만큼은 줄을 위로 옮겨(translationY) 놓는다.
+        // 한 줄만 남은 마지막 쪽은 pos 0 이라 첫 줄 자리
+        val top0 = dp(SHELF_CELL_TOP_DP)
+        val block = if (gridNames) icon + shrunk(GRID_LABEL_GAP_DP) + labelH else icon
+        val between = if (gridNames) shrunk(GRID_INNER_DP) else maxOf(0, (per * favRows.rowHeightPx - top0 - per * icon) / per)
+        val y = top0 + pos * (block + between) - pos * favRows.rowHeightPx
+        gravity = Gravity.TOP
+        setPadding(dp(Ui.MARGIN), maxOf(0, y), dp(Ui.MARGIN), 0)
+        translationY = minOf(0, y).toFloat()
         line.forEachIndexed { i, app ->
             addView(vbox().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -942,9 +935,6 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         // 덜 찬 줄도 칸 폭이 같도록 빈 칸을 채운다.
         repeat(gridColumns - line.size) { addView(View(context), lp(0, 1, 1f).apply { marginStart = dp(GAP_DP) }) }
     }
-
-    /** 이름 없는 격자의 여백(px): 한 쪽 [per] 줄의 높이에서 아이콘 [icon] 줄들을 뺀 높이를 위·줄 사이·아래([per] + 1 곳)에 똑같이 */
-    private fun namelessGap(icon: Int, per: Int) = maxOf(0, per * (favRows.rowHeightPx - icon) / (per + 1))
 
     /**
      * 구역 제목(함께 읽는 책 · 자주 쓰는 앱): 작은 회색 굵은 글자, 아래에 가는 선. 높이는 기준 크기 글자일 때로 고정하고
@@ -2967,7 +2957,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
          * 책 목록: 선 아래 → 첫 줄 표지, 표지 → 제목(표지 그림자 [SHADOW_SMALL_DP]·흐림이 제목에 붙지 않게.
          * 그림자 전에는 6dp), 제목 → 진행률 줄(막대·읽는 화가 줄 칸 가운데라 줄 칸 위 여백이 있어 1dp. 4dp 에서는 막대가 제목에서 떨어져 보였다), 진행률 막대 높이
          */
-        private const val SHELF_CELL_TOP_DP = 12
+        /** 통계 위젯([StatWidget])의 선 아래 내용 시작도 이 값(위젯마다 선 아래 간격을 같게) */
+        const val SHELF_CELL_TOP_DP = 12
         private const val SHELF_TITLE_GAP_DP = 10
         private const val SHELF_STATUS_GAP_DP = 1
         private const val SHELF_BAR_DP = 5

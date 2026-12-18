@@ -36,7 +36,7 @@ enum class HomeWidget(val key: String, val label: Int) {
     PHOTO("photo", R.string.widget_photo),
     /** 상단: 시계와 상태 줄(로고·날짜·배터리·와이파이 등), 기본 모양의 상단과 같은 그림([TopBarView]) */
     TOP("top", R.string.widget_top_name),
-    /** 이달 달력(제목은 `12월`, 요일 줄과 날짜, 오늘은 검정 동그라미). 한 주 시작은 위젯마다([WidgetStyle.weekStart], 2026-12-17 사용자 결정) */
+    /** 이달 달력(제목은 `12월`, 요일 줄과 날짜, 오늘은 검정 둥근 사각). 한 주 시작은 위젯마다([WidgetStyle.weekStart], 2026-12-17 사용자 결정) */
     CAL("cal", R.string.widget_calendar),
     /** 사용자가 적은 문구(여러 줄, 글자 크기·정렬은 위젯마다 [WidgetStyle.text], 2026-12-17 사용자 결정) */
     QUOTE("quote", R.string.widget_quote),
@@ -111,8 +111,8 @@ enum class HomeWidget(val key: String, val label: Int) {
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
     val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL }
 
-    /** 처음에 제목 아래 구분선이 있는 위젯(기본 모양과 같게) */
-    val lineByDefault: Boolean get() = this == ALSO || this == FAV
+    /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정) */
+    val lineByDefault: Boolean get() = hasTitle
 }
 
 /** 위젯 자리(dp): 위젯 칸(상단·하단 줄 사이) 왼쪽 위에서 [x]·[y], 크기 [w]·[h] */
@@ -1241,7 +1241,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private fun drawStat(canvas: Canvas) {
         val w = cw - 2 * px
         val s = summary
-        // 달력은 제목 자리에 이달 이름(`12월`)
+        // 달력은 제목 자리에 이달 이름(`12월`). 켬·끔·구분선은 다른 위젯과 같다
         val name = if (kind.base == HomeWidget.CAL) monthName(LocalDate.now()) else context.getString(kind.label)
         // 낮으면 이름 한 줄만(통계 위젯에 값은 없다: 최근 7일은 이레만 보여 연속일을 넣지 않고 이번 주 위젯은 없앴다, 2026-12-17 사용자 결정)
         if (ch < context.dp(TWO_LINE_DP)) {
@@ -1249,23 +1249,29 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
             return
         }
         val pad = context.dpf(6)
-        val top = pad - label.ascent()
+        // 기준선은 정수 픽셀에(홈 뷰의 구역 제목처럼)
+        val top = Math.round(pad - label.ascent()).toFloat()
         // 제목을 끄면 제목 줄(이름·구분선)을 통째로 빼고 내용을 위로
         val titled = style.title
         if (titled) canvas.drawText(name, px, top, label)
-        // 제목 아래 구분선(기본 설정, 처음은 없음): 자주 쓰는 앱 제목의 선과 같게 글자 아래 8dp 에 검정 1dp. 아래 내용은 선 밑부터([head])
+        // 제목 아래 구분선(기본 설정, 처음은 있음): 자주 쓰는 앱 제목의 선과 같게 글자 아래 8dp 에 검정 1dp.
+        // 홈 뷰를 담는 위젯(함께 읽는 책 · 자주 쓰는 앱)처럼 선과 내용 시작을 정수 픽셀에 둔다(소수 자리면 선이 두 픽셀에 걸쳐 굵게 보였다, 2026-12-18)
         val line = style.showLine(kind.lineByDefault)
         var head = if (titled) top + label.descent() else pad
         if (line) {
-            if (titled) head += context.dpf(8)
-            canvas.drawRect(px, head, cw - px, head + context.dpf(1), titleLine)
-            head += context.dpf(1)
+            // 홈 뷰의 구역 제목(TextView)처럼 글꼴의 descent 아래 8dp
+            val y = if (titled) top.toInt() + label.fontMetricsInt.descent + context.dp(8) else Math.round(head)
+            val thick = context.dp(1).coerceAtLeast(1)
+            canvas.drawRect(px, y.toFloat(), cw - px, (y + thick).toFloat(), titleLine)
+            head = (y + thick).toFloat()
         }
+        // 내용 시작: 선 아래는 함께 읽는 책 표지와 같게 [HomeActivity.SHELF_CELL_TOP_DP], 선이 없으면 6dp
+        val body = Math.round(head).toFloat() + context.dp(if (line) HomeActivity.SHELF_CELL_TOP_DP else 6)
         when (kind.base) {
             HomeWidget.STREAK -> {
                 // 칸 가득 지난 7일 불꽃(오늘이 맨 오른쪽, 세로면 맨 아래. 연속일 값은 없다):
                 // 5분 이상 읽은 날은 채운 불꽃, 아니면 회색 테두리 불꽃. 불꽃은 남은 높이·폭에 드는 만큼 크게([FLAME_DP] 까지)
-                val areaTop = head + context.dpf(6)
+                val areaTop = body
                 val areaBottom = ch - context.dpf(6)
                 // 남은 칸이 폭보다 높으면 세로: 위에서 아래로(오늘이 맨 아래), 고양이 발바닥은 걸어간 자국처럼 왼쪽·오른쪽 지그재그
                 val vertical = areaBottom - areaTop > w
@@ -1276,8 +1282,9 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
                 val fh = if (vertical) minOf(context.dpf(FLAME_DP), slot * 0.86f, w * (if (paw) 0.5f else 0.9f) / ratio)
                 else minOf(context.dpf(FLAME_DP), areaBottom - areaTop, slot * 0.62f / FLAME_RATIO)
                 if (fh > 0) {
-                    // 제목(·구분선) 아래 남은 칸의 가운데(모든 위젯 공통): 선이 없으면 칸이 위로 넓어져 그만큼 올라간다
-                    val cy = (areaTop + areaBottom) / 2
+                    // 위에 붙인다(가로는 한 줄, 세로는 첫 아이콘이 맨 위 · 끝 아이콘이 맨 아래). 위젯마다 선 아래 간격을 같게, 2026-12-18 사용자 결정
+                    val cy = areaTop + fh / 2
+                    val step = if (vertical) (areaBottom - areaTop - fh) / 6 else 0f
                     val cx = px + w / 2
                     // 지그재그로 가운데에서 비키는 만큼: 두 발바닥 사이가 발바닥 폭의 0.2 배, 폭이 모자라면 가운데로 붙인다
                     val zig = minOf(fh * 0.6f, (w - fh) / 2).coerceAtLeast(0f)
@@ -1286,7 +1293,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
                         val ms = days.getOrNull(i) ?: 0
                         val day = LocalDate.now().minusDays((6 - i).toLong())
                         val x = if (!vertical) px + slot * (i + 0.5f) else if (paw) cx + if (i % 2 == 0) -zig else zig else cx
-                        val y = if (vertical) areaTop + slot * (i + 0.5f) else cy
+                        val y = cy + step * i
                         when (style.mark) {
                             WidgetStyle.MARK_PAW -> drawPaw(canvas, x, y, fh, goalFrac(ms, day))
                             WidgetStyle.MARK_RING -> drawGoalRing(canvas, x, y, fh, ms, day)
@@ -1295,8 +1302,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
                     }
                 }
             }
-            HomeWidget.GRASS -> drawGrass(canvas, s, px, head + context.dpf(6), cw - px, ch - context.dpf(GRASS_BOTTOM_DP))
-            HomeWidget.CAL -> drawMonth(canvas, px, head + context.dpf(6), cw - px, ch - context.dpf(6))
+            HomeWidget.GRASS -> drawGrass(canvas, s, px, body, cw - px, ch - context.dpf(GRASS_BOTTOM_DP))
+            HomeWidget.CAL -> drawMonth(canvas, px, body, cw - px, ch - context.dpf(6))
             else -> Unit
         }
     }
@@ -1330,10 +1337,12 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val history = s?.history ?: emptyList()
         val since = s?.since
         // 칸은 달 이름 줄 아래부터, 남는 높이는 아래로
-        // 달 이름 줄과 칸 묶음을 남은 높이 가운데에(칸이 가장 크기에 막히면 남는 높이를 위아래로)
-        val gridY = gridTop + monthRow + maxOf(0f, (h - monthRow - (7 * cell + 6 * gap)) / 2)
+        // 달 이름 줄과 칸 묶음은 위에 붙이고 남는 높이는 아래로(위젯마다 선 아래 간격이 같게, 2026-12-18 사용자 결정)
+        val gridY = gridTop + monthRow
         val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
         var labelEnd = Float.NEGATIVE_INFINITY
+        // 달 이름 글자의 잉크 윗변이 칸 위([gridTop])에 오게: 열두 달 이름 중 가장 높은 글자 기준(선 아래 간격을 위젯마다 같게)
+        val monthInk = if (monthRow > 0f) inkTop(monthText, (1..12).map { today.withMonth(it).format(monthFmt) }) else 0f
         if (monthRow > 0f) for (c in 0 until cols) {
             // 그 달 1일이 든 열(첫 열은 1일이 없어도 그 달), 앞 이름과 겹치면 건너뛴다
             val top = first.plusDays(c * 7L)
@@ -1341,7 +1350,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
             val label = start.format(monthFmt)
             val x = left + c * (cell + gap)
             if (x < labelEnd) continue
-            canvas.drawText(label, x, gridY - context.dpf(4), monthText)
+            canvas.drawText(label, x, gridTop + monthInk, monthText)
             labelEnd = x + monthText.measureText(label) + context.dpf(6)
         }
         for (c in 0 until cols) for (r in 0 until 7) {
@@ -1381,13 +1390,13 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         if (kind.base == HomeWidget.CAL && drawnDay != null && drawnDay != LocalDate.now()) invalidate()
     }
 
-    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
+    private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; typeface = Ui.bold; textAlign = Paint.Align.CENTER }
     private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
     private val todayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Ui.bold }
 
     /**
-     * 이달 달력([l]..[r] × [t]..[b]): 맨 위 요일 줄(회색), 그 아래 주마다 한 줄(1일이 든 주부터 말일이 든 주까지, 다른 달 날은 비움).
-     * 칸은 남는 높이를 주 수로 나누고, 글자는 칸에 맞추되 [CAL_TEXT_MAX_SP] 까지. 오늘은 검정 동그라미에 흰 글자.
+     * 이달 달력([l]..[r] × [t]..[b]): 맨 위 요일 줄(회색 굵은 글자), 그 아래 주마다 한 줄(1일이 든 주부터 말일이 든 주까지, 다른 달 날은 비움).
+     * 칸은 남는 높이를 주 수로 나누고, 글자는 칸에 맞추되 [CAL_TEXT_MAX_SP] 까지. 오늘은 검정 둥근 사각에 흰 글자.
      */
     private fun drawMonth(canvas: Canvas, l: Float, t: Float, r: Float, b: Float) {
         val today = LocalDate.now()
@@ -1402,11 +1411,13 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val days = (0 until 7).map { start.plusDays(it.toLong()).dayOfWeek }
         val short = days.map { it.getDisplayName(TextStyle.SHORT, locale) }
         val names = if (short.all { weekText.measureText(it) <= colW * 0.9f }) short else days.map { it.getDisplayName(TextStyle.NARROW, locale) }
-        val headH = weekText.descent() - weekText.ascent() + context.dpf(4)
-        names.forEachIndexed { i, n -> canvas.drawText(n, l + colW * (i + 0.5f), t - weekText.ascent(), weekText) }
+        // 요일 글자의 잉크 윗변이 내용 시작([t])에 오게(선 아래 간격을 위젯마다 같게)
+        val weekInk = inkTop(weekText, names)
+        val headH = weekInk + weekText.descent() + context.dpf(4)
+        names.forEachIndexed { i, n -> canvas.drawText(n, l + colW * (i + 0.5f), t + weekInk, weekText) }
         val rowH = (b - t - headH) / rows
         if (rowH <= 0) return
-        val size = minOf(context.spf(CAL_TEXT_MAX_SP), rowH * 0.5f, colW * 0.45f)
+        val size = minOf(context.spf(CAL_TEXT_MAX_SP), rowH * 0.6f, colW * 0.5f)
         dayText.textSize = size
         todayText.textSize = size
         val rad = minOf(rowH, colW) * 0.42f
@@ -1415,10 +1426,15 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
             if (d.month != today.month) continue
             val cx = l + colW * (k % 7 + 0.5f)
             val cy = t + headH + rowH * (k / 7 + 0.5f)
-            val paint = if (d == today) todayText.also { canvas.drawCircle(cx, cy, rad, fill) } else dayText
+            val paint = if (d == today) todayText.also { canvas.drawRoundRect(cx - rad, cy - rad, cx + rad, cy + rad, rad * 0.4f, rad * 0.4f, fill) } else dayText
             canvas.drawText(d.dayOfMonth.toString(), cx, cy - (paint.ascent() + paint.descent()) / 2, paint)
         }
     }
+
+    /** [texts] 를 [paint] 로 그릴 때 기준선에서 가장 높은 잉크 윗변까지(양수 px) */
+    private fun inkTop(paint: Paint, texts: List<String>): Float =
+        texts.maxOf { paint.getTextBounds(it, 0, it.length, inkBounds); -inkBounds.top }.toFloat()
+    private val inkBounds = Rect()
 
     private val grassLine = Paint().apply { this.style = Paint.Style.STROKE; color = Ui.DIVIDER }
     private val grass = Paint()
