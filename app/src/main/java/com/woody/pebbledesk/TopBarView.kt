@@ -138,7 +138,7 @@ class Radios(val wifiOn: Boolean, val wifiLinked: Boolean, val btOn: Boolean, va
  *              10월 3일 토요일 · 100% · 와이파이 · BT · 조명 · ⑮
  * 안드로이드 상단바 대신 쓰므로 시계·배터리·와이파이 등을 직접 그린다.
  */
-class TopBarView(context: Context) : View(context) {
+class TopBarView(context: Context) : View(context), BoldText {
     private val logo: Drawable? = Crema.logo(context)
     private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Ui.regular
@@ -162,6 +162,12 @@ class TopBarView(context: Context) : View(context) {
         textSize = context.spf(11f)
         color = Ui.BLACK
         textAlign = Paint.Align.CENTER
+    }
+
+    /** 시계 · 상태 위젯이 밝은 내용 색일 때 글자를 굵힌다([WidgetInk.boldText]) */
+    override fun bold(px: Float) {
+        listOf(clockPaint, statusPaint, ringTextPaint).forEach { WidgetInk.boldText(it, px) }
+        invalidate()
     }
     private val icons = mapOf(
         "wifi" to context.getDrawable(R.drawable.ic_wifi)!!,

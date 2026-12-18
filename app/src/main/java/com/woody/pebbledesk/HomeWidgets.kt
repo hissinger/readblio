@@ -794,6 +794,9 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
     /** 내용 색이 바뀌었을 때(글자 색을 스스로 정하는 위젯이 그 색을 다시 정한다) */
     protected open fun onInkChanged() {}
 
+    /** 글자에 더할 외곽선 굵기(px, [WidgetInk.boldText]) */
+    protected val boldPx: Float get() = if (ink?.light == true) context.dpf(WidgetInk.BOLD_DP) else 0f
+
     // 처음 배치하거나(크기가 0 에서 바뀌어 changed) 크기 · 자리가 바뀌면 배경 사진을 다시 재어 내용 색을 정한다(그리기 전이라 한 번만 그린다)
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -883,11 +886,20 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
         if (v.getTag(R.id.widget_ink) == tag) return
         v.setTag(R.id.widget_ink, tag)
         if (ink == null) v.setLayerType(LAYER_TYPE_NONE, null) else v.setLayerType(LAYER_TYPE_HARDWARE, if (solid) ink.solid else ink.paint)
+        when (v) {
+            is TextView -> { WidgetInk.boldText(v.paint, boldPx); v.invalidate() }
+            is BoldText -> v.bold(boldPx)
+        }
     }
 }
 
 /** 내용 색을 걸지 않는 뷰(표지: 그림 그대로) */
 interface KeepsInk
+
+/** 글자를 직접 그리는 뷰가 밝은 내용 색일 때 글자를 굵힌다([WidgetInk.boldText]) */
+interface BoldText {
+    fun bold(px: Float)
+}
 
 /** 홈 배경 사진 위에서 [v] 가 덮는 자리의 평균 색(배경 사진이 없으면 null). 홈 화면이 준다 */
 interface WallpaperUnder {
@@ -922,10 +934,25 @@ class WidgetInk(val bg: Int, val ink: Int) {
     /** 단계 없이 [ink] 하나로 칠하는 거르개(글자 · 제목, 투명도 · 가장자리는 그대로) */
     val solid by lazy { Paint().apply { colorFilter = android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN) } }
 
+    /** 내용 색이 배경보다 밝은지(어두운 배경): 글자를 굵힌다([BOLD_DP]) */
+    val light get() = lum(ink) > lum(bg)
+
     override fun equals(other: Any?) = other is WidgetInk && other.bg == bg && other.ink == ink
     override fun hashCode() = 31 * bg + ink
 
     companion object {
+        /**
+         * 밝은 내용 색(어두운 배경)일 때 글자에 더하는 외곽선 굵기(dp). 검정 바탕의 흰 글씨는 얇아 보이고(크레마는 화면 대비가 글자 가장자리의
+         * 중간 회색을 검게 눌러 획이 더 깎인다, 2026-12-19 페블 사용자 지적) 흰 바탕의 검정 글씨는 그대로라 밝은 내용 색에만 더한다
+         */
+        const val BOLD_DP = 0.5f
+
+        /** [p] 의 글자를 [px] 만큼 외곽선으로 굵힌다(0 이면 원래대로) */
+        fun boldText(p: Paint, px: Float) {
+            p.style = if (px > 0f) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
+            p.strokeWidth = px
+        }
+
         /** 상대 휘도(WCAG) */
         fun lum(c: Int): Double {
             fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.04045) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
@@ -977,7 +1004,9 @@ class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: 
         textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk(ink); typeface = Fonts.typeface(context, style.noteFont) ?: Ui.regular
     }
 
-    override fun onInkChanged() { textInk = style.textInk(ink); notePaint.color = style.noteInk(ink) }
+    override fun onInkChanged() { textInk = style.textInk(ink); notePaint.color = style.noteInk(ink); bold() }
+    private fun bold() { WidgetInk.boldText(textPaint, boldPx); WidgetInk.boldText(notePaint, boldPx) }
+    init { bold() }
 
     override fun drawContent(canvas: Canvas, w: Int, h: Int) {
         val px = context.dp(PAD_DP)
@@ -1036,7 +1065,9 @@ class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land:
     private val unitPaint = android.text.TextPaint(numPaint)
     private val labelPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.noteInk(ink) }
 
-    override fun onInkChanged() { numPaint.color = style.textInk(ink); unitPaint.color = numPaint.color; labelPaint.color = style.noteInk(ink) }
+    override fun onInkChanged() { numPaint.color = style.textInk(ink); unitPaint.color = numPaint.color; labelPaint.color = style.noteInk(ink); bold() }
+    private fun bold() = listOf(numPaint, unitPaint, labelPaint).forEach { WidgetInk.boldText(it, boldPx) }
+    init { bold() }
 
     /** 숫자 글자 크기를 [size] 로(단위·이름도 따라서) */
     private fun sizes(size: Float) {
@@ -1150,7 +1181,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private fun goalColor() = if (ink != null) Ui.BLACK else Palette.current.goal
     private fun titleColor() = if (ink != null) Ui.BLACK else Ui.GRAY
     private fun textColor() = if (ink != null && !Palette.current.color) Ui.BLACK else Ui.GRAY
-    override fun onInkChanged() { ringArc.color = goalColor(); label.color = titleColor(); textColor().let { monthText.color = it; weekText.color = it } }
+    override fun onInkChanged() { ringArc.color = goalColor(); label.color = titleColor(); textColor().let { monthText.color = it; weekText.color = it }; bold() }
     /** 제목 아래 구분선(자주 쓰는 앱 제목 아래 선과 같은 검정) */
     private val titleLine = Paint().apply { color = Ui.BLACK }
 
@@ -1393,6 +1424,10 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private val weekText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor(); typeface = Ui.bold; textAlign = Paint.Align.CENTER }
     private val dayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK; typeface = Ui.regular; textAlign = Paint.Align.CENTER }
     private val todayText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Ui.bold }
+
+    // 밝은 내용 색이면 글자를 굵힌다(오늘 날짜는 밝은 칸 위 어두운 글자라 그대로)
+    private fun bold() = listOf(label, monthText, weekText, dayText).forEach { WidgetInk.boldText(it, boldPx) }
+    init { bold() }
 
     /**
      * 이달 달력([l]..[r] × [t]..[b]): 맨 위 요일 줄(회색 굵은 글자), 그 아래 주마다 한 줄(1일이 든 주부터 말일이 든 주까지, 다른 달 날은 비움).
