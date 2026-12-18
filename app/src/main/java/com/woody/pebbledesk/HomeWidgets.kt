@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -13,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -549,6 +552,16 @@ data class WidgetStyle(
      * 뺀 글꼴이면 앱 글꼴로 그린다
      */
     val clockFont: String? = null, val textFont: String? = null, val noteFont: String? = null,
+    /**
+     * 내용 색(기본 설정 › 내용 › 색, 컬러 테마만, null 이면 자동): 위젯 안 글자 · 선 · 그림 · 독서 달력 칸을 이 색의 단계로 그린다(표지 · 사진 · 컬러 아이콘은 그대로).
+     * 흑백 테마는 늘 자동(배경이 어두우면 흰색). 2026-12-18 사용자 결정, [inkOf]
+     */
+    val ink: Int? = null,
+    /**
+     * 내용 진하기(%, 흑백 테마만, null 이면 자동 [autoLift]): 회색 글자 · 선 · 빈 칸을 내용 색(검정 · 흰색) 쪽으로 들어 올리는 만큼. 0 이면 원래 비율,
+     * 100 이면 모두 내용 색 하나. 컬러 테마는 색을 직접 고르므로 쓰지 않는다(2026-12-18 사용자 결정)
+     */
+    val inkLift: Int? = null,
     /** 숫자 통계 위젯이 보이는 통계([NumberStat] 순번) */
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
@@ -567,8 +580,31 @@ data class WidgetStyle(
     fun fillColor(): Int? = fill?.let(::shown)?.let { c -> (c and 0xFFFFFF) or (Math.round(255 * fillOpacity / 100f) shl 24) }
 
     /** 문구 위젯의 글·출처를 그릴 색(정하지 않았으면 검정·회색, 흑백 테마면 같은 밝기의 회색으로) */
-    fun textInk(): Int = shown(textColor ?: Ui.BLACK)
-    fun noteInk(): Int = shown(noteColor ?: Ui.GRAY)
+    fun textInk(ink: WidgetInk?): Int = textColor?.let(::shown) ?: ink?.map(Ui.BLACK) ?: Ui.BLACK
+    fun noteInk(ink: WidgetInk?): Int = noteColor?.let(::shown) ?: ink?.map(Ui.GRAY) ?: Ui.GRAY
+
+    /**
+     * 위젯 안을 그릴 내용 색(바꿀 것이 없으면 null: 자동인데 배경이 밝다). 배경은 [inkBg], 자동은 그 배경에서 검정과 흰색 중 대비가 큰 쪽(WCAG 대비비).
+     * [under] 는 위젯 밑(홈 배경 사진의 그 자리 평균 색, 없으면 흰색), [photo] 는 위젯 배경 사진의 평균 색(없으면 null)
+     */
+    fun inkOf(under: Int = Color.WHITE, photo: Int? = null): WidgetInk? {
+        val bg = inkBg(under, photo)
+        val chosen = ink?.takeIf { Palette.current.color }
+        val target = chosen ?: WidgetInk.auto(bg)
+        val lift = inkLift?.takeIf { !Palette.current.color }?.let { it / 100f } ?: WidgetInk.autoLift(bg, target)
+        if (chosen == null && target == Ui.BLACK && lift == 0f) return null
+        return WidgetInk(bg, target, lift)
+    }
+
+    /** 내용 진하기 자동 값(%): 어두운 배경에 밝은 내용 색이면 [WidgetInk.LIFT], 아니면 0 */
+    fun autoLift(under: Int = Color.WHITE, photo: Int? = null): Int { val bg = inkBg(under, photo); return Math.round(WidgetInk.autoLift(bg, WidgetInk.auto(bg)) * 100) }
+
+    /**
+     * 내용 색을 정할 때의 배경: 위젯 배경 사진이 있으면 그 평균 색(사진이 배경 색을 덮는다), 없으면 배경 색을 진하기만큼 [under] 위에 섞은 색.
+     * 사진도 배경 색처럼 한 색으로 본다(2026-12-18 사용자 결정)
+     */
+    private fun inkBg(under: Int, photo: Int?): Int = photo
+        ?: fillColor()?.let { c -> WidgetInk.mix(under, c or 0xFF000000.toInt(), (c ushr 24) / 255f) } ?: under
 
     companion object {
         /** [shelfText]: 홈 책 칸 글자 단계와 같은 번호(③ · ② · ①) */
@@ -664,6 +700,10 @@ object WidgetStyles {
                 t.startsWith("zf") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(clockFont = it) }
                 t.startsWith("zg") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(textFont = it) }
                 t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
+                // 내용 색: zk RRGGBB
+                t.startsWith("zk") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(ink = it) }
+                // 내용 진하기: zl %
+                t.startsWith("zl") -> t.drop(2).toIntOrNull()?.let { st = st.copy(inkLift = it.coerceIn(0, 100)) }
                 // 숫자 통계: e 통계 순번
                 t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
                 t == "i" -> st = st.copy(image = true)
@@ -721,6 +761,7 @@ object WidgetStyles {
             "zu${st.noteScale}".takeIf { st.noteScale != 100 }, st.noteColor?.let { "zw" + WidgetStyle.hex(it) },
             "e${st.stat}".takeIf { st.stat != 0 },
             st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
+            st.ink?.let { "zk" + WidgetStyle.hex(it) }, st.inkLift?.let { "zl$it" },
         ).joinToString(",")
     }
 }
@@ -733,7 +774,15 @@ object WidgetStyles {
  */
 abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: WidgetStyle, private val land: Boolean) : FrameLayout(context) {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = Ui.BLACK; strokeWidth = context.dpf(1.5f) }
+    /** 내용 색(없으면 원래 색 그대로). 배경 사진은 크기 · 자리를 알아야 재므로 배치할 때 다시 정한다([updateInk]) */
+    protected var ink: WidgetInk? = style.inkOf()
+        private set
+    /** 내용 색을 정한 배경: 위젯 밑(홈 배경 사진의 그 자리 평균 색, 없으면 흰색) · 위젯 배경 사진의 평균 색(없으면 null) */
+    var inkUnder = Color.WHITE
+        private set
+    var inkPhoto: Int? = null
+        private set
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = ink?.map(Ui.BLACK) ?: Ui.BLACK; strokeWidth = context.dpf(1.5f) }
     private val color = Palette.current.color
     private var bg: Bitmap? = null
     private var bgMade = ""
@@ -746,6 +795,29 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
 
     /** 직접 그리는 내용: 캔버스는 내용 칸 왼쪽 위가 (0, 0), 크기 [w]×[h], 상자 모양으로 잘린다 */
     protected open fun drawContent(canvas: Canvas, w: Int, h: Int) {}
+
+    /** [drawContent] 를 내용 색으로 바꿔 그리는지(사진을 그리거나 글자 색을 스스로 정하는 위젯은 끈다) */
+    protected open val inkLayer: Boolean get() = true
+
+    /** 내용 색이 바뀌었을 때(글자 색을 스스로 정하는 위젯이 그 색을 다시 정한다) */
+    protected open fun onInkChanged() {}
+
+    // 처음 배치하거나(크기가 0 에서 바뀌어 changed) 크기 · 자리가 바뀌면 배경 사진을 다시 재어 내용 색을 정한다(그리기 전이라 한 번만 그린다)
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (changed) updateInk()
+    }
+
+    private fun updateInk() {
+        inkPhoto = if (style.image) background()?.let { WidgetInk.average(it, Rect(0, 0, it.width, it.height), Crema.contrastTone(context)) } else null
+        inkUnder = (if (inkPhoto == null) (context as? WallpaperUnder)?.wallpaperUnder(this) else null) ?: Color.WHITE
+        val now = style.inkOf(inkUnder, inkPhoto)
+        if (now == ink) return
+        ink = now
+        line.color = now?.map(Ui.BLACK) ?: Ui.BLACK
+        onInkChanged()
+        invalidate()
+    }
 
     private val rad get() = context.dpf(style.radius)
 
@@ -762,7 +834,11 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
         style.fillColor()?.let { canvas.drawRect(r, fillPaint.apply { color = it }) }
         if (style.image) background()?.let { canvas.drawBitmap(it, 0f, 0f, null) }
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
-        drawContent(canvas, width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
+        val cw = width - paddingLeft - paddingRight
+        val ch = height - paddingTop - paddingBottom
+        val layer = ink?.takeIf { inkLayer }?.let { canvas.saveLayer(0f, 0f, cw.toFloat(), ch.toFloat(), it.paint) }
+        drawContent(canvas, cw, ch)
+        layer?.let(canvas::restoreToCount)
         canvas.restore()
     }
 
@@ -785,7 +861,112 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
  * 내용 폭 [contentW] + 양쪽 [outer] 로 받아 왼쪽으로 당겨 둔다(제 여백 28dp 가 상자 안 8dp 가 된다).
  */
 class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style, land) {
-    init { addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer }) }
+    init {
+        // 배경 색 · 배경 사진을 고른 위젯은 그것이 바탕이다: 담은 뷰의 테마 색면(맨 앞 책)을 지운다(고른 색 · 사진을 덮어 검정 위젯이 옅은 색으로 보였다)
+        if (style.fill != null || style.image) content.background = null
+        addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer })
+    }
+
+    // 내용 색: 담은 뷰의 글자 · 선 · 그림마다 색을 바꾸는 층을 건다(표지 [KeepsInk] 와 컬러 테마의 앱 아이콘은 그대로).
+    // 담은 뷰는 홈이 계속 쓰며 줄 · 쪽을 새로 만들기도 해서 배치할 때마다 새로 든 뷰에도 건다
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        getChildAt(0)?.let(::paint)
+    }
+
+    private fun paint(v: View) {
+        when {
+            v is KeepsInk -> return
+            v is ViewGroup -> for (i in 0 until v.childCount) paint(v.getChildAt(i))
+            v is PictureView && Palette.current.color -> apply(v, null)
+            else -> apply(v, ink)
+        }
+    }
+
+    private fun apply(v: View, ink: WidgetInk?) {
+        if (v.getTag(R.id.widget_ink) == ink) return
+        v.setTag(R.id.widget_ink, ink)
+        if (ink == null) v.setLayerType(LAYER_TYPE_NONE, null) else v.setLayerType(LAYER_TYPE_HARDWARE, ink.paint)
+    }
+}
+
+/** 내용 색을 걸지 않는 뷰(표지: 그림 그대로) */
+interface KeepsInk
+
+/** 홈 배경 사진 위에서 [v] 가 덮는 자리의 평균 색(배경 사진이 없으면 null). 홈 화면이 준다 */
+interface WallpaperUnder {
+    fun wallpaperUnder(v: View): Int?
+}
+
+/**
+ * 위젯의 내용 색: 흰 바탕용으로 정한 무채색(검정 · 회색 · 옅은 회색 · 흰색)을 배경 [bg] 위 [ink] 의 단계로 옮긴다. 색의 진하기 a(검정 1 · 흰색 0)를
+ * 배경에서 [ink] 쪽으로 a 만큼 섞는다. 어두운 배경에 밝은 색을 쓰면 회색 글자 · 옅은 칸이 흐려 보여 a 를 [LIFT] 만큼 들어 올린다(보조 글자 약 80%,
+ * 2026-12-18 사용자 지적. 흑백 테마는 사용자가 [WidgetStyle.inkLift] 로 정할 수 있다). 색이 있는 것(테마 제목 색 · 독서 달력 초록)도 밝기로 옮긴다. 뷰 층 · 그리기 층은 같은 식의 [paint] 를 쓴다.
+ */
+class WidgetInk(val bg: Int, val ink: Int, private val lift: Float = autoLift(bg, ink)) {
+
+    /** [c] 를 내용 색으로(투명도는 그대로) */
+    fun map(c: Int): Int {
+        val l = (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF)) / 255f
+        val a = 1 - (1 - lift) * l
+        return (c and 0xFF000000.toInt()) or (mix(bg, ink, a) and 0xFFFFFF)
+    }
+
+    /** 같은 식의 색 거르개: 채널마다 ink − (ink − bg)(1 − lift)·밝기(층에 걸 때만 만든다) */
+    val paint by lazy { Paint().apply {
+        val m = FloatArray(20)
+        for ((row, shift) in listOf(16, 8, 0).withIndex()) {
+            val i = (ink shr shift and 0xFF).toFloat()
+            val d = (i - (bg shr shift and 0xFF)) * (1 - lift) / 255f
+            m[row * 5] = -d * 0.299f; m[row * 5 + 1] = -d * 0.587f; m[row * 5 + 2] = -d * 0.114f; m[row * 5 + 4] = i
+        }
+        m[18] = 1f
+        colorFilter = ColorMatrixColorFilter(ColorMatrix(m))
+    } }
+
+    override fun equals(other: Any?) = other is WidgetInk && other.bg == bg && other.ink == ink && other.lift == lift
+    override fun hashCode() = (31 * bg + ink) * 31 + lift.hashCode()
+
+    companion object {
+        /** 어두운 배경 위 밝은 내용 색의 들어 올림 */
+        const val LIFT = 0.3f
+
+        /** 들어 올림 자동 값: 어두운 배경에 밝은 내용 색이면 [LIFT] */
+        fun autoLift(bg: Int, ink: Int) = if (lum(ink) > lum(bg)) LIFT else 0f
+
+        /** 상대 휘도(WCAG) */
+        fun lum(c: Int): Double {
+            fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.04045) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+            return 0.2126 * ch(c shr 16 and 0xFF) + 0.7152 * ch(c shr 8 and 0xFF) + 0.0722 * ch(c and 0xFF)
+        }
+
+        /** 배경 [bg] 에서 대비가 큰 쪽: 검정 · 흰색 */
+        fun auto(bg: Int): Int { val l = lum(bg); return if ((1.05) / (l + 0.05) > (l + 0.05) / 0.05) Color.WHITE else Ui.BLACK }
+
+        /**
+         * 그림 [bmp] 의 [r] 자리 평균 색(가로세로 [SAMPLES] 점씩 골라서). 크레마 화면 대비만큼 미리 밝힌 그림이면([tone] < 1) 되돌려 화면에 보일 색으로
+         */
+        fun average(bmp: Bitmap, r: Rect, tone: Float): Int? {
+            val x0 = r.left.coerceIn(0, bmp.width); val x1 = r.right.coerceIn(0, bmp.width)
+            val y0 = r.top.coerceIn(0, bmp.height); val y1 = r.bottom.coerceIn(0, bmp.height)
+            if (x1 <= x0 || y1 <= y0) return null
+            var rs = 0L; var gs = 0L; var bs = 0L; var n = 0
+            for (i in 0 until SAMPLES) for (j in 0 until SAMPLES) {
+                val p = bmp.getPixel(x0 + (x1 - x0) * (2 * i + 1) / (2 * SAMPLES), y0 + (y1 - y0) * (2 * j + 1) / (2 * SAMPLES))
+                rs += p shr 16 and 0xFF; gs += p shr 8 and 0xFF; bs += p and 0xFF; n++
+            }
+            fun ch(sum: Long): Int { val v = sum / n / 255f; return Math.round(255 * if (tone < 1f) Math.pow(v.toDouble(), 1.0 / tone).toFloat() else v).coerceIn(0, 255) }
+            return 0xFF000000.toInt() or (ch(rs) shl 16) or (ch(gs) shl 8) or ch(bs)
+        }
+
+        private const val SAMPLES = 24
+
+        /** [a] 에서 [b] 쪽으로 [t] 만큼 섞은 불투명 색 */
+        fun mix(a: Int, b: Int, t: Float): Int {
+            fun c(s: Int) = Math.round((a shr s and 0xFF) * (1 - t) + (b shr s and 0xFF) * t).coerceIn(0, 255)
+            return 0xFF000000.toInt() or (c(16) shl 16) or (c(8) shl 8) or c(0)
+        }
+    }
 }
 
 /**
@@ -793,20 +974,25 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
  * 칸에 들지 않으면 출처는 그대로 두고 글을 드는 줄까지만 그려 마지막 줄 끝을 `…` 로(크기를 저절로 줄이지 않는다). 글이 없으면 회색 `문구를 적어 주세요`.
  */
 class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
+    // 글 · 출처 색은 스스로 정한다([WidgetStyle.textInk]: 고른 색이 없으면 내용 색)
+    override val inkLayer get() = false
+    private var textInk = style.textInk(ink)
     // 글 · 출처마다 고른 글꼴(없으면 · 뺀 글꼴이면 앱 글꼴)
     private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = context.spf(TEXT_SP * style.textScale / 100f); typeface = Fonts.typeface(context, style.textFont) ?: Ui.regular
     }
     private val notePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk(); typeface = Fonts.typeface(context, style.noteFont) ?: Ui.regular
+        textSize = context.spf(NOTE_SP * style.noteScale / 100f); color = style.noteInk(ink); typeface = Fonts.typeface(context, style.noteFont) ?: Ui.regular
     }
+
+    override fun onInkChanged() { textInk = style.textInk(ink); notePaint.color = style.noteInk(ink) }
 
     override fun drawContent(canvas: Canvas, w: Int, h: Int) {
         val px = context.dp(PAD_DP)
         val tw = w - 2 * px
         if (tw <= 0 || h <= 0) return
         val empty = style.text.isBlank()
-        textPaint.color = if (empty) Ui.LIGHT_GRAY else style.textInk()
+        textPaint.color = if (empty) ink?.map(Ui.LIGHT_GRAY) ?: Ui.LIGHT_GRAY else textInk
         val text = if (empty) context.getString(R.string.widget_quote_empty) else style.text
         val align = when (style.textAlign) {
             WidgetStyle.ALIGN_LEFT -> android.text.Layout.Alignment.ALIGN_NORMAL
@@ -850,12 +1036,15 @@ class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: 
  * 가로로 길면(폭이 높이의 2.5배 이상, 이름이 있을 때) 한 줄로 이름 왼쪽 · 숫자 오른쪽.
  */
 class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land) {
+    override val inkLayer get() = false
     var values: NumberValues? = null
         set(v) { if (v != field) { field = v; invalidate() } }
     private val stat: NumberStat = NumberStat.entries.getOrElse(style.stat) { NumberStat.TODAY }
-    private val numPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.textInk() }
+    private val numPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.textInk(ink) }
     private val unitPaint = android.text.TextPaint(numPaint)
-    private val labelPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.noteInk() }
+    private val labelPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; color = style.noteInk(ink) }
+
+    override fun onInkChanged() { numPaint.color = style.textInk(ink); unitPaint.color = numPaint.color; labelPaint.color = style.noteInk(ink) }
 
     /** 숫자 글자 크기를 [size] 로(단위·이름도 따라서) */
     private fun sizes(size: Float) {

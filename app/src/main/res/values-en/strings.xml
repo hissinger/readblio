@@ -473,6 +473,9 @@
     <string name="widget_border_line">Line</string>
     <string name="widget_bg">Background</string>
     <string name="widget_bg_color">Color</string>
+    <string name="widget_ink">Content color</string>
+    <string name="widget_ink_auto">Auto</string>
+    <string name="widget_ink_section">Content</string>
     <string name="widget_bg_image">Photo</string>
     <string name="widget_pad_top">Top</string>
     <string name="widget_pad_bottom">Bottom</string>
