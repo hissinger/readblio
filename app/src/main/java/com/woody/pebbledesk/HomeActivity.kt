@@ -2207,16 +2207,18 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             heading = getString(R.string.widget_ink_section)) {
             colorSheet(R.string.widget_ink, now().ink, R.string.widget_ink_auto, { styleSheet(w, before, beforeFrame, beforeFav, common = true) }) { v -> set(now().copy(ink = v)) }
         }
-        // 흑백 테마의 `내용` 묶음은 색 대신 진하기 `−  자동  +`(10% 씩 0 ~ 100%): 회색 글자 · 선 · 빈 칸을 검정(어두운 배경이면 흰색) 쪽으로.
-        // 자동 값(어두운 배경 30% · 밝은 배경 0%)에서 시작하고, 자동 값에 오면 다시 `자동`(2026-12-18 사용자 결정)
+        // 흑백 테마의 `내용` 묶음은 색 대신 밝기 `−  자동  +`(10% 씩, 0% 검정 ~ 100% 흰색, 배경과 상관없이): 내용 색을 그 회색으로.
+        // 자동(배경에서 대비가 큰 검정 · 흰색)에서 시작하고 자동 값에 오면 다시 `자동`. 어두우면 사용자가 바꾼다(2026-12-18 사용자 결정)
         if (!Palette.current.color) {
             // 자동 값은 지금 위젯이 잰 배경(홈 배경 사진 · 위젯 배경 사진)으로
-            fun autoNow() = (customBoxes[w] as? WidgetBox).let { b -> now().autoLift(b?.inkUnder ?: Color.WHITE, b?.inkPhoto) }
-            fun liftNow() = now().inkLift ?: autoNow()
-            sheet.stepper(getString(R.string.widget_fill_strength), Sheet.Steps(
-                now = { now().inkLift?.let { "$it%" } ?: getString(R.string.widget_ink_auto) },
-                can = { d -> (liftNow() + d * INK_LIFT_STEP) in 0..100 },
-                by = { d -> val v = liftNow() + d * INK_LIFT_STEP; set(now().copy(inkLift = v.takeIf { it != autoNow() })) },
+            fun bright(c: Int) = 100 - WidgetStyle.grayPct(c)
+            fun autoNow() = bright((customBoxes[w] as? WidgetBox).let { b -> now().autoInk(b?.inkUnder ?: Color.WHITE, b?.inkPhoto) })
+            fun brightNow() = now().ink?.let(::bright) ?: autoNow()
+            sheet.stepper(getString(R.string.widget_ink_brightness), Sheet.Steps(
+                now = { if (now().ink == null) getString(R.string.widget_ink_auto) else "${brightNow()}%" },
+                can = { d -> (brightNow() + d * INK_BRIGHT_STEP) in 0..100 },
+                // 자동 값(검정 0% · 흰색 100%)에 오면 다시 `자동`
+                by = { d -> val v = brightNow() + d * INK_BRIGHT_STEP; set(now().copy(ink = WidgetStyle.gray(100 - v).takeIf { v != autoNow() })) },
             ), heading = getString(R.string.widget_ink_section))
         }
         listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(
@@ -2669,6 +2671,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     private fun mainInfo(book: ShelfBook, reading: AppEntry?, infoW: Int, level: MainLevel, extras: Boolean = true): MainText {
         val top = column()
         val title = text(book.title, MAIN_TITLE_SP, Ui.heavy, Palette.current.title(Palette.Area.HOME), lines = 2).apply {
+            // 테마 색 강조: 내용 색이 있는 위젯에서는 단계 없이 내용 색 그대로(ContentWidget)
+            setTag(R.id.widget_accent, true)
             fitLines(MAIN_TITLE_SP, infoW)
             if (lineCountAt(infoW) > 1) {
                 setSp(MAIN_TITLE_TWO_SP)
@@ -2855,8 +2859,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         /** 사진 위젯의 사진 고르기 */
         private const val PICK_PHOTO = 41
         private const val PICK_BG = 42
-        /** 내용 진하기(%) 한 번에 바꾸는 만큼 */
-        private const val INK_LIFT_STEP = 10
+        /** 흑백 내용 밝기(%) 한 번에 바꾸는 만큼 */
+        private const val INK_BRIGHT_STEP = 10
         private const val PICK_FONT_FILES = 43
         private const val PICK_FONT_FOLDER = 44
         private const val STATE_PICK_PHOTO = "pick_photo"

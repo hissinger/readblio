@@ -553,15 +553,10 @@ data class WidgetStyle(
      */
     val clockFont: String? = null, val textFont: String? = null, val noteFont: String? = null,
     /**
-     * 내용 색(기본 설정 › 내용 › 색, 컬러 테마만, null 이면 자동): 위젯 안 글자 · 선 · 그림 · 독서 달력 칸을 이 색의 단계로 그린다(표지 · 사진 · 컬러 아이콘은 그대로).
-     * 흑백 테마는 늘 자동(배경이 어두우면 흰색). 2026-12-18 사용자 결정, [inkOf]
+     * 내용 색(null 이면 자동): 위젯 안 글자 · 선 · 그림 · 독서 달력 칸을 이 색의 단계로 그린다(표지 · 사진 · 컬러 아이콘은 그대로).
+     * 컬러 테마는 기본 설정 › 내용 › 색, 흑백 테마는 › 밝기(같은 밝기의 회색으로 그린다). 2026-12-18 사용자 결정, [inkOf]
      */
     val ink: Int? = null,
-    /**
-     * 내용 진하기(%, 흑백 테마만, null 이면 자동 [autoLift]): 회색 글자 · 선 · 빈 칸을 내용 색(검정 · 흰색) 쪽으로 들어 올리는 만큼. 0 이면 원래 비율,
-     * 100 이면 모두 내용 색 하나. 컬러 테마는 색을 직접 고르므로 쓰지 않는다(2026-12-18 사용자 결정)
-     */
-    val inkLift: Int? = null,
     /** 숫자 통계 위젯이 보이는 통계([NumberStat] 순번) */
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
@@ -589,15 +584,13 @@ data class WidgetStyle(
      */
     fun inkOf(under: Int = Color.WHITE, photo: Int? = null): WidgetInk? {
         val bg = inkBg(under, photo)
-        val chosen = ink?.takeIf { Palette.current.color }
-        val target = chosen ?: WidgetInk.auto(bg)
-        val lift = inkLift?.takeIf { !Palette.current.color }?.let { it / 100f } ?: WidgetInk.autoLift(bg, target)
-        if (chosen == null && target == Ui.BLACK && lift == 0f) return null
-        return WidgetInk(bg, target, lift)
+        val chosen = ink?.let(::shown)
+        if (chosen == null && WidgetInk.auto(bg) == Ui.BLACK) return null
+        return WidgetInk(bg, chosen ?: WidgetInk.auto(bg))
     }
 
-    /** 내용 진하기 자동 값(%): 어두운 배경에 밝은 내용 색이면 [WidgetInk.LIFT], 아니면 0 */
-    fun autoLift(under: Int = Color.WHITE, photo: Int? = null): Int { val bg = inkBg(under, photo); return Math.round(WidgetInk.autoLift(bg, WidgetInk.auto(bg)) * 100) }
+    /** 자동일 때의 내용 색(배경에서 검정과 흰색 중 대비가 큰 쪽): 흑백 `밝기` 가 자동에서 움직일 때 시작하는 값 */
+    fun autoInk(under: Int = Color.WHITE, photo: Int? = null): Int = WidgetInk.auto(inkBg(under, photo))
 
     /**
      * 내용 색을 정할 때의 배경: 위젯 배경 사진이 있으면 그 평균 색(사진이 배경 색을 덮는다), 없으면 배경 색을 진하기만큼 [under] 위에 섞은 색.
@@ -702,8 +695,6 @@ object WidgetStyles {
                 t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
                 // 내용 색: zk RRGGBB
                 t.startsWith("zk") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(ink = it) }
-                // 내용 진하기: zl %
-                t.startsWith("zl") -> t.drop(2).toIntOrNull()?.let { st = st.copy(inkLift = it.coerceIn(0, 100)) }
                 // 숫자 통계: e 통계 순번
                 t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
                 t == "i" -> st = st.copy(image = true)
@@ -761,7 +752,7 @@ object WidgetStyles {
             "zu${st.noteScale}".takeIf { st.noteScale != 100 }, st.noteColor?.let { "zw" + WidgetStyle.hex(it) },
             "e${st.stat}".takeIf { st.stat != 0 },
             st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
-            st.ink?.let { "zk" + WidgetStyle.hex(it) }, st.inkLift?.let { "zl$it" },
+            st.ink?.let { "zk" + WidgetStyle.hex(it) },
         ).joinToString(",")
     }
 }
@@ -868,6 +859,8 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
     }
 
     // 내용 색: 담은 뷰의 글자 · 선 · 그림마다 색을 바꾸는 층을 건다(표지 [KeepsInk] 와 컬러 테마의 앱 아이콘은 그대로).
+    // 테마 색으로 그리는 강조 내용([R.id.widget_accent] 표시를 붙인 뷰, 맨 앞 책 제목)은 단계 없이 내용 색 그대로([WidgetInk.solid]:
+    // 밝기로 옮기면 진하기 약 70% 라 고른 노랑도 어두운 노랑으로, 주 글자보다 흐렸다. 색이 아니라 표시로 가린다, 2026-12-18 사용자 지적).
     // 담은 뷰는 홈이 계속 쓰며 줄 · 쪽을 새로 만들기도 해서 배치할 때마다 새로 든 뷰에도 건다
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -879,14 +872,15 @@ class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land
             v is KeepsInk -> return
             v is ViewGroup -> for (i in 0 until v.childCount) paint(v.getChildAt(i))
             v is PictureView && Palette.current.color -> apply(v, null)
-            else -> apply(v, ink)
+            else -> apply(v, ink, v.getTag(R.id.widget_accent) == true)
         }
     }
 
-    private fun apply(v: View, ink: WidgetInk?) {
-        if (v.getTag(R.id.widget_ink) == ink) return
-        v.setTag(R.id.widget_ink, ink)
-        if (ink == null) v.setLayerType(LAYER_TYPE_NONE, null) else v.setLayerType(LAYER_TYPE_HARDWARE, ink.paint)
+    private fun apply(v: View, ink: WidgetInk?, solid: Boolean = false) {
+        val tag = ink?.let { it to solid }
+        if (v.getTag(R.id.widget_ink) == tag) return
+        v.setTag(R.id.widget_ink, tag)
+        if (ink == null) v.setLayerType(LAYER_TYPE_NONE, null) else v.setLayerType(LAYER_TYPE_HARDWARE, if (solid) ink.solid else ink.paint)
     }
 }
 
@@ -900,40 +894,36 @@ interface WallpaperUnder {
 
 /**
  * 위젯의 내용 색: 흰 바탕용으로 정한 무채색(검정 · 회색 · 옅은 회색 · 흰색)을 배경 [bg] 위 [ink] 의 단계로 옮긴다. 색의 진하기 a(검정 1 · 흰색 0)를
- * 배경에서 [ink] 쪽으로 a 만큼 섞는다. 어두운 배경에 밝은 색을 쓰면 회색 글자 · 옅은 칸이 흐려 보여 a 를 [LIFT] 만큼 들어 올린다(보조 글자 약 80%,
- * 2026-12-18 사용자 지적. 흑백 테마는 사용자가 [WidgetStyle.inkLift] 로 정할 수 있다). 색이 있는 것(테마 제목 색 · 독서 달력 초록)도 밝기로 옮긴다. 뷰 층 · 그리기 층은 같은 식의 [paint] 를 쓴다.
+ * 배경에서 [ink] 쪽으로 a 만큼 섞는다. 들어 올리지 않는다: 어두운 배경에서 흐리면 사용자가 내용 색을 바꾼다(2026-12-18 사용자 결정). 색이 있는 것(독서 달력 초록)도 밝기로 옮긴다. 테마 색 강조 내용(맨 앞 책 제목 · 목표 링)은 단계 없이 내용 색 그대로([solid], 직접 그리는 것은 검정으로 그려 이 식에서 내용 색 100%). 뷰 층 · 그리기 층은 같은 식의 [paint] 를 쓴다.
  */
-class WidgetInk(val bg: Int, val ink: Int, private val lift: Float = autoLift(bg, ink)) {
+class WidgetInk(val bg: Int, val ink: Int) {
 
     /** [c] 를 내용 색으로(투명도는 그대로) */
     fun map(c: Int): Int {
         val l = (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF)) / 255f
-        val a = 1 - (1 - lift) * l
+        val a = 1 - l
         return (c and 0xFF000000.toInt()) or (mix(bg, ink, a) and 0xFFFFFF)
     }
 
-    /** 같은 식의 색 거르개: 채널마다 ink − (ink − bg)(1 − lift)·밝기(층에 걸 때만 만든다) */
+    /** 같은 식의 색 거르개: 채널마다 ink − (ink − bg)·밝기(층에 걸 때만 만든다) */
     val paint by lazy { Paint().apply {
         val m = FloatArray(20)
         for ((row, shift) in listOf(16, 8, 0).withIndex()) {
             val i = (ink shr shift and 0xFF).toFloat()
-            val d = (i - (bg shr shift and 0xFF)) * (1 - lift) / 255f
+            val d = (i - (bg shr shift and 0xFF)) / 255f
             m[row * 5] = -d * 0.299f; m[row * 5 + 1] = -d * 0.587f; m[row * 5 + 2] = -d * 0.114f; m[row * 5 + 4] = i
         }
         m[18] = 1f
         colorFilter = ColorMatrixColorFilter(ColorMatrix(m))
     } }
 
-    override fun equals(other: Any?) = other is WidgetInk && other.bg == bg && other.ink == ink && other.lift == lift
-    override fun hashCode() = (31 * bg + ink) * 31 + lift.hashCode()
+    /** 단계 없이 [ink] 하나로 칠하는 거르개(테마 색 강조 내용, 투명도 · 가장자리는 그대로) */
+    val solid by lazy { Paint().apply { colorFilter = android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN) } }
+
+    override fun equals(other: Any?) = other is WidgetInk && other.bg == bg && other.ink == ink
+    override fun hashCode() = 31 * bg + ink
 
     companion object {
-        /** 어두운 배경 위 밝은 내용 색의 들어 올림 */
-        const val LIFT = 0.3f
-
-        /** 들어 올림 자동 값: 어두운 배경에 밝은 내용 색이면 [LIFT] */
-        fun autoLift(bg: Int, ink: Int) = if (lum(ink) > lum(bg)) LIFT else 0f
-
         /** 상대 휘도(WCAG) */
         fun lum(c: Int): Double {
             fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.04045) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
@@ -1150,7 +1140,11 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     private val faintFlame = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     /** 독서 기록의 링: 바탕(크레마는 연한 회색을 어둡게 그려 밝게 잡는다)과 둥근 끝 호 */
     private val ringTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = 0xFFF2F2F2.toInt() }
-    private val ringArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = Palette.current.goal; strokeCap = Paint.Cap.ROUND }
+    private val ringArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; color = goalColor(); strokeCap = Paint.Cap.ROUND }
+
+    // 목표 링은 테마 색 강조: 내용 색이 있으면 검정으로 그려 내용 색 그대로([WidgetInk] 에서 검정은 내용 색 100%)
+    private fun goalColor() = if (ink != null) Ui.BLACK else Palette.current.goal
+    override fun onInkChanged() { ringArc.color = goalColor() }
     /** 제목 아래 구분선(자주 쓰는 앱 제목 아래 선과 같은 검정) */
     private val titleLine = Paint().apply { color = Ui.BLACK }
 

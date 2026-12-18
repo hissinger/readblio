@@ -22,18 +22,28 @@ class WidgetInkTest {
         assertNull(WidgetStyle(fill = WidgetStyle.gray(30)).inkOf())
     }
 
-    @Test fun darkBackgroundTurnsWhiteWithLift() {
+    @Test fun darkBackgroundTurnsWhite() {
         val ink = WidgetStyle(fill = Ui.BLACK).inkOf()!!
         assertEquals(Color.WHITE, ink.ink)
         assertEquals(Color.WHITE, ink.map(Ui.BLACK))
-        // 흰색(검정 동그라미 안 오늘 날짜 등)도 들어 올린 만큼 배경에서 내용 색 쪽으로
-        assertEquals(WidgetInk.mix(Ui.BLACK, Color.WHITE, WidgetInk.LIFT), ink.map(Color.WHITE))
-        // 회색 글자는 들어 올려 더 밝게(그대로 옮기면 0x55 → 0xAA)
-        assert(gray(ink.map(Ui.GRAY)) > 0xC0)
+        // 들어 올리지 않는다: 흰색은 배경 그대로, 회색은 진하기 그대로 옮긴다(0x55 → 0xAA)
+        assertEquals(Ui.BLACK, ink.map(Color.WHITE))
+        assertEquals(0xAA, gray(ink.map(0xFF555555.toInt())))
     }
 
-    @Test fun monoIgnoresChosenColor() {
-        assertNull(WidgetStyle(fill = WidgetStyle.gray(10), ink = 0xFFF4EC96.toInt()).inkOf())
+    @Test fun monoBrightnessIsGrayInk() {
+        // 흑백 `밝기`: 고른 회색이 배경과 상관없이 내용 색
+        val ink = WidgetStyle(fill = Ui.BLACK, ink = WidgetStyle.gray(30)).inkOf()!!
+        assertEquals(WidgetStyle.gray(30), ink.map(Ui.BLACK))
+        assertEquals(WidgetStyle.gray(30), WidgetStyle(ink = WidgetStyle.gray(30)).inkOf()!!.map(Ui.BLACK))
+        // 컬러 테마에서 고른 색은 같은 밝기의 회색으로
+        assertEquals(WidgetStyle.shown(0xFFF4EC96.toInt()), WidgetStyle(fill = WidgetStyle.gray(10), ink = 0xFFF4EC96.toInt()).inkOf()!!.ink)
+    }
+
+    @Test fun autoInkFollowsBackground() {
+        assertEquals(Ui.BLACK, WidgetStyle().autoInk())
+        assertEquals(Color.WHITE, WidgetStyle(fill = Ui.BLACK).autoInk())
+        assertEquals(Color.WHITE, WidgetStyle().autoInk(under = 0xFF202020.toInt()))
     }
 
     @Test fun colorThemeUsesChosenColor() {
@@ -41,10 +51,10 @@ class WidgetInkTest {
         val yellow = 0xFFF4EC96.toInt()
         val ink = WidgetStyle(fill = 0xFF34506B.toInt(), ink = yellow).inkOf()!!
         assertEquals(yellow, ink.map(Ui.BLACK))
-        assertEquals(WidgetInk.mix(0xFF34506B.toInt(), yellow, WidgetInk.LIFT), ink.map(Color.WHITE))
+        assertEquals(0xFF34506B.toInt(), ink.map(Color.WHITE))
     }
 
-    @Test fun darkChosenOnLightIsNotLifted() {
+    @Test fun darkChosenOnLight() {
         Palette.current = Palette.INDIGO
         val brown = 0xFF7A4500.toInt()
         val ink = WidgetStyle(fill = 0xFFF4EC96.toInt(), ink = brown).inkOf()!!
@@ -57,30 +67,9 @@ class WidgetInkTest {
         assertNull(WidgetStyle(fill = Ui.BLACK, fillOpacity = 30).inkOf())
     }
 
-    @Test fun monoLiftDarkensGraysOnWhite() {
-        assertEquals(0, WidgetStyle().autoLift())
-        val ink = WidgetStyle(inkLift = 100).inkOf()!!
-        assertEquals(Ui.BLACK, ink.map(Ui.GRAY))
-        assertEquals(Ui.BLACK, ink.map(Color.WHITE))
-        // 0 이면(밝은 배경의 자동과 같아) 바꾸지 않는다
-        assertNull(WidgetStyle(inkLift = 0).inkOf())
-    }
-
-    @Test fun monoLiftOnDark() {
-        assertEquals(30, WidgetStyle(fill = Ui.BLACK).autoLift())
-        val flat = WidgetStyle(fill = Ui.BLACK, inkLift = 0).inkOf()!!
-        assertEquals(0xFF555555.toInt() xor 0xFFFFFF or 0xFF000000.toInt(), flat.map(Ui.GRAY))
-    }
-
-    @Test fun colorIgnoresLift() {
-        Palette.current = Palette.INDIGO
-        assertNull(WidgetStyle(inkLift = 100).inkOf())
-    }
-
     @Test fun darkWallpaperUnderNoFill() {
         // 배경 색이 없으면 홈 배경 사진의 그 자리 색이 배경
         assertEquals(Color.WHITE, WidgetStyle().inkOf(under = 0xFF202020.toInt())!!.ink)
-        assertEquals(30, WidgetStyle().autoLift(under = 0xFF202020.toInt()))
         // 반투명 흰 배경 색이 어두운 사진을 밝히면 다시 검정(바꾸지 않음)
         assertNull(WidgetStyle(fill = Color.WHITE, fillOpacity = 90).inkOf(under = 0xFF202020.toInt()))
     }
@@ -104,7 +93,7 @@ class WidgetInkTest {
     }
 
     @Test fun tokenRoundTrip() {
-        val st = WidgetStyle(fill = Ui.BLACK, ink = 0xFF7A4500.toInt(), inkLift = 60)
+        val st = WidgetStyle(fill = Ui.BLACK, ink = 0xFF7A4500.toInt())
         assertEquals(st, WidgetStyles.parse(WidgetStyles.format(mapOf("cal" to st)))["cal"])
     }
 }
