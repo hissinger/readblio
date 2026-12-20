@@ -166,7 +166,7 @@ class TopBarView(context: Context) : View(context), BoldText {
 
     /** 시계 · 상태 위젯이 밝은 내용 색일 때 글자를 굵힌다([WidgetInk.boldText]) */
     override fun bold(px: Float) {
-        listOf(clockPaint, statusPaint, ringTextPaint).forEach { WidgetInk.boldText(it, px) }
+        listOf(clockPaint, statusPaint, ringTextPaint, datePaint, dayTopPaint, dayMonthPaint, dayNumPaint).forEach { WidgetInk.boldText(it, px) }
         invalidate()
     }
     private val icons = mapOf(
@@ -196,7 +196,8 @@ class TopBarView(context: Context) : View(context), BoldText {
             val f = HomeDate.formatter(v, english)
             val changed = f.format(now) != dateFormat.format(now)
             dateFormat = f
-            if (changed) invalidate()
+            // 날짜 글자를 그리는 것(시계 · 상태 · 날짜)만
+            if (changed && (parts == PARTS_BOTH || parts == PARTS_DATE)) invalidate()
         }
 
     /** 24시간(18:24) / 12시간. 12시간이면 작은 오전·오후를 한국어는 시각 앞(오후 6:24), 영어는 뒤(6:24 PM)에 붙인다. */
@@ -204,7 +205,7 @@ class TopBarView(context: Context) : View(context), BoldText {
         set(v) {
             if (v == field) return
             field = v
-            invalidate()
+            if (parts == PARTS_BOTH || parts == PARTS_CLOCK) invalidate()
         }
 
 
@@ -236,18 +237,33 @@ class TopBarView(context: Context) : View(context), BoldText {
     private var statusCap = capHeight(statusPaint)
 
     /**
-     * 홈 `직접` 의 상단 위젯([HomeWidget.TOP])으로 쓸 때: 시계·상태 줄의 크기(%, 100 이 기본 모양)와 정렬([WidgetStyle.ALIGN_LEFT] 등).
+     * 홈 `직접` 의 상단 위젯([HomeWidget.TOP])과 그것을 나눈 위젯([parts]: 시간 · 날짜 · 일력 · 상태)으로 쓸 때: 시계·상태 줄의 크기(%, 100 이 기본 모양)와 정렬([WidgetStyle.ALIGN_LEFT] 등, 시계와 상태 줄 함께).
      * 높이는 위젯이 정하고 시계와 상태 줄 두 줄 묶음을 그 가운데에 둔다(위젯 내용은 가운데, 2026-12-17 사용자 결정). 들지 않으면 상태 줄을 빼고 시계만.
-     * 로고는 시계가 오른쪽일 때만(왼쪽 자리가 빌 때) 그린다.
+     * 로고는 시계 · 상태에서 정렬이 오른쪽일 때만(왼쪽 자리가 빌 때) 그린다.
      */
-    fun asWidget(clockScale: Int, clockAlign: Int, statusScale: Int, statusAlign: Int, clockFace: android.graphics.Typeface? = null) {
+    fun asWidget(
+        clockScale: Int, align: Int, statusScale: Int, clockFace: android.graphics.Typeface?, parts: Int,
+    ) {
         widget = true
+        this.parts = parts
         // 시계 글꼴(위젯에서 고른 것, 없으면 앱 글꼴)
         clockPaint.typeface = clockFace ?: Ui.regular
-        this.clockAlign = clockAlign
-        this.statusAlign = statusAlign
+        this.align = align
         clockPaint.textSize = context.spf(CLOCK_SP) * clockScale / 100f
-        statusPaint.textSize = context.spf(STATUS_SP) * statusScale / 100f
+        // 시간 위젯은 상태 줄이 없어 오전 · 오후([statusPaint])도 시계 크기를 따른다
+        statusPaint.textSize = context.spf(STATUS_SP) * (if (parts == PARTS_CLOCK) clockScale else statusScale) / 100f
+        // 날짜 위젯: 상태 줄의 날짜 글자를 시계 자리의 크기 · 글꼴로(15.5sp × 크기)
+        datePaint.typeface = clockFace ?: Ui.regular
+        datePaint.textSize = context.spf(STATUS_SP) * clockScale / 100f
+        // 일력: 위 요일(굵게) · 월(회색) 16sp, 아래 날 70sp, 사이 15dp(× 크기. 2026-12-20 사용자 결정, 시안 design-review/widget-split/v8)
+        val dayFace = android.graphics.Typeface.create(clockFace ?: Ui.regular, android.graphics.Typeface.BOLD)
+        dayTopPaint.typeface = dayFace
+        dayMonthPaint.typeface = dayFace
+        dayNumPaint.typeface = dayFace
+        dayTopPaint.textSize = context.spf(DAY_TOP_SP) * clockScale / 100f
+        dayMonthPaint.textSize = dayTopPaint.textSize
+        dayNumPaint.textSize = context.spf(DAY_NUM_SP) * clockScale / 100f
+        dayGap = context.dpf(DAY_GAP_DP) * clockScale / 100f
         ringTextPaint.textSize = context.spf(11f) * statusScale / 100f
         iconSize = context.dp(19 * Ui.textScale * statusScale / 100f)
         ringScale = statusScale / 100f
@@ -257,8 +273,18 @@ class TopBarView(context: Context) : View(context), BoldText {
         invalidate()
     }
     private var widget = false
-    private var clockAlign = WidgetStyle.ALIGN_RIGHT
-    private var statusAlign = WidgetStyle.ALIGN_RIGHT
+    /**
+     * 위젯으로 그릴 것: [PARTS_BOTH] 시계 · 상태 / [PARTS_CLOCK] 시간(시계만) / [PARTS_STATUS] 상태(상태 줄만, 날짜 없이) /
+     * [PARTS_DATE] 날짜(상태 줄의 날짜 글자 한 줄) / [PARTS_DAY] 일력(위 요일 · 월, 아래 큰 날). 2026-12-20 사용자 결정
+     */
+    private var parts = PARTS_BOTH
+    private val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
+    private val dayTopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
+    private val dayMonthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY }
+    private val dayNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
+    private var dayGap = 0f
+    /** 위젯의 정렬(시계와 상태 줄 함께, 2026-12-20 사용자 결정: 기본 설정 `정렬` 하나로) */
+    private var align = WidgetStyle.ALIGN_RIGHT
     private var ringScale = 1f
     /** 상태 줄 폭을 재는 동안: 그리지 않고 자리만 센다 */
     private var measuring = false
@@ -307,8 +333,16 @@ class TopBarView(context: Context) : View(context), BoldText {
     /** 시계·상태가 실제로 바뀌었을 때만 다시 그린다(전자잉크 부분 갱신을 줄이기 위해). */
     fun update(status: DeviceStatus) {
         val now = Date()
-        val changed = status != this.status || timeFormat.format(now) != timeFormat.format(this.now) ||
-            dateFormat.format(now) != dateFormat.format(this.now)
+        // 바뀐 것을 그리는 위젯만 다시 그린다(날짜 · 일력은 하루 한 번, 상태는 상태가 바뀔 때만)
+        val time = timeFormat.format(now) != timeFormat.format(this.now)
+        // 날짜 형식은 모두 날을 담아 하루가 바뀌면 달라진다
+        val day = dateFormat.format(now) != dateFormat.format(this.now)
+        val changed = when (parts) {
+            PARTS_CLOCK -> time
+            PARTS_DATE, PARTS_DAY -> day
+            PARTS_STATUS -> status != this.status
+            else -> status != this.status || time || day
+        }
         this.status = status
         this.now = now
         if (changed) invalidate()
@@ -318,27 +352,26 @@ class TopBarView(context: Context) : View(context), BoldText {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), if (widget) MeasureSpec.getSize(heightMeasureSpec) else fixedHeight)
     }
 
-    /** 위젯일 때 시계 글자 위 자리·상태 줄을 그릴지: 두 줄 묶음을 높이 가운데에, 들지 않으면 시계만 가운데 */
+    /** 위젯일 때 시계 글자 위 자리·상태 줄을 그릴지: 두 줄 묶음을 높이 가운데에, 들지 않으면 시계만 가운데. 시간 위젯은 시계만 가운데에 */
     private fun widgetLayout(): Pair<Int, Boolean> {
+        if (parts == PARTS_CLOCK) return maxOf(0, (height - clockCap) / 2) to false
         val block = clockCap + lineGap + statusCap + statusPaint.fontMetricsInt.descent
         return if (block <= height) (height - block) / 2 to true else maxOf(0, (height - clockCap) / 2) to false
-    }
-
-    /** 폭 [w] 를 정렬 [align] 에 따라 [left]~[right] 안에 둘 때의 왼쪽 끝 */
-    private fun startX(align: Int, w: Float, left: Float, right: Float) = when (align) {
-        WidgetStyle.ALIGN_LEFT -> left
-        WidgetStyle.ALIGN_CENTER -> (left + right - w) / 2
-        else -> right - w
     }
 
     override fun onDraw(canvas: Canvas) {
         val left = context.dp(Ui.MARGIN).toFloat()
         val right = width - context.dp(Ui.MARGIN).toFloat()
+        if (widget) when (parts) {
+            PARTS_STATUS -> { drawStatus(canvas, left, right, (height + statusCap) / 2f); return }
+            PARTS_DATE -> { drawDate(canvas, left, right); return }
+            PARTS_DAY -> { drawDay(canvas, left, right); return }
+        }
         val (padTop, statusShown) = if (widget) widgetLayout() else drawPadTop to showStatus
         val clockBase = (padTop + clockCap).toFloat()
 
-        // 로고: 아랫선을 시계 글자 아랫선에 맞춘다(위젯이면 시계가 오른쪽일 때만).
-        logo?.takeIf { !widget || clockAlign == WidgetStyle.ALIGN_RIGHT }?.let {
+        // 로고: 아랫선을 시계 글자 아랫선에 맞춘다(위젯이면 시계 · 상태에서 시계가 오른쪽일 때만, 시간 위젯은 시계만).
+        logo?.takeIf { !widget || parts == PARTS_BOTH && align == WidgetStyle.ALIGN_RIGHT }?.let {
             val w = logoHeight * it.intrinsicWidth / it.intrinsicHeight.coerceAtLeast(1)
             it.setBounds(left.toInt() - context.dp(2), clockBase.toInt() - logoHeight, left.toInt() + w, clockBase.toInt())
             it.draw(canvas)
@@ -350,17 +383,43 @@ class TopBarView(context: Context) : View(context), BoldText {
         val timeW = clockPaint.measureText(time)
         val ampm = if (use24Hour) null else if (english) ampmEn.format(now) else ampmKo.format(now)
         val ampmW = ampm?.let { statusPaint.measureText(it) + gap } ?: 0f
-        var cx = startX(if (widget) clockAlign else WidgetStyle.ALIGN_RIGHT, timeW + ampmW, left, right)
+        var cx = WidgetStyle.startX(align, timeW + ampmW, left, right)
         if (ampm != null && !english) { canvas.drawText(ampm, cx, clockBase, statusPaint); cx += ampmW }
         canvas.drawText(time, cx, clockBase, clockPaint)
         if (ampm != null && english) canvas.drawText(ampm, cx + timeW + gap, clockBase, statusPaint)
 
-        // 상태 줄: 오른쪽부터 왼쪽으로 쌓는다(위젯이면 먼저 폭을 재어 정렬대로 오른쪽 끝을 정한다).
-        val s = status?.takeIf { statusShown } ?: return
-        val base = clockBase + (if (widget) lineGap else drawLineGap) + statusCap
+        if (!statusShown) return
+        drawStatus(canvas, left, right, clockBase + (if (widget) lineGap else drawLineGap) + statusCap)
+    }
+
+    /** 날짜 위젯: 날짜 글자 한 줄을 높이 가운데에, 정렬대로 */
+    private fun drawDate(canvas: Canvas, left: Float, right: Float) {
+        val text = dateFormat.format(now)
+        val cap = capHeight(datePaint)
+        canvas.drawText(text, WidgetStyle.startX(align, datePaint.measureText(text), left, right), (height + cap) / 2f, datePaint)
+    }
+
+    /** 일력: 위 요일(검정) · 월(회색), 아래 큰 날. 두 줄 묶음을 높이 가운데에, 줄마다 정렬대로 */
+    private fun drawDay(canvas: Canvas, left: Float, right: Float) {
+        val (weekday, month, day) = dayText(english, now)
+        val topCap = capHeight(dayTopPaint)
+        val numCap = capHeight(dayNumPaint)
+        val top = (height - (topCap + dayGap + numCap)) / 2f
+        val space = dayTopPaint.textSize * 0.25f
+        val weekW = dayTopPaint.measureText(weekday)
+        var x = WidgetStyle.startX(align, weekW + space + dayMonthPaint.measureText(month), left, right)
+        canvas.drawText(weekday, x, top + topCap, dayTopPaint)
+        x += weekW + space
+        canvas.drawText(month, x, top + topCap, dayMonthPaint)
+        canvas.drawText(day, WidgetStyle.startX(align, dayNumPaint.measureText(day), left, right), top + topCap + dayGap + numCap, dayNumPaint)
+    }
+
+    /** 상태 줄(글자 아랫선 [base]): 오른쪽부터 왼쪽으로 쌓는다(위젯이면 먼저 폭을 재어 정렬대로 오른쪽 끝을 정한다). 상태 위젯은 날짜를 빼고 */
+    private fun drawStatus(canvas: Canvas, left: Float, right: Float, base: Float) {
+        val s = status ?: return
         val mid = base - statusCap / 2f
         val items = ArrayList<(Float) -> Float>().apply {
-            add { x -> drawText(canvas, dateFormat.format(now), x, base) }
+            if (parts != PARTS_STATUS) add { x -> drawText(canvas, dateFormat.format(now), x, base) }
             if (s.battery >= 0) add { x ->
                 val textLeft = drawText(canvas, "${s.battery}%", x, base)
                 if (s.charging) drawIcon(canvas, "bolt", textLeft - context.dpf(1), mid, iconSize * 0.8f) else textLeft
@@ -372,13 +431,13 @@ class TopBarView(context: Context) : View(context), BoldText {
         }
         val dotW = 2 * sepGap + 2 * context.dpf(1.6f)
         var x = right
-        if (widget && statusAlign != WidgetStyle.ALIGN_RIGHT) {
+        if (align != WidgetStyle.ALIGN_RIGHT) {
             // 폭 재기: 그리지 않고([measuring]) 한 번 쌓아 왼쪽 끝을 얻는다
             var px = 0f
             measuring = true
             items.asReversed().forEachIndexed { i, draw -> if (i > 0) px -= dotW; px = draw(px) }
             measuring = false
-            x = startX(statusAlign, -px, left, right) - px
+            x = WidgetStyle.startX(align, -px, left, right) - px
         }
         items.asReversed().forEachIndexed { i, draw ->
             if (i > 0) {
@@ -420,13 +479,33 @@ class TopBarView(context: Context) : View(context), BoldText {
 
     private fun capHeight(p: Paint): Int = Rect().also { p.getTextBounds("0", 0, 1, it) }.height()
 
-    private companion object {
+    companion object {
+        const val PARTS_BOTH = 0
+        const val PARTS_CLOCK = 1
+        const val PARTS_STATUS = 2
+        const val PARTS_DATE = 3
+        const val PARTS_DAY = 4
+        /** 일력 위 줄 · 날 글자 크기(sp)와 두 줄 사이(dp), 크기 100% 일 때 */
+        private const val DAY_TOP_SP = 16f
+        private const val DAY_NUM_SP = 70f
+        private const val DAY_GAP_DP = 15f
+
+        /** 일력의 요일 · 월 · 날(한국어 `일요일` `12월` `20`, 영어 `Sun` `Dec` `20`). 위젯 추가 창 그림([WidgetThumb])도 */
+        fun dayText(english: Boolean, date: Date): Triple<String, String, String> {
+            val locale = if (english) Locale.US else Locale.KOREA
+            return Triple(
+                SimpleDateFormat(if (english) "EEE" else "EEEE", locale).format(date),
+                SimpleDateFormat(if (english) "MMM" else "M월", locale).format(date),
+                SimpleDateFormat("d", Locale.US).format(date),
+            )
+        }
+
         /** 시계·상태 줄 글자 크기(sp, 글자 배율을 곱한다) */
-        const val CLOCK_SP = 37f
-        const val STATUS_SP = 15.5f
+        private const val CLOCK_SP = 37f
+        private const val STATUS_SP = 15.5f
         /** 키운 글자를 받을 때 위 여백·줄 사이·아래 여백의 최소 */
-        const val MIN_PAD_DP = 8
+        private const val MIN_PAD_DP = 8
         /** 홈 세로의 상단 아래 여백(2026-12-03 사용자 결정: 14 → 8 → 4dp) */
-        const val COMPACT_PAD_DP = 4
+        private const val COMPACT_PAD_DP = 4
     }
 }

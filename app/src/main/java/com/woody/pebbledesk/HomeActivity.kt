@@ -53,7 +53,7 @@ import kotlin.math.pow
 /** ① 홈: 맨 위 두 줄 · 지금 읽는 책과 읽고 있는 앱 · 자주 쓰는 앱 · 하단 줄 */
 class HomeActivity : EinkActivity(), WallpaperUnder {
     private lateinit var topBar: TopBarView
-    /** 홈 `직접` 의 시계 · 상태 위젯([HomeWidget.TOP], 여러 개일 수 있다)의 그림. 시계·상태는 [topBar] 와 같이 고친다 */
+    /** 홈 `직접` 의 시계 · 상태와 그것을 나눈 위젯([HomeWidget.isTopBar], 여러 개일 수 있다)의 그림. 시계·상태는 [topBar] 와 같이 고친다 */
     private val topWidgets = HashMap<HomeWidget, TopBarView>()
     /**
      * 홈 틀(상단·책 자리·함께 읽는 책 줄·자주 쓰는 앱)을 글자 · 간격 설정과 상관없이 고정하는가. 기기가 앱의 밀도를 덮어써
@@ -101,6 +101,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     private var gridNames = true
     /** 직접 모양 자주 쓰는 앱 위젯에서 정한 아이콘 크기(dp, 0 이면 저절로) */
     private var favIconDp = 0
+    /** 자주 쓰는 앱 정렬(홈 `직접` 의 기본 설정 `정렬`, 그 밖은 왼쪽): 격자는 덜 찬 줄, 목록은 줄마다 아이콘 · 이름([appRow]) */
+    private var favAlign = WidgetStyle.ALIGN_LEFT
 
     /** 가로 홈 오른쪽 칸이 좁아 격자를 3칸으로 두는가 */
     private val narrowPane by lazy { wide && resources.displayMetrics.widthPixels - heroPaneWidth() - 2 * dp(Ui.MARGIN) < dp(GRID_NARROW_DP) }
@@ -804,7 +806,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         short = prefs.favShort && !wide
         gridColumns = if (narrowPane) GRID_NARROW_COLUMNS else prefs.favColumns
         gridNames = prefs.favNames
-        favIconDp = if (custom) ((editing?.styles ?: savedStyles)[HomeWidget.FAV.key]?.icon ?: 0) else 0
+        val favStyle = if (custom) (editing?.styles ?: savedStyles)[HomeWidget.FAV.key] ?: WidgetStyle() else null
+        favIconDp = favStyle?.icon ?: 0
+        favAlign = favStyle?.alignOf(HomeWidget.FAV) ?: WidgetStyle.ALIGN_LEFT
 
         // 홈 모양을 바꾸면 틀의 상단을 빼거나 되돌린다(높이가 바뀌면 그리기 전에 다시 부른다)
         applyTopFrame()
@@ -834,7 +838,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             shownHero = heroState
             buildHero(books, reading)
         }
-        val favState = listOf(favs, icons, packs, favs.map { ownIcons[it.key] }, grid, short, gridColumns, gridNames, favIconDp)
+        val favState = listOf(favs, icons, packs, favs.map { ownIcons[it.key] }, grid, short, gridColumns, gridNames, favIconDp, favAlign)
         if (favs.none { it.pkg in changedPkgs } && favState == shownFavs) return
         shownFavs = favState
         shapeFavs(grid)
@@ -855,7 +859,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             }
             else favs.map { app ->
                 {
-                    appRow(app, app.label, favIconDp.takeIf { it > 0 } ?: Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons).apply {
+                    appRow(app, app.label, favIconDp.takeIf { it > 0 } ?: Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons, align = favAlign).apply {
                         setOnClickListener { AppStore.launch(this@HomeActivity, app) }
                         setOnLongClickListener { showAppMenu(app, rename = true) { refresh() }; true }
                     }
@@ -884,8 +888,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
      * 줄 높이(목록 높이를 줄 수로 나눈 값)에서 여백([GRID_OUTER_DP] · [GRID_INNER_DP])·이름 한 줄을 뺀 만큼 아이콘을 키운다(최대 [GRID_ICON_MAX_DP]).
      * 칸이 좁으면(5·6칸) 아이콘을 칸 폭의 [GRID_ICON_WIDTH_RATIO] 까지 줄인다(이름 한 줄과 어울리게, 이름은 길면 `…`).
      * 이름을 끄면([gridNames]) 아이콘 크기는 이름이 있을 때의 높이로 정한 그대로 두고(칸 폭에는 들게), 줄 높이도 그대로 둔다(구역 높이가 변하지 않는다).
-     * 줄 자리: 첫 줄은 제목 선 아래 [SHELF_CELL_TOP_DP], 줄 사이는 이름이 있으면 [GRID_INNER_DP] · 없으면 줄 사이와 아래 여백을 같게, 남는 높이는 맨 아래로
-     * (2026-12-18 사용자 결정: 위젯마다 선 아래 간격을 같게. 그 전은 남는 높이를 바깥으로, 이름 없으면 위 · 사이 · 아래 같게). 한 줄뿐인 쪽은 첫 줄 자리.
+     * 줄 자리: 이름이 있으면 첫 줄은 제목 선 아래 [SHELF_CELL_TOP_DP], 줄 사이 [GRID_INNER_DP], 남는 높이는 맨 아래로(2026-12-18 사용자 결정: 위젯마다
+     * 선 아래 간격을 같게). 이름이 없으면 줄 사이는 첫 줄을 선 아래 12dp 에 두고 줄 사이와 아래 여백을 같게 한 값, 줄 묶음은 위아래 가운데(2026-12-20
+     * 사용자 결정). 한 줄뿐인 쪽은 첫 줄 자리.
      * 격자에서는 '앱 아이콘' 설정과 상관없이 아이콘을 그린다.
      */
     private fun gridRow(line: List<AppEntry>, pos: Int, per: Int): View = hbox().apply {
@@ -911,29 +916,46 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             else if (gridNames) minOf(byHeight, maxOf(dp(32), (cell * GRID_ICON_WIDTH_RATIO).toInt()))
             // 이름 없는 칸은 위젯이 아주 좁으면(직접 모양 50dp) 0 이하가 된다: 가장 작은 아이콘으로 그리고 칸 밖은 잘린다
             else minOf(byHeight, cell - dp(GRID_ICON_SIDE_DP)).coerceAtLeast(dp(GRID_ICON_MIN_DP))
-        // 줄 자리: 첫 줄은 제목 선 아래 [SHELF_CELL_TOP_DP](함께 읽는 책 표지 · 통계 위젯과 같게), 줄 사이는 이름이 있으면 [GRID_INNER_DP],
-        // 이름이 없으면 줄 사이 · 아래 여백을 같게. 남는 높이는 맨 아래로(2026-12-18 사용자 결정: 위젯마다 선 아래 간격을 같게).
+        // 줄 자리(위 설명): 선 아래 [SHELF_CELL_TOP_DP] 는 함께 읽는 책 표지 · 통계 위젯과 같다.
         // 줄 칸 높이는 고정이라, 칸 안에서 내리는 만큼은 위 여백으로, 올리는 만큼은 줄을 위로 옮겨(translationY) 놓는다.
         // 한 줄만 남은 마지막 쪽은 pos 0 이라 첫 줄 자리
         val top0 = dp(SHELF_CELL_TOP_DP)
         val block = if (gridNames) icon + shrunk(GRID_LABEL_GAP_DP) + labelH else icon
         val between = if (gridNames) shrunk(GRID_INNER_DP) else maxOf(0, (per * favRows.rowHeightPx - top0 - per * icon) / per)
-        val y = top0 + pos * (block + between) - pos * favRows.rowHeightPx
+        // 이름이 없으면 줄 사이는 그대로 두고 줄 묶음을 위아래 가운데로(위 · 아래 여백이 같게, 2026-12-20 사용자 결정)
+        val firstY = if (gridNames) top0 else (top0 + between) / 2
+        val y = firstY + pos * (block + between) - pos * favRows.rowHeightPx
         gravity = Gravity.TOP
         setPadding(dp(Ui.MARGIN), maxOf(0, y), dp(Ui.MARGIN), 0)
         translationY = minOf(0, y).toFloat()
-        line.forEachIndexed { i, app ->
-            addView(vbox().apply {
+        // 덜 찬 줄도 칸 폭이 같게, 빈 칸 몫은 정렬대로([favAlign])
+        alignedCells(line.map { app ->
+            vbox().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 addView(picture(AppIcons.icon(context, app, icon)), lp(icon, icon))
                 if (gridNames) addView(text(app.label, 13f).apply { gravity = Gravity.CENTER; ellipsize = TextUtils.TruncateAt.END }, lp(MATCH, WRAP).apply { topMargin = shrunk(GRID_LABEL_GAP_DP) })
                 else contentDescription = app.label
                 setOnClickListener { AppStore.launch(this@HomeActivity, app) }
                 setOnLongClickListener { showAppMenu(app, rename = true) { refresh() }; true }
-            }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(GAP_DP) })
+            }
+        }, gridColumns, dp(GAP_DP), favAlign, WRAP)
+    }
+
+    /**
+     * 칸 [cols] 개 폭의 줄에 [cells] 를 같은 폭(칸 사이 [gap], 높이 [cellH])으로 넣고, 덜 차면 빈 칸 몫을 정렬 [align] 대로 앞 · 뒤에 둔다
+     * (왼쪽이면 뒤에만: 그 전과 같다). 빈 칸 몫은 칸 폭과 칸 사이를 함께 옮겨 칸 폭이 꽉 찬 줄과 같다. 자주 쓰는 앱 격자 · 함께 읽는 책
+     */
+    private fun LinearLayout.alignedCells(cells: List<View>, cols: Int, gap: Int, align: Int, cellH: Int) {
+        val empty = (cols - cells.size).coerceAtLeast(0)
+        val before = when (align) { WidgetStyle.ALIGN_LEFT -> 0f; WidgetStyle.ALIGN_CENTER -> empty / 2f; else -> empty.toFloat() }
+        val after = empty - before
+        // 빈 칸 몫의 칸 사이: 앞 몫을 반올림하고 뒤 몫은 나머지(합이 칸 사이 빈 칸 수만큼이라 칸 폭이 꽉 찬 줄과 1px 도 다르지 않게)
+        val gapBefore = Math.round(gap * before)
+        if (before > 0f) addView(View(context), lp(0, 1, before))
+        cells.forEachIndexed { i, v ->
+            addView(v, lp(0, cellH, 1f).apply { marginStart = if (i > 0) gap else gapBefore })
         }
-        // 덜 찬 줄도 칸 폭이 같도록 빈 칸을 채운다.
-        repeat(gridColumns - line.size) { addView(View(context), lp(0, 1, 1f).apply { marginStart = dp(GAP_DP) }) }
+        if (after > 0f) addView(View(context), lp(0, 1, after).apply { marginStart = gap * empty - gapBefore })
     }
 
     /**
@@ -1198,12 +1220,12 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             val shelf = m.shelf(boxW, st.shelfText)
             val g = dp(WIDGET_GAP_DP)
             val plan = HomeLayout.split(HomeLayout.Input(boxH + g, g, null, shelf))
-            return shelfWidget(list, plan, shelf, title, shelf.texts, shelf.innerW, level = st.shelfText)?.also { v ->
+            return shelfWidget(list, plan, shelf, title, shelf.texts, shelf.innerW, level = st.shelfText, align = st.alignOf(HomeWidget.ALSO))?.also { v ->
                 // 제목 줄 · 구분선 끄기(기본 설정): 첫째가 제목 줄, 둘째가 선([shelfSection])
                 (v as? ViewGroup)?.let { sec ->
-                    val line = st.showLine(true)
+                    val line = st.showLine(HomeWidget.ALSO)
                     sec.getChildAt(0)?.let { h ->
-                        h.visibility = if (st.title) View.VISIBLE else View.GONE
+                        h.visibility = if (st.titleOf(HomeWidget.ALSO)) View.VISIBLE else View.GONE
                         if (!line && h is ViewGroup) { lineGap(h, false); h.layoutParams.height -= dp(TITLE_LINE_GAP_DP) }
                     }
                     sec.getChildAt(1)?.visibility = if (line) View.VISIBLE else View.GONE
@@ -1212,9 +1234,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         }
         // 줄 수는 위젯 높이에 드는 만큼(앱이 든 줄까지)
         fun favWidget(boxH: Int, st: WidgetStyle): View {
-            val line = st.showLine(true)
+            val line = st.showLine(HomeWidget.FAV)
             favHeader?.let { h ->
-                h.visibility = if (st.title) View.VISIBLE else View.GONE
+                h.visibility = if (st.titleOf(HomeWidget.FAV)) View.VISIBLE else View.GONE
                 lineGap(h, line)
                 h.layoutParams.height = favHeaderH - favTrim - if (line) 0 else dp(TITLE_LINE_GAP_DP)
             }
@@ -1247,11 +1269,15 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
         }
         fun topWidgetView(w: HomeWidget, st: WidgetStyle) = TopBarView(this).apply {
-            asWidget(st.clockScale, st.clockAlign, st.statusScale, st.statusAlign, Fonts.typeface(this@HomeActivity, st.clockFont))
+            val parts = w.topBarParts ?: TopBarView.PARTS_BOTH
+            asWidget(st.clockScale, st.alignOf(w), st.statusScale, Fonts.typeface(this@HomeActivity, st.clockFont), parts)
+            // 일력의 회색 월: 흑백 테마는 글자를 내용 색 하나로(글자만 그리는 뷰 [R.id.widget_text])
+            if (parts == TopBarView.PARTS_DAY) setTag(R.id.widget_text, true)
             use24Hour = prefs.clock24h
             dateStyle = prefs.dateStyle
             update(DeviceStatus.read(this@HomeActivity, lostWifi))
-            setOnClickListener { Device.openQuickSettings(this@HomeActivity) }
+            // 상태 줄이 든 위젯만 빠른 설정을 연다(시간 · 날짜 · 일력은 눌러도 아무 일도 없다, 2026-12-20 사용자 지적)
+            if (parts == TopBarView.PARTS_BOTH || parts == TopBarView.PARTS_STATUS) setOnClickListener { Device.openQuickSettings(this@HomeActivity) }
             topWidgets[w] = this
         }
         val board = area ?: FrameLayout(this)
@@ -1267,7 +1293,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             val st = styles[w.key] ?: WidgetStyle()
             // 내용 칸: 꾸미기의 내부 여백 안쪽
             val cw = lp.width - dp(st.padLeft + st.padRight)
-            val chh = lp.height - dp(st.padTop + st.padBottom)
+            val chh = lp.height - dp(st.padTop + st.padBottom) - WidgetBox.headHeight(this, w, st)
             val box: WidgetBox = when (w.base) {
                 HomeWidget.MAIN -> ContentWidget(this, w, st, wide, mainWidget(cw, chh).widget(), cw, outer)
                 HomeWidget.ALSO -> ContentWidget(this, w, st, wide, alsoWidget(cw, chh, st).widget(), cw, outer)
@@ -1279,7 +1305,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     values = numbers ?: numberValues().also { numbers = it }
                     setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
                 }
-                HomeWidget.TOP -> ContentWidget(this, w, st, wide, topWidgetView(w, st).widget(), cw, outer)
+                // 시계 · 상태와 그것을 나눈 위젯: 모두 누르면 빠른 설정([topWidgetView])
+                HomeWidget.TOP, HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.DAY, HomeWidget.STATUS ->
+                    ContentWidget(this, w, st, wide, topWidgetView(w, st).widget(), cw, outer)
                 else -> statWidget(w, st)
             }
             customBoxes[w] = box
@@ -1360,7 +1388,10 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
      * 2026-12-17 사용자 결정). 내부 여백이 크면 여백 둘레 + [WidgetFrames.STEP]
      */
     private fun minWDp(w: HomeWidget) = maxOf(WidgetFrames.MIN_DP, styleOf(w).let { it.padLeft + it.padRight } + WidgetFrames.STEP)
-    private fun minHDp(w: HomeWidget) = maxOf(WidgetFrames.MIN_DP, styleOf(w).let { it.padTop + it.padBottom } + WidgetFrames.STEP)
+    private fun minHDp(w: HomeWidget) = maxOf(WidgetFrames.MIN_DP, styleOf(w).let { it.padTop + it.padBottom + headDp(w, it) } + WidgetFrames.STEP)
+
+    /** 상자가 그리는 제목 줄의 높이(dp, 올림, [WidgetBox.headHeight]) */
+    private fun headDp(w: HomeWidget, st: WidgetStyle) = Math.ceil(WidgetBox.headHeight(this, w, st) / dpf(1).toDouble()).toInt()
 
     /** 편집 층의 위젯 하나: 자리(px), 갈 수 있는 화살표, 크기 손잡이 범위 */
     private fun editBox(w: HomeWidget, f: WidgetFrame, frames: Map<HomeWidget, WidgetFrame>, m: CustomMetrics): WidgetEditOverlay.Box {
@@ -1392,11 +1423,11 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         private fun styleOf(w: HomeWidget) = styles[w.key] ?: WidgetStyle()
         /** 책 목록: 제목 줄 + 선(기본 설정에서 끄면 뺀다) + 표지 위 여백 */
         val headerH: Int get() = styleOf(HomeWidget.ALSO).let { st ->
-            (if (st.title) alsoTitleH - (if (st.showLine(true)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(true)) dp(1) else 0) + dp(SHELF_CELL_TOP_DP)
+            (if (st.titleOf(HomeWidget.ALSO)) alsoTitleH - (if (st.showLine(HomeWidget.ALSO)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(HomeWidget.ALSO)) dp(1) else 0) + dp(SHELF_CELL_TOP_DP)
         }
         /** 자주 쓰는 앱: 제목 줄 + 선(기본 설정에서 끄면 뺀다), 격자 한 줄은 기본 홈과 같은 높이 */
         fun favHead(st: WidgetStyle = styleOf(HomeWidget.FAV)) =
-            (if (st.title) favHeaderH - favTrim - (if (st.showLine(true)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(true)) dp(1) else 0)
+            (if (st.titleOf(HomeWidget.FAV)) favHeaderH - favTrim - (if (st.showLine(HomeWidget.FAV)) 0 else dp(TITLE_LINE_GAP_DP)) else 0) + (if (st.showLine(HomeWidget.FAV)) dp(1) else 0)
         val gridRowPx = favRows.listHeightPx(FAV_ROWS) / GRID_ROWS
 
         fun mainBottom() = maxOf(dp(fieldBottom), dpf(SHADOW_DP + SHADOW_BLUR_DP).toInt() + 1)
@@ -1796,11 +1827,11 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         val st = e.styles[w.key] ?: WidgetStyle()
         val photo = w.isPhoto
         val bw = if (photo) f.w - st.padLeft - st.padRight else f.w
-        val bh = if (photo) f.h - st.padTop - st.padBottom else f.h
+        val bh = if (photo) f.h - st.padTop - st.padBottom - WidgetBox.headHeight(this, w, st) / dpf(1) else f.h.toFloat()
         if (bw <= 0 || bh <= 0) return
         val file = java.io.File(Storage.of(this).filesDir, if (photo) WidgetPhoto.fileOf(w, wide) else WidgetPhoto.background(w.key, wide))
         if (!file.isFile) return
-        PhotoFrame.show(this, getString(w.label) + " · " + getString(R.string.photo_frame_title), file, bw.toFloat() / bh, st.focus, Palette.current.color) { focus ->
+        PhotoFrame.show(this, getString(w.label) + " · " + getString(R.string.photo_frame_title), file, bw / bh, st.focus, Palette.current.color) { focus ->
             val now = e.styles[w.key] ?: WidgetStyle()
             e.styles = e.styles + (w.key to now.copy(focus = focus))
             editChanged(setOf(w))
@@ -2047,9 +2078,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 // 크기는 칸 크기로 저절로(사용자 결정), 색만
                 colorOf({ it.textColor }, Ui.BLACK) { v, c -> v.copy(textColor = c) }
                 // 이름: 켬·끔(누르면 닫지 않고 바뀐다, 제목 값을 쓴다)·색
-                fun labelName() = getString(if (now().title) R.string.on else R.string.off)
+                fun labelName() = getString(if (now().titleOf(w)) R.string.on else R.string.off)
                 own.item(getString(R.string.widget_number_label), right = labelName(), heading = getString(R.string.widget_number_label), stay = ::labelName) {
-                    set(now().copy(title = !now().title))
+                    set(now().copy(title = !now().titleOf(w)))
                 }
                 colorOf({ it.noteColor }, Ui.GRAY) { v, c -> v.copy(noteColor = c) }
             }
@@ -2060,14 +2091,6 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     Sheet(this).header(getString(R.string.widget_quote_text)).textInput(now().text) { t -> set(now().copy(text = t)); back() }.onBack(back).show()
                 }
                 sizeAndColor({ it.textScale }, { v, x -> v.copy(textScale = x) }, { it.textColor }, Ui.BLACK) { v, c -> v.copy(textColor = c) }
-                fun alignName() = getString(when (now().textAlign) {
-                    WidgetStyle.ALIGN_LEFT -> R.string.align_left
-                    WidgetStyle.ALIGN_CENTER -> R.string.align_center
-                    else -> R.string.align_right
-                })
-                own.item(getString(R.string.widget_align), right = alignName(), stay = ::alignName) {
-                    set(now().copy(textAlign = (now().textAlign + 1) % 3))
-                }
                 fontRow(R.string.font_quote, { it.textFont }) { v, f -> v.copy(textFont = f) }
                 own.item(getString(R.string.widget_quote_text), right = short(now().note), heading = getString(R.string.widget_quote_note)) {
                     Sheet(this).header(getString(R.string.widget_quote_note)).input(now().note, allowEmpty = true) { t -> set(now().copy(note = t)); back() }.onBack(back).show()
@@ -2075,28 +2098,45 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 sizeAndColor({ it.noteScale }, { v, x -> v.copy(noteScale = x) }, { it.noteColor }, Ui.GRAY) { v, c -> v.copy(noteColor = c) }
                 fontRow(R.string.font_note, { it.noteFont }) { v, f -> v.copy(noteFont = f) }
             }
-            if (w.base == HomeWidget.TOP) {
-                // 시계 · 상태 줄마다 크기(− 100% +, 10% 씩 50 ~ 200%) · 정렬(누를 때마다 왼쪽 → 가운데 → 오른쪽)
-                fun alignName(a: Int) = getString(when (a) {
-                    WidgetStyle.ALIGN_LEFT -> R.string.align_left
-                    WidgetStyle.ALIGN_CENTER -> R.string.align_center
-                    else -> R.string.align_right
-                })
-                fun part(heading: Int, scale: (WidgetStyle) -> Int, align: (WidgetStyle) -> Int, with: (WidgetStyle, Int, Int) -> WidgetStyle) {
+            if (w.base.isTopBar) {
+                // 시계 · 상태 줄마다(나눈 위젯은 제 것만: 시간 · 날짜 · 일력은 시계 자리 값, 상태는 상태 줄 자리 값) 크기(− 100% +, 10% 씩 50 ~ 200%).
+                // 정렬은 기본 설정에(모든 위젯 같은 항목, 2026-12-20 사용자 결정)
+                fun part(heading: Int, scale: (WidgetStyle) -> Int, with: (WidgetStyle, Int) -> WidgetStyle) {
                     own.stepper(getString(R.string.widget_text_size), Sheet.Steps(
                         now = { "${scale(now())}%" },
                         can = { d -> scale(now()) + d * WidgetStyle.SCALE_STEP in WidgetStyle.SCALE_MIN..WidgetStyle.SCALE_MAX },
-                        by = { d -> set(with(now(), scale(now()) + d * WidgetStyle.SCALE_STEP, align(now()))) },
+                        by = { d -> set(with(now(), scale(now()) + d * WidgetStyle.SCALE_STEP)) },
                     ), heading = getString(heading))
-                    fun name() = alignName(align(now()))
-                    own.item(getString(R.string.widget_align), right = name(), stay = ::name) {
-                        set(with(now(), scale(now()), (align(now()) + 1) % 3))
+                }
+                val (heading, font) = when (w.base) {
+                    HomeWidget.DATE -> R.string.widget_date_name to R.string.font_date
+                    HomeWidget.DAY -> R.string.widget_day_name to R.string.font_day
+                    else -> R.string.widget_clock to R.string.font_clock
+                }
+                if (w.base != HomeWidget.STATUS) {
+                    part(heading, { it.clockScale }) { v, sc -> v.copy(clockScale = sc) }
+                    // 시계(시간 · 날짜 · 일력의 글자)만 글꼴을 따로(상태 줄은 앱 글꼴, 2026-12-18 사용자 결정)
+                    fontRow(font, { it.clockFont }) { v, f -> v.copy(clockFont = f) }
+                }
+                if (w.base == HomeWidget.DATE) {
+                    // 날짜 형식: 설정 › 화면 › 날짜와 같은 값(홈의 모든 날짜가 함께 바뀐다)
+                    val english = HomePrefs.isEnglish(this)
+                    val styles = DateStyle.choices(english)
+                    val today = java.util.Date()
+                    val current = prefs.dateStyle.takeIf { it in styles } ?: DateStyle.APP
+                    own.item(getString(R.string.widget_date_format), right = HomeDate.format(current, english, today) + " ›") {
+                        val pick = Sheet(this).header(getString(R.string.widget_date_format))
+                        for (st in styles) pick.item(HomeDate.format(st, english, today), bold = st == current, right = if (st == current) "✓" else null) {
+                            prefs.dateStyle = st
+                            for (bar in listOf(topBar) + topWidgets.values) bar.dateStyle = st
+                            back()
+                        }
+                        pick.onBack(back).show()
                     }
                 }
-                part(R.string.widget_clock, { it.clockScale }, { it.clockAlign }) { v, sc, al -> v.copy(clockScale = sc, clockAlign = al) }
-                // 시계만 글꼴을 따로(상태 줄은 앱 글꼴, 2026-12-18 사용자 결정)
-                fontRow(R.string.font_clock, { it.clockFont }) { v, f -> v.copy(clockFont = f) }
-                part(R.string.widget_status_line, { it.statusScale }, { it.statusAlign }) { v, sc, al -> v.copy(statusScale = sc, statusAlign = al) }
+                if (w.base == HomeWidget.TOP || w.base == HomeWidget.STATUS) {
+                    part(R.string.widget_status_line, { it.statusScale }) { v, sc -> v.copy(statusScale = sc) }
+                }
             }
             if (w.base == HomeWidget.STREAK) {
                 // 누를 때마다 불꽃 → 고양이 발바닥 → 원(독서 기록의 링)
@@ -2127,16 +2167,17 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         // 위젯마다 다른 항목이 있으면 `확인` 은 그 메뉴로 돌아간다
         val sheet = Sheet(this).columns().header(getString(R.string.widget_style))
         // 제목이 있는 위젯: 제목 · 제목 아래 구분선(누르면 닫지 않고 바뀐다)
-        if (w.hasTitle) {
+        // 숫자 통계는 위젯 메뉴의 `이름` 이 제목 값을 쓴다. 제목 줄이 원래 없던 위젯은 처음 꺼짐([HomeWidget.boxTitle], 2026-12-20 사용자 결정)
+        if (w.base != HomeWidget.NUM) {
             fun onOff(v: Boolean) = getString(if (v) R.string.on else R.string.off)
-            fun titleName() = onOff(now().title)
+            fun titleName() = onOff(now().titleOf(w))
             // 제목을 끄면 제목 줄이 통째로 빠져 구분선도 없다(그동안 누르면 아무것도 하지 않는다, 정한 값은 남는다)
-            fun lineName() = onOff(now().showLine(w.lineByDefault))
+            fun lineName() = onOff(now().showLine(w))
             sheet.item(getString(R.string.widget_title), right = titleName(), heading = getString(R.string.widget_title_heading), stay = ::titleName) {
-                set(now().copy(title = !now().title))
+                set(now().copy(title = !now().titleOf(w)))
             }
             sheet.item(getString(R.string.widget_title_line), right = lineName(), stay = ::lineName) {
-                if (now().title) set(now().copy(line = !(now().line ?: w.lineByDefault)))
+                if (now().titleOf(w)) set(now().copy(line = !(now().line ?: w.lineByDefault)))
             }
         }
         // 선은 켬·끔 글자 줄(체크 줄은 항목보다 먼저 그려져 제목 묶음 위로 갔다)
@@ -2219,6 +2260,16 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 },
             ), heading = getString(R.string.widget_ink_section))
         }
+        // `내용` 묶음의 정렬(모든 위젯, 누를 때마다 왼쪽 → 가운데 → 오른쪽): 글자는 그 정렬로, 칸 · 아이콘 묶음은 위젯보다 좁을 때 그 묶음을.
+        // 처음은 위젯마다 그 전의 모양([HomeWidget.defaultAlign]), 2026-12-20 사용자 결정
+        fun alignName() = getString(when (now().alignOf(w)) {
+            WidgetStyle.ALIGN_LEFT -> R.string.align_left
+            WidgetStyle.ALIGN_CENTER -> R.string.align_center
+            else -> R.string.align_right
+        })
+        sheet.item(getString(R.string.widget_align), right = alignName(), stay = ::alignName) {
+            set(now().copy(align = (now().alignOf(w) + 1) % 3))
+        }
         listOf<Triple<Int, (WidgetStyle) -> Int, (WidgetStyle, Int) -> WidgetStyle>>(
             Triple(R.string.widget_pad_top, { it.padTop }, { v, p -> v.copy(padTop = p) }),
             Triple(R.string.widget_pad_bottom, { it.padBottom }, { v, p -> v.copy(padBottom = p) }),
@@ -2293,7 +2344,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
      */
     private fun shelfSection(
         header: View, pageText: TextView, pages: List<List<ShelfBook>>, cols: Int, rows: Int, colGap: Int,
-        rowH: Int, rowGap: Int, cell: (ShelfBook) -> View,
+        rowH: Int, rowGap: Int, align: Int, cell: (ShelfBook) -> View,
     ): View = vbox().apply {
         val cells = vbox().apply {
             clipChildren = false
@@ -2304,10 +2355,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             for (r in 0 until rows) cells.addView(hbox().apply {
                 gravity = Gravity.TOP
                 clipChildren = false
-                for (c in 0 until cols) {
-                    val book = pages[page].getOrNull(r * cols + c)
-                    addView(book?.let(cell) ?: View(context), lp(0, if (book == null) 1 else MATCH, 1f).apply { if (c > 0) marginStart = colGap })
-                }
+                // 덜 찬 줄은 빈 칸 몫을 정렬대로(홈 `직접` 의 기본 설정 `정렬`, 그 밖은 왼쪽)
+                alignedCells((0 until cols).mapNotNull { pages[page].getOrNull(r * cols + it) }.map(cell), cols, colGap, align, MATCH)
             }, lp(MATCH, rowH).apply { if (r > 0) topMargin = rowGap })
             pageText.text = pageLabel(alsoPaged)
         }
@@ -2478,6 +2527,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
      */
     private fun shelfWidget(
         list: List<ShelfBook>, plan: HomeLayout.Plan, shelf: HomeLayout.Shelf, title: String, texts: List<Int>, inner: Int, level: Int? = null,
+        align: Int = WidgetStyle.ALIGN_LEFT,
     ): View? {
         // 표지 아래 글자 칸: 100% 로 잰 높이 + 위젯 안에 남는 높이(줄마다)
         val textH = texts[plan.text] + plan.spare / maxOf(plan.rows, 1)
@@ -2495,7 +2545,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         if (pages.isEmpty()) return null
         val (header, pageText) = pagedHeader(title, FAV_TITLE_TOP_TRIM_DP) { alsoPaged }
         return shelfSection(header, pageText, pages, cols, plan.rows, shelf.colGap,
-            rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap) { book ->
+            rowH = plan.coverW * 3 / 2 + dp(2) + textH, rowGap = shelf.rowGap, align = align) { book ->
             shelfCell(book, plan.coverW, textLevel, textH, side, shelf.cellW(cols) + dp(2))
         }.widget()
     }

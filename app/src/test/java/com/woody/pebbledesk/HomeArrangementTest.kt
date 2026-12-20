@@ -33,9 +33,34 @@ class HomeArrangementTest {
         assertEquals("main:20,0,460,200;streak:20,210,220,100;grass:250,210,230,100", WidgetFrames.format(start))
         assertEquals(start, WidgetFrames.parse(WidgetFrames.format(start)))
         assertEquals(null, WidgetFrames.parse(null))
-        assertEquals(mapOf(FAV to WidgetFrame(0, 0, 10, 10)), WidgetFrames.parse("clock:1,2,3,4;main:1,2,0,4;fav:0,0,10,10;also:x"))
+        assertEquals(mapOf(FAV to WidgetFrame(0, 0, 10, 10)), WidgetFrames.parse("nope:1,2,3,4;main:1,2,0,4;fav:0,0,10,10;also:x"))
         // 없앤 이번 주 위젯(`week`, 1.9.6 개발 중)의 자리는 버린다
         assertEquals(mapOf(FAV to WidgetFrame(0, 0, 10, 10)), WidgetFrames.parse("week:1,2,30,40;fav:0,0,10,10"))
+    }
+
+    @Test fun `시계 · 상태를 나눈 위젯(시간 · 날짜 · 일력 · 상태)은 여섯 개까지, 일력은 가운데 정렬로 넣는다`() {
+        for ((w, key) in listOf(HomeWidget.CLOCK to "clock", HomeWidget.DATE to "date", HomeWidget.DAY to "day", HomeWidget.STATUS to "status")) {
+            assertEquals(w, HomeWidget.of(key))
+            assertEquals(6, HomeWidget.COPIES[w]?.size)
+            assertEquals(w, HomeWidget.of(key + "6")?.base)
+            assertEquals(true, HomeWidget.of(key + "3")?.isTopBar)
+        }
+        assertEquals(mapOf(HomeWidget.DATE2 to WidgetFrame(0, 0, 10, 10)), WidgetFrames.parse("date2:0,0,10,10"))
+        // 처음 정렬: 나눈 넷은 가운데, 시계 · 상태는 오른쪽, 자주 쓰는 앱은 왼쪽
+        assertEquals(WidgetStyle.ALIGN_CENTER, WidgetStyle().alignOf(HomeWidget.DAY4))
+        assertEquals(WidgetStyle.ALIGN_CENTER, WidgetStyle().alignOf(HomeWidget.CLOCK))
+        assertEquals(WidgetStyle.ALIGN_RIGHT, WidgetStyle().alignOf(HomeWidget.TOP2))
+        assertEquals(WidgetStyle.ALIGN_LEFT, WidgetStyle().alignOf(HomeWidget.FAV))
+        // 제목 · 구분선: 제목 줄이 원래 없던 위젯은 처음 꺼짐, 켜면 `t1` 로 저장. 제목이 있던 위젯 · 숫자 통계 이름은 처음 켜짐
+        assertEquals(false, WidgetStyle().titleOf(HomeWidget.DAY2))
+        assertEquals(false, WidgetStyle(title = true).showLine(HomeWidget.DAY2))
+        assertEquals(true, WidgetStyle().showLine(HomeWidget.FAV))
+        assertEquals(true, WidgetStyle().titleOf(HomeWidget.NUM))
+        assertEquals(true, HomeWidget.CLOCK.boxTitle && !HomeWidget.NUM.boxTitle && !HomeWidget.GRASS.boxTitle)
+        assertEquals("day:t1,l1", WidgetStyles.format(mapOf("day" to WidgetStyle(title = true, line = true))))
+        assertEquals(WidgetStyle(title = true, line = true), WidgetStyles.parse("day:t1,l1")["day"])
+        assertEquals(TopBarView.PARTS_DAY, HomeWidget.DAY2.topBarParts)
+        assertEquals(null, HomeWidget.MAIN.topBarParts)
     }
 
     @Test fun `10dp 씩 옮기고 빈 곳은 그대로 둔다`() {
@@ -160,7 +185,7 @@ class HomeArrangementTest {
         assertEquals(sunday, WidgetStyles.parse("cal:d7")["cal"])
         assertEquals(WidgetStyle(), WidgetStyles.parse("cal:d9")["cal"])
         // 문구: 저장 구분자(; : ,)·줄 바꿈·이모지가 든 글도 그대로 돌아오고, 다른 위젯 값을 깨지 않는다
-        val quote = WidgetStyle(text = "책; 읽기: 하루, 한 쪽\n— 나 📚", textScale = 120, textAlign = WidgetStyle.ALIGN_LEFT, border = true,
+        val quote = WidgetStyle(text = "책; 읽기: 하루, 한 쪽\n— 나 📚", textScale = 120, align = WidgetStyle.ALIGN_LEFT, border = true,
             textColor = 0xFFFFFFFF.toInt(), note = "— 나에게, 2026", noteScale = 80, noteColor = 0xFFAAAAAA.toInt(), stat = 7)
         val both = WidgetStyles.parse(WidgetStyles.format(mapOf("quote" to quote, "cal" to sunday)))
         assertEquals(quote, both["quote"])
@@ -308,12 +333,16 @@ class HomeArrangementTest {
 
     @Test
     fun topWidgetToken() {
-        val st = WidgetStyle(clockScale = 150, clockAlign = WidgetStyle.ALIGN_LEFT, statusScale = 80, statusAlign = WidgetStyle.ALIGN_CENTER)
-        assertEquals("top:zc150,za0,zs80,zb1", WidgetStyles.format(mapOf("top" to st)))
-        assertEquals(st, WidgetStyles.parse("top:zc150,za0,zs80,zb1")["top"])
-        // 기본(100%, 오른쪽)은 적지 않고, 범위 밖은 줄인다
+        val st = WidgetStyle(clockScale = 150, align = WidgetStyle.ALIGN_LEFT, statusScale = 80)
+        assertEquals("top:zc150,za0,zs80", WidgetStyles.format(mapOf("top" to st)))
+        assertEquals(st, WidgetStyles.parse("top:zc150,za0,zs80")["top"])
+        // 기본(100%, 정렬 안 고름)은 적지 않고, 범위 밖은 줄인다
         assertEquals("", WidgetStyles.format(mapOf("top" to WidgetStyle())))
-        assertEquals(WidgetStyle(clockScale = WidgetStyle.SCALE_MAX, statusAlign = WidgetStyle.ALIGN_RIGHT), WidgetStyles.parse("top:zc900,zb7")["top"])
+        assertEquals(WidgetStyle(clockScale = WidgetStyle.SCALE_MAX, align = WidgetStyle.ALIGN_RIGHT), WidgetStyles.parse("top:zc900,za7")["top"])
+        // 2026-12-20 전 값: 상태 줄 정렬 zb 는 버리고(시계와 함께), 문구 정렬 zr 은 정렬로
+        assertEquals(WidgetStyle(align = WidgetStyle.ALIGN_LEFT), WidgetStyles.parse("top:za0,zb1")["top"])
+        assertEquals(WidgetStyle(), WidgetStyles.parse("top:zb0")["top"])
+        assertEquals(WidgetStyle(align = WidgetStyle.ALIGN_RIGHT), WidgetStyles.parse("quote:zr2")["quote"])
     }
 
     @Test
