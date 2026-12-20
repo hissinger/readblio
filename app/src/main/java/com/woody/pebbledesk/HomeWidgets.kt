@@ -1,5 +1,7 @@
 package com.woody.pebbledesk
 
+import android.text.TextPaint
+import android.text.TextUtils
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,6 +15,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +25,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -37,6 +41,15 @@ enum class HomeWidget(val key: String, val label: Int) {
     PHOTO("photo", R.string.widget_photo),
     /** 상단: 시계와 상태 줄(로고·날짜·배터리·와이파이 등), 기본 모양의 상단과 같은 그림([TopBarView]) */
     TOP("top", R.string.widget_top_name),
+    /**
+     * 시계 · 상태를 나눈 위젯(2026-12-20 사용자 결정, 시안 design-review/widget-split): 시간(시계만) · 날짜(날짜 글자 한 줄) ·
+     * 일력(위 요일 · 월, 아래 큰 날) · 상태(상태 줄, 날짜 없이). 그림은 모두 [TopBarView]. 꾸미기 값은 시간 · 날짜 · 일력이 시계 자리
+     * ([WidgetStyle.clockScale] · [WidgetStyle.clockFont]), 상태가 상태 줄 자리([WidgetStyle.statusScale]). 정렬은 모든 위젯이 기본 설정의 [WidgetStyle.align]
+     */
+    CLOCK("clock", R.string.widget_clock_name),
+    DATE("date", R.string.widget_date_name),
+    DAY("day", R.string.widget_day_name),
+    STATUS("status", R.string.widget_status_name),
     /** 이달 달력(제목은 `12월`, 요일 줄과 날짜, 오늘은 검정 둥근 사각). 한 주 시작은 위젯마다([WidgetStyle.weekStart], 2026-12-17 사용자 결정) */
     CAL("cal", R.string.widget_calendar),
     /** 사용자가 적은 문구(여러 줄, 글자 크기·정렬은 위젯마다 [WidgetStyle.text], 2026-12-17 사용자 결정) */
@@ -79,7 +92,27 @@ enum class HomeWidget(val key: String, val label: Int) {
     NUM3("num3", R.string.widget_number),
     NUM4("num4", R.string.widget_number),
     NUM5("num5", R.string.widget_number),
-    NUM6("num6", R.string.widget_number);
+    NUM6("num6", R.string.widget_number),
+    CLOCK2("clock2", R.string.widget_clock_name),
+    CLOCK3("clock3", R.string.widget_clock_name),
+    CLOCK4("clock4", R.string.widget_clock_name),
+    CLOCK5("clock5", R.string.widget_clock_name),
+    CLOCK6("clock6", R.string.widget_clock_name),
+    DATE2("date2", R.string.widget_date_name),
+    DATE3("date3", R.string.widget_date_name),
+    DATE4("date4", R.string.widget_date_name),
+    DATE5("date5", R.string.widget_date_name),
+    DATE6("date6", R.string.widget_date_name),
+    DAY2("day2", R.string.widget_day_name),
+    DAY3("day3", R.string.widget_day_name),
+    DAY4("day4", R.string.widget_day_name),
+    DAY5("day5", R.string.widget_day_name),
+    DAY6("day6", R.string.widget_day_name),
+    STATUS2("status2", R.string.widget_status_name),
+    STATUS3("status3", R.string.widget_status_name),
+    STATUS4("status4", R.string.widget_status_name),
+    STATUS5("status5", R.string.widget_status_name),
+    STATUS6("status6", R.string.widget_status_name);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -96,6 +129,10 @@ enum class HomeWidget(val key: String, val label: Int) {
             STREAK to listOf(STREAK, STREAK2, STREAK3, STREAK4, STREAK5, STREAK6),
             GRASS to listOf(GRASS, GRASS2, GRASS3, GRASS4, GRASS5, GRASS6),
             TOP to listOf(TOP, TOP2, TOP3, TOP4, TOP5, TOP6),
+            CLOCK to listOf(CLOCK, CLOCK2, CLOCK3, CLOCK4, CLOCK5, CLOCK6),
+            DATE to listOf(DATE, DATE2, DATE3, DATE4, DATE5, DATE6),
+            DAY to listOf(DAY, DAY2, DAY3, DAY4, DAY5, DAY6),
+            STATUS to listOf(STATUS, STATUS2, STATUS3, STATUS4, STATUS5, STATUS6),
             CAL to listOf(CAL, CAL2, CAL3, CAL4, CAL5, CAL6),
             QUOTE to listOf(QUOTE, QUOTE2, QUOTE3, QUOTE4, QUOTE5, QUOTE6),
             NUM to listOf(NUM, NUM2, NUM3, NUM4, NUM5, NUM6),
@@ -109,11 +146,43 @@ enum class HomeWidget(val key: String, val label: Int) {
     /** 사진 위젯인지([PHOTOS] 중 하나) */
     val isPhoto: Boolean get() = base == PHOTO
 
+    /** 시계 · 상태와 그것을 나눈 위젯([TopBarView] 로 그린다) */
+    val isTopBar: Boolean get() = topBarParts != null
+
+    /** [TopBarView.asWidget] 에 줄 그릴 것(시계 · 상태 무리가 아니면 null) */
+    val topBarParts: Int? get() = when (base) {
+        TOP -> TopBarView.PARTS_BOTH
+        CLOCK -> TopBarView.PARTS_CLOCK
+        DATE -> TopBarView.PARTS_DATE
+        DAY -> TopBarView.PARTS_DAY
+        STATUS -> TopBarView.PARTS_STATUS
+        else -> null
+    }
+
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
     val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL }
 
     /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정) */
     val lineByDefault: Boolean get() = hasTitle
+
+    /** 처음에 제목을 보이는 위젯: 제목이 있는 위젯과 숫자 통계(그 `이름` 이 제목 값을 쓴다) */
+    val titleByDefault: Boolean get() = hasTitle || base == NUM
+
+    /**
+     * 제목 줄이 원래 없던 위젯(숫자 통계는 `이름` 이 있어 빼고): 기본 설정 `제목` · `구분선` 을 켜면 위젯 상자가 맨 위에 이름 줄([WidgetBox])을 그린다.
+     * 처음은 둘 다 꺼짐(2026-12-20 사용자 결정)
+     */
+    val boxTitle: Boolean get() = !hasTitle && base != NUM
+
+    /**
+     * 처음 정렬(기본 설정 `정렬` 을 고르지 않았을 때, [WidgetStyle.alignOf], 2026-12-20 사용자 결정): 시계 · 상태는 오른쪽(그 전 모양),
+     * 시간 · 날짜 · 상태 · 일력 · 문구 · 숫자 통계 · 최근 7일 · 독서 달력은 가운데, 함께 읽는 책 · 자주 쓰는 앱은 왼쪽(폭을 채우는 맨 앞 책 · 달력 · 사진은 정렬이 보이지 않는다)
+     */
+    val defaultAlign: Int get() = when (base) {
+        TOP -> WidgetStyle.ALIGN_RIGHT
+        CLOCK, DATE, STATUS, DAY, QUOTE, NUM, STREAK, GRASS -> WidgetStyle.ALIGN_CENTER
+        else -> WidgetStyle.ALIGN_LEFT
+    }
 }
 
 /** 위젯 자리(dp): 위젯 칸(상단·하단 줄 사이) 왼쪽 위에서 [x]·[y], 크기 [w]·[h] */
@@ -528,25 +597,30 @@ data class WidgetStyle(
     val shadow: Boolean = true,
     /** 함께 읽는 책 표지 아래 글자: [SHELF_FULL] 제목 · 앱 · 진행률 글자 · [SHELF_TITLE_BAR] 제목 + 진행률 막대 · [SHELF_BAR] 진행률 막대만(2026-12-17 사용자 결정) */
     val shelfText: Int = SHELF_FULL,
-    /** 제목(위젯 이름)을 보인다 */
-    val title: Boolean = true,
+    /** 제목(위젯 이름)을 보인다. null 이면 위젯의 처음 값([HomeWidget.titleByDefault]) */
+    val title: Boolean? = null,
     /** 제목 아래 구분선. null 이면 위젯의 처음 값([HomeWidget.lineByDefault]) */
     val line: Boolean? = null,
     /** 자주 쓰는 앱 위젯의 아이콘 크기(dp, 0 이면 줄 높이·칸 폭에 맞춰 저절로. [ICON_SIZES]). 줄에 들지 않으면 잘린다 */
     val icon: Int = 0,
     /** 연속 읽기 위젯의 하루 표시: 불꽃([MARK_FLAME]) · 고양이 발바닥([MARK_PAW]) · 독서 기록의 원([MARK_RING]) */
     val mark: Int = MARK_FLAME,
-    /** 상단 위젯의 시계 글자 크기(%, 기본 모양의 시계가 100)와 정렬([ALIGN_LEFT]·[ALIGN_CENTER]·[ALIGN_RIGHT]) */
-    val clockScale: Int = 100, val clockAlign: Int = ALIGN_RIGHT,
-    /** 상단 위젯의 상태 줄 글자·아이콘 크기(%)와 정렬 */
-    val statusScale: Int = 100, val statusAlign: Int = ALIGN_RIGHT,
+    /** 상단 위젯의 시계 글자 크기(%, 기본 모양의 시계가 100) */
+    val clockScale: Int = 100,
+    /** 상단 위젯의 상태 줄 글자·아이콘 크기(%) */
+    val statusScale: Int = 100,
+    /**
+     * 위젯 안 내용의 가로 정렬([ALIGN_LEFT]·[ALIGN_CENTER]·[ALIGN_RIGHT], null 이면 위젯의 처음 값 [HomeWidget.defaultAlign]). 기본 설정 `정렬`, 모든 위젯 같은 항목:
+     * 글자는 그 정렬로, 칸 · 아이콘 묶음은 위젯보다 좁을 때 그 묶음을(2026-12-20 사용자 결정. 시계 · 상태는 시계와 상태 줄을 함께, 그 전의 상태 줄 정렬은 버린다)
+     */
+    val align: Int? = null,
     /** 달력 위젯의 한 주 시작(일요일 · 월요일). null 이면 설정 › 독서 › 한 주 시작 */
     val weekStart: DayOfWeek? = null,
     /**
      * 큰 글(문구 위젯의 글 · 숫자 통계 위젯의 숫자)과 작은 글(문구 위젯의 출처 · 숫자 통계 위젯의 이름)의 색(null 이면 큰 글 검정 · 작은 글 회색)과
-     * 문구 위젯의 크기(%, 숫자 통계 위젯은 칸 크기로 저절로). [text]·[note] 는 문구 위젯의 글(여러 줄)·출처(비우면 없음), [textAlign] 은 문구 위젯의 정렬(글·출처 함께)
+     * 문구 위젯의 크기(%, 숫자 통계 위젯은 칸 크기로 저절로). [text]·[note] 는 문구 위젯의 글(여러 줄)·출처(비우면 없음)
      */
-    val text: String = "", val textScale: Int = 100, val textAlign: Int = ALIGN_CENTER, val textColor: Int? = null,
+    val text: String = "", val textScale: Int = 100, val textColor: Int? = null,
     val note: String = "", val noteScale: Int = 100, val noteColor: Int? = null,
     /**
      * 글꼴(설정 › 화면 › 글자 · 간격 › 글꼴로 넣은 글꼴의 id, [Fonts.DEVICE] 는 기기 글꼴, null 이면 앱 글꼴): 상단 위젯의 시계 · 문구 위젯의 글 · 출처.
@@ -563,8 +637,14 @@ data class WidgetStyle(
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
 ) {
-    /** 제목 아래 구분선을 그리는지: 제목을 끄면 제목 줄이 통째로 빠져 늘 없고, 켜져 있으면 정한 값(없으면 위젯의 처음 값 [default]) */
-    fun showLine(default: Boolean) = title && (line ?: default)
+    /** [kind] 위젯의 제목을 보이는지(정하지 않았으면 그 위젯의 처음 값) */
+    fun titleOf(kind: HomeWidget) = title ?: kind.titleByDefault
+
+    /** 제목 아래 구분선을 그리는지: 제목을 끄면 제목 줄이 통째로 빠져 늘 없고, 켜져 있으면 정한 값(없으면 위젯의 처음 값 [HomeWidget.lineByDefault]) */
+    fun showLine(kind: HomeWidget) = titleOf(kind) && (line ?: kind.lineByDefault)
+
+    /** [kind] 위젯의 정렬(고르지 않았으면 그 위젯의 처음 값) */
+    fun alignOf(kind: HomeWidget) = align ?: kind.defaultAlign
 
     /** 네 변 여백이 같으면 그 값, 다르면 null */
     val padAll: Int? get() = padTop.takeIf { it == padRight && it == padBottom && it == padLeft }
@@ -608,6 +688,13 @@ data class WidgetStyle(
         const val ALIGN_LEFT = 0
         const val ALIGN_CENTER = 1
         const val ALIGN_RIGHT = 2
+
+        /** 폭 [w] 를 정렬 [align] 에 따라 [left]~[right] 안에 둘 때의 왼쪽 끝(상단 위젯 · 숫자 통계 · 최근 7일 · 독서 달력) */
+        fun startX(align: Int, w: Float, left: Float, right: Float) = when (align) {
+            ALIGN_LEFT -> left
+            ALIGN_CENTER -> (left + right - w) / 2
+            else -> right - w
+        }
         /** 상단 위젯 글자 크기(%) 범위·한 번에 바꾸는 만큼 */
         const val SCALE_MIN = 50
         const val SCALE_MAX = 200
@@ -676,14 +763,14 @@ object WidgetStyles {
         v.split(',').forEach { t ->
             when {
                 t == "b" -> st = st.copy(border = true)
-                // 상단 위젯: zc 시계 크기 · za 시계 정렬 · zs 상태 줄 크기 · zb 상태 줄 정렬
+                // 정렬 za(모든 위젯). 2026-12-20 전에는 시계 · 상태의 시계 정렬이 za · 상태 줄 정렬이 zb, 문구의 정렬이 zr 였다:
+                // za · zr 은 그대로 정렬로 읽고, zb 는 버린다(시계 · 상태는 시계와 상태 줄을 함께 정렬, 사용자 결정)
+                t.startsWith("za") || t.startsWith("zr") -> t.drop(2).toIntOrNull()?.let { st = st.copy(align = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
+                // 상단 위젯: zc 시계 크기 · zs 상태 줄 크기
                 t.startsWith("zc") -> t.drop(2).toIntOrNull()?.let { st = st.copy(clockScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
-                t.startsWith("za") -> t.drop(2).toIntOrNull()?.let { st = st.copy(clockAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
                 t.startsWith("zs") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
-                t.startsWith("zb") -> t.drop(2).toIntOrNull()?.let { st = st.copy(statusAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
-                // 문구 위젯: zq 글자 크기 · zr 정렬 · q 글(UTF-8 을 URL 용 Base64 로: 저장 구분자 `;` `:` `,` 가 글에 있어도 깨지지 않게)
+                // 문구 위젯: zq 글자 크기 · q 글(UTF-8 을 URL 용 Base64 로: 저장 구분자 `;` `:` `,` 가 글에 있어도 깨지지 않게)
                 t.startsWith("zq") -> t.drop(2).toIntOrNull()?.let { st = st.copy(textScale = it.coerceIn(WidgetStyle.SCALE_MIN, WidgetStyle.SCALE_MAX)) }
-                t.startsWith("zr") -> t.drop(2).toIntOrNull()?.let { st = st.copy(textAlign = it.coerceIn(WidgetStyle.ALIGN_LEFT, WidgetStyle.ALIGN_RIGHT)) }
                 t.startsWith("q") -> decode(t.drop(1))?.let { st = st.copy(text = it) }
                 // 출처: u 글 · zu 크기, 색: zv 글 · zw 출처
                 t.startsWith("u") -> decode(t.drop(1))?.let { st = st.copy(note = it) }
@@ -702,6 +789,7 @@ object WidgetStyles {
                 t == "s0" -> st = st.copy(shadow = false)
                 t.startsWith("zt") -> t.drop(2).toIntOrNull()?.let { st = st.copy(shelfText = it.coerceIn(WidgetStyle.SHELF_FULL, WidgetStyle.SHELF_BAR)) }
                 t == "t0" -> st = st.copy(title = false)
+                t == "t1" -> st = st.copy(title = true)
                 t.startsWith("c") -> PhotoFocus.parse(t.drop(1))?.let { st = st.copy(focus = it) }
                 t == "l0" -> st = st.copy(line = false)
                 t == "l1" -> st = st.copy(line = true)
@@ -743,11 +831,11 @@ object WidgetStyles {
         k + ":" + listOfNotNull(
             "b".takeIf { st.border }, "r${st.radius}".takeIf { st.radius > 0 }, st.fill?.let { "g" + WidgetStyle.hex(it) }, "o${st.fillOpacity}".takeIf { st.fill != null && st.fillOpacity != 100 },
             *pads(st), "i".takeIf { st.image }, "w${st.fade}".takeIf { st.image && st.fade > 0 },
-            "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, "t0".takeIf { !st.title }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME }, st.weekStart?.let { "d${it.value}" },
-            "zc${st.clockScale}".takeIf { st.clockScale != 100 }, "za${st.clockAlign}".takeIf { st.clockAlign != WidgetStyle.ALIGN_RIGHT },
-            "zs${st.statusScale}".takeIf { st.statusScale != 100 }, "zb${st.statusAlign}".takeIf { st.statusAlign != WidgetStyle.ALIGN_RIGHT },
+            "s0".takeIf { !st.shadow }, "zt${st.shelfText}".takeIf { st.shelfText != WidgetStyle.SHELF_FULL }, st.title?.let { if (it) "t1" else "t0" }, st.focus.takeIf { it != PhotoFocus() }?.let { "c$it" }, st.line?.let { if (it) "l1" else "l0" }, "n${st.icon}".takeIf { st.icon > 0 }, "k${st.mark}".takeIf { st.mark != WidgetStyle.MARK_FLAME }, st.weekStart?.let { "d${it.value}" },
+            "zc${st.clockScale}".takeIf { st.clockScale != 100 }, st.align?.let { "za$it" },
+            "zs${st.statusScale}".takeIf { st.statusScale != 100 },
             st.text.takeIf { it.isNotEmpty() }?.let { "q" + encode(it) },
-            "zq${st.textScale}".takeIf { st.textScale != 100 }, "zr${st.textAlign}".takeIf { st.textAlign != WidgetStyle.ALIGN_CENTER },
+            "zq${st.textScale}".takeIf { st.textScale != 100 },
             st.textColor?.let { "zv" + WidgetStyle.hex(it) },
             st.note.takeIf { it.isNotEmpty() }?.let { "u" + encode(it) },
             "zu${st.noteScale}".takeIf { st.noteScale != 100 }, st.noteColor?.let { "zw" + WidgetStyle.hex(it) },
@@ -779,9 +867,22 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
     private var bg: Bitmap? = null
     private var bgMade = ""
 
+    // 제목 줄이 원래 없던 위젯([HomeWidget.boxTitle])의 제목 줄: 통계 위젯의 제목과 같은 모양(굵은 13sp 회색, 위 6dp, 구분선은 글자 아래 8dp 에 1dp,
+    // 그 아래 내용은 선이 있으면 [HomeActivity.SHELF_CELL_TOP_DP] · 없으면 6dp). 내용 칸은 그만큼 내려간다(위 padding)
+    private val headTitle = kind.boxTitle && style.titleOf(kind)
+    private val headLine = kind.boxTitle && style.showLine(kind)
+    private val headPaint = headPaint(context)
+    private val headBase = headBase(headPaint, context)
+    private val headLineY = headLineY(headPaint, context)
+    private val headThick = headThick(context)
+    private val headH = headHeight(context, kind, style)
+    /** 줄여 둔 제목 글자와 그때의 폭(폭이 바뀔 때만 다시 줄인다) */
+    private var headName = ""
+    private var headNameW = -1
+
     init {
         setWillNotDraw(false)
-        setPadding(context.dp(style.padLeft), context.dp(style.padTop), context.dp(style.padRight), context.dp(style.padBottom))
+        setPadding(context.dp(style.padLeft), context.dp(style.padTop) + headH, context.dp(style.padRight), context.dp(style.padBottom))
         contentDescription = context.getString(kind.label)
     }
 
@@ -828,6 +929,7 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
         canvas.clipPath(Path().apply { addRoundRect(r, rad, rad, Path.Direction.CW) })
         style.fillColor()?.let { canvas.drawRect(r, fillPaint.apply { color = it }) }
         if (style.image) background()?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        if (headTitle) drawHead(canvas)
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
         val cw = width - paddingLeft - paddingRight
         val ch = height - paddingTop - paddingBottom
@@ -837,9 +939,45 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
         canvas.restore()
     }
 
+    /** 제목 줄([headTitle]): 내부 여백 안 왼쪽 8dp 에 위젯 이름, 켜져 있으면 그 아래 구분선. 내용 색이면 그 색 그대로(통계 위젯 제목과 같게) */
+    private fun drawHead(canvas: Canvas) {
+        val left = paddingLeft + context.dpf(HEAD_X_DP)
+        val right = width - paddingRight - context.dpf(HEAD_X_DP)
+        val top = context.dp(style.padTop)
+        headPaint.color = ink?.ink ?: Ui.GRAY
+        WidgetInk.boldText(headPaint, boldPx)
+        if (headNameW != width) {
+            headNameW = width
+            headName = TextUtils.ellipsize(context.getString(kind.label), TextPaint(headPaint), maxOf(0f, right - left), TextUtils.TruncateAt.END).toString()
+        }
+        canvas.drawText(headName, left, (top + headBase).toFloat(), headPaint)
+        if (headLine) canvas.drawRect(left, (top + headLineY).toFloat(), right, (top + headLineY + headThick).toFloat(), fillPaint.apply { color = ink?.ink ?: Ui.BLACK })
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         if (style.border) canvas.drawRoundRect(box(), rad, rad, line)
+    }
+
+    companion object {
+        /** 제목 줄 글자의 왼쪽 여백(dp, 통계 위젯의 내용 여백과 같게) */
+        private const val HEAD_X_DP = 8f
+
+        private fun headPaint(context: Context) = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.bold; textSize = context.spf(13f) }
+        private fun headBase(p: Paint, context: Context) = Math.round(context.dpf(6) - p.ascent())
+        private fun headThick(context: Context) = context.dp(1).coerceAtLeast(1)
+        private fun headLineY(p: Paint, context: Context) = headBase(p, context) + p.fontMetricsInt.descent + context.dp(8)
+
+        /**
+         * 상자가 그리는 제목 줄([HomeWidget.boxTitle])의 높이(px, 꺼져 있으면 0): 내용 칸은 그만큼 내려가고 작아진다.
+         * 홈이 내용 칸 크기(맨 앞 책 배치 · 사진 보일 자리 비율 · 최소 높이)를 셀 때도 쓴다
+         */
+        fun headHeight(context: Context, kind: HomeWidget, style: WidgetStyle): Int {
+            if (!kind.boxTitle || !style.titleOf(kind)) return 0
+            val p = headPaint(context)
+            return if (style.showLine(kind)) headLineY(p, context) + headThick(context) + context.dp(HomeActivity.SHELF_CELL_TOP_DP)
+            else headBase(p, context) + p.fontMetricsInt.descent + context.dp(6)
+        }
     }
 
     /** 배경 사진(상자 크기, 연하게 섞은 것). 사진·크기가 같으면 만들어 둔 것 */
@@ -1015,7 +1153,7 @@ class QuoteWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: 
         val empty = style.text.isBlank()
         textPaint.color = if (empty) ink?.map(Ui.LIGHT_GRAY) ?: Ui.LIGHT_GRAY else textInk
         val text = if (empty) context.getString(R.string.widget_quote_empty) else style.text
-        val align = when (style.textAlign) {
+        val align = when (style.alignOf(kind)) {
             WidgetStyle.ALIGN_LEFT -> android.text.Layout.Alignment.ALIGN_NORMAL
             WidgetStyle.ALIGN_RIGHT -> android.text.Layout.Alignment.ALIGN_OPPOSITE
             else -> android.text.Layout.Alignment.ALIGN_CENTER
@@ -1102,7 +1240,7 @@ class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land:
         if (tw <= 0 || h <= 0) return
         val text = NumberStats.text(context, stat, values)
         val label = context.getString(stat.label)
-        if (style.title && w >= h * WIDE_RATIO) {
+        if (style.titleOf(kind) && w >= h * WIDE_RATIO) {
             // 가로로 길면 한 줄: 이름 왼쪽, 숫자 오른쪽(숫자는 높이에 맞추고 폭의 반을 넘지 않게)
             fit(h * WIDE_NUM_OF_H, text, tw / 2)
             val nw = width(text)
@@ -1115,12 +1253,15 @@ class NumberWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land:
         val numH = numPaint.descent() - numPaint.ascent()
         val labelH = labelPaint.descent() - labelPaint.ascent()
         val gap = numH * GAP_RATIO
-        val withLabel = style.title && numH + gap + labelH <= h
+        val withLabel = style.titleOf(kind) && numH + gap + labelH <= h
         val top = (h - (numH + if (withLabel) gap + labelH else 0f)) / 2
-        drawNum(canvas, text, px + (tw - width(text)) / 2, top - numPaint.ascent())
+        // 숫자 · 이름 줄마다 정렬대로(가로로 긴 한 줄은 이름 왼쪽 · 숫자 오른쪽 그대로)
+        val align = style.alignOf(kind)
+        fun x(w: Float) = WidgetStyle.startX(align, w, px, px + tw)
+        drawNum(canvas, text, x(width(text)), top - numPaint.ascent())
         if (withLabel) {
             val l = cut(label, tw)
-            canvas.drawText(l, px + (tw - labelPaint.measureText(l)) / 2, top + numH + gap - labelPaint.ascent(), labelPaint)
+            canvas.drawText(l, x(labelPaint.measureText(l)), top + numH + gap - labelPaint.ascent(), labelPaint)
         }
     }
 
@@ -1276,18 +1417,18 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val name = if (kind.base == HomeWidget.CAL) monthName(LocalDate.now()) else context.getString(kind.label)
         // 낮으면 이름 한 줄만(통계 위젯에 값은 없다: 최근 7일은 이레만 보여 연속일을 넣지 않고 이번 주 위젯은 없앴다, 2026-12-17 사용자 결정)
         if (ch < context.dp(TWO_LINE_DP)) {
-            if (style.title) canvas.drawText(name, px, ch / 2f - (label.ascent() + label.descent()) / 2, label)
+            if (style.titleOf(kind)) canvas.drawText(name, px, ch / 2f - (label.ascent() + label.descent()) / 2, label)
             return
         }
         val pad = context.dpf(6)
         // 기준선은 정수 픽셀에(홈 뷰의 구역 제목처럼)
         val top = Math.round(pad - label.ascent()).toFloat()
         // 제목을 끄면 제목 줄(이름·구분선)을 통째로 빼고 내용을 위로
-        val titled = style.title
+        val titled = style.titleOf(kind)
         if (titled) canvas.drawText(name, px, top, label)
         // 제목 아래 구분선(기본 설정, 처음은 있음): 자주 쓰는 앱 제목의 선과 같게 글자 아래 8dp 에 검정 1dp.
         // 홈 뷰를 담는 위젯(함께 읽는 책 · 자주 쓰는 앱)처럼 선과 내용 시작을 정수 픽셀에 둔다(소수 자리면 선이 두 픽셀에 걸쳐 굵게 보였다, 2026-12-18)
-        val line = style.showLine(kind.lineByDefault)
+        val line = style.showLine(kind)
         var head = if (titled) top + label.descent() else pad
         if (line) {
             // 홈 뷰의 구역 제목(TextView)처럼 글꼴의 descent 아래 8dp
@@ -1316,9 +1457,11 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
                     // 위에 붙인다(가로는 한 줄, 세로는 첫 아이콘이 맨 위 · 끝 아이콘이 맨 아래). 위젯마다 선 아래 간격을 같게, 2026-12-18 사용자 결정
                     val cy = areaTop + fh / 2
                     val step = if (vertical) (areaBottom - areaTop - fh) / 6 else 0f
-                    val cx = px + w / 2
                     // 지그재그로 가운데에서 비키는 만큼: 두 발바닥 사이가 발바닥 폭의 0.2 배, 폭이 모자라면 가운데로 붙인다
                     val zig = minOf(fh * 0.6f, (w - fh) / 2).coerceAtLeast(0f)
+                    // 세로 줄의 가로 자리는 정렬대로(아이콘 묶음 폭: 지그재그 몫 + 아이콘 폭). 가로 한 줄은 칸을 채워 그대로
+                    val half = (if (paw) zig else 0f) + fh * ratio / 2
+                    val cx = WidgetStyle.startX(style.alignOf(kind), 2 * half, px, px + w) + half
                     val days = s?.last7 ?: emptyList()
                     for (i in 0 until 7) {
                         val ms = days.getOrNull(i) ?: 0
@@ -1342,7 +1485,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     /**
      * 독서 잔디: 한 칸이 하루, 위젯에 드는 만큼 오늘까지의 날을 채운다. 한 열이 한 주([firstDay] 부터 위에서 아래로 7칸,
      * 맨 오른쪽 열이 이번 주.). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
-     * 열 수는 폭에 드는 만큼, 남는 폭은 양쪽에 나눈다. 앞으로 올 날과 기록이 시작되기 전 날은 테두리만.
+     * 열 수는 폭에 드는 만큼, 남는 폭은 정렬대로(처음은 양쪽에 나눈다). 앞으로 올 날과 기록이 시작되기 전 날은 테두리만.
      * 진하기는 그날 목표에 견준 읽은 시간(안 읽음 · 목표 절반 미만 · 목표 미만 · 목표 두 배 미만 · 그 이상, 목표가 없으면 30분 기준).
      */
     private fun drawGrass(canvas: Canvas, s: ReadingSummary?, gridLeft: Float, gridTop: Float, gridRight: Float, gridBottom: Float) {
@@ -1362,7 +1505,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         if (cell < minCell) return
         val cols = ((w + gap) / (cell + gap)).toInt()
         if (cols < 1) return
-        val left = gridLeft + (w - (cols * cell + (cols - 1) * gap)) / 2
+        // 칸 묶음이 남긴 폭은 정렬대로(처음은 양쪽에 나눈다)
+        val left = WidgetStyle.startX(style.alignOf(kind), cols * cell + (cols - 1) * gap, gridLeft, gridLeft + w)
         // 맨 왼쪽 위 칸의 날
         val first = today.minusDays(((today.dayOfWeek.value - firstDay.value + 7) % 7).toLong()).minusWeeks((cols - 1).toLong())
         val history = s?.history ?: emptyList()
@@ -1874,6 +2018,10 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
     private val pale = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = soft }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.DIVIDER; strokeWidth = context.dpf(1) }
     private val clock = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textAlign = Paint.Align.RIGHT; typeface = Ui.regular }
+    /** 일력의 회색 월 */
+    private val monthGray = if (enabled) Ui.GRAY else Ui.DIVIDER
+    private val english = context.resources.configuration.locales[0].language == Locale.ENGLISH.language
+    private fun capOf(p: Paint) = Rect().also { p.getTextBounds("0", 0, 1, it) }.height()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -1985,6 +2133,70 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                 clock.textSize = h * 0.5f
                 canvas.drawText("10:08", l + w, t + h * 0.55f, clock)
                 bar(l + w * 0.4f, t + h * 0.78f, w * 0.6f, h * 0.1f, pale)
+            }
+            HomeWidget.CLOCK -> {
+                // 큰 시계 하나(가운데)
+                clock.textSize = h * 0.62f
+                canvas.drawText("10:08", l + w / 2 + clock.measureText("10:08") / 2, t + h * 0.72f, clock)
+            }
+            HomeWidget.DATE -> {
+                // 오늘 날짜 한 줄(그림 칸 폭에 맞춰)
+                val s = HomeDate.formatter(DateStyle.APP, english).format(Date())
+                clock.textSize = h * 0.3f
+                clock.textSize = minOf(clock.textSize, clock.textSize * width * 0.86f / clock.measureText(s))
+                canvas.drawText(s, width / 2f + clock.measureText(s) / 2, height / 2f + capOf(clock) / 2, clock)
+            }
+            HomeWidget.DAY -> {
+                // 일력: 위 요일(굵게) · 월(회색), 아래 큰 날
+                val (week, month, day) = TopBarView.dayText(english, Date())
+                val bold = Paint(clock).apply { typeface = Typeface.create(Ui.regular, Typeface.BOLD) }
+                bold.textSize = h * 0.2f
+                val gray = Paint(bold).apply { color = monthGray }
+                val big = Paint(bold).apply { textSize = h * 0.86f }
+                val topCap = capOf(bold)
+                val numCap = capOf(big)
+                val gap = h * 0.18f
+                val y0 = (height - (topCap + gap + numCap)) / 2
+                val space = bold.textSize * 0.25f
+                val tw = bold.measureText(week) + space + gray.measureText(month)
+                var x = (width - tw) / 2 + bold.measureText(week)
+                canvas.drawText(week, x, y0 + topCap, bold)
+                x += space + gray.measureText(month)
+                canvas.drawText(month, x, y0 + topCap, gray)
+                canvas.drawText(day, width / 2f + big.measureText(day) / 2, y0 + topCap + gap + numCap, big)
+            }
+            HomeWidget.STATUS -> {
+                // 상태 줄 그대로: 100% · 와이파이 · 블루투스 · 원문자(칸 폭에 맞춰 가운데)
+                val p = Paint(clock).apply { textAlign = Paint.Align.LEFT; textSize = h * 0.26f }
+                val icon = p.textSize * 1.2f
+                val dot = p.textSize * 0.1f
+                val sep = p.textSize * 0.32f
+                val ring = Paint(line).apply { strokeWidth = p.textSize * 0.08f }
+                val ringText = Paint(p).apply { textSize = p.textSize * 0.62f; textAlign = Paint.Align.CENTER; typeface = Typeface.create(Ui.regular, Typeface.BOLD) }
+                val textW = p.measureText("100%")
+                fun total() = textW + 3 * icon + 3 * (2 * sep + 2 * dot)
+                val k = minOf(1f, width * 0.9f / total())
+                p.textSize *= k; ringText.textSize *= k
+                val ic = icon * k; val d = dot * k; val sp = sep * k
+                var x = (width - total() * k) / 2
+                val mid = height / 2f
+                canvas.drawText("100%", x, mid + capOf(p) / 2, p)
+                x += p.measureText("100%")
+                for (i in 0 until 3) {
+                    x += sp; canvas.drawCircle(x + d, mid, d, fill); x += 2 * d + sp
+                    if (i < 2) {
+                        context.getDrawable(if (i == 0) R.drawable.ic_wifi else R.drawable.ic_bluetooth)?.mutate()?.let { dr ->
+                            dr.setTint(ink)
+                            dr.setBounds(x.toInt(), (mid - ic / 2).toInt(), (x + ic).toInt(), (mid + ic / 2).toInt())
+                            dr.draw(canvas)
+                        }
+                    } else {
+                        val r = ic * 0.45f
+                        canvas.drawCircle(x + ic / 2, mid, r, ring)
+                        canvas.drawText("15", x + ic / 2, mid + capOf(ringText) / 2, ringText)
+                    }
+                    x += ic
+                }
             }
             else -> {
                 // 사진: 틀 안에 산과 해

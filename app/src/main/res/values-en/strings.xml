@@ -492,6 +492,13 @@
     <string name="widget_fill_strength">Strength</string>
     <string name="widget_fill_none">None</string>
     <string name="widget_top_name">Clock · status</string>
+    <string name="widget_clock_name">Time</string>
+    <string name="widget_date_name">Date</string>
+    <string name="widget_day_name">Day</string>
+    <string name="widget_status_name">Status</string>
+    <string name="font_date">Date font</string>
+    <string name="font_day">Day font</string>
+    <string name="widget_date_format">Date format</string>
     <string name="widget_clock">Clock</string>
     <string name="widget_status_line">Status line</string>
     <string name="widget_text_size">Size</string>

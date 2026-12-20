@@ -570,6 +570,8 @@ const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 /**
  * 앱 한 줄: [아이콘] 이름 ......... [오른쪽 표시]
  * 아이콘 설정이 꺼져 있으면 아이콘 없이 이름을 왼쪽 여백에 붙인다.
+ * 정렬 [align](홈 `직접` 의 자주 쓰는 앱 목록, 2026-12-20 사용자 결정): 오른쪽이면 `이름 [아이콘]` 으로 뒤집어 이름을 오른쪽 정렬,
+ * 가운데면 `[아이콘] 이름` 묶음을 줄 가운데에(이름이 길면 칸에 드는 만큼 `…`).
  */
 fun Context.appRow(
     app: AppEntry?,
@@ -580,12 +582,21 @@ fun Context.appRow(
     color: Int = Ui.BLACK,
     showIcon: Boolean,
     right: View? = null,
+    align: Int = WidgetStyle.ALIGN_LEFT,
 ): LinearLayout = hbox().apply {
     setPadding(dp(Ui.MARGIN), 0, dp(Ui.MARGIN), 0)
-    if (showIcon && app != null) {
-        addView(picture(AppIcons.icon(context, app, dp(iconDp))), lp(dp(iconDp), dp(iconDp)).apply { marginEnd = dp(16) })
+    val size = dp(iconDp)
+    val icon = if (showIcon && app != null) picture(AppIcons.icon(context, app, size)) else null
+    val name = text(label, textSp, face, color)
+    if (align == WidgetStyle.ALIGN_RIGHT) {
+        addView(name.apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }, lp(0, WRAP, 1f))
+        if (icon != null) addView(icon, lp(size, size).apply { marginStart = dp(16) })
+    } else {
+        if (align == WidgetStyle.ALIGN_CENTER) gravity = Gravity.CENTER
+        if (icon != null) addView(icon, lp(size, size).apply { marginEnd = dp(16) })
+        // 가운데는 이름 폭만큼(묶음을 가운데로), 왼쪽은 남는 폭 전부
+        addView(name, if (align == WidgetStyle.ALIGN_CENTER) lp(WRAP, WRAP) else lp(0, WRAP, 1f))
     }
-    addView(text(label, textSp, face, color), lp(0, WRAP, 1f))
     if (right != null) addView(right, lp(WRAP, WRAP).apply { marginStart = dp(12) })
 }
 
