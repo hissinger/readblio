@@ -708,6 +708,14 @@
     <string name="guide_n_welaaa_author">책 소개 화면(저자 이름이 보이는 화면)을 거쳐 열면 들어옵니다. E-ink 모드에는 이 화면이 없어 들어오지 않습니다</string>
     <string name="guide_n_welaaa_progress">읽는 중에는 메뉴를 띄우면, 읽고 나오면 아래 막대(E-ink 모드는 목록 칸)의 % 로 들어옵니다</string>
     <string name="guide_note_welaaa">전자책(EPUB·PDF)만 들어옵니다(오디오북·웹소설은 듣는 것이라 넣지 않습니다). 이북리더기에서 E-ink 모드로 써도 됩니다.</string>
+    <string name="guide_comicdrive">ComicDrive</string>
+    <string name="guide_t_comicdrive_menu">폴더 화면에서 바로 연 만화나 다른 앱에서 파일로 연 만화는 가운데를 눌러 메뉴를 한 번 띄우세요.</string>
+    <string name="guide_t_comicdrive_series">폴더 화면이나 다른 앱에서 바로 연 시리즈 만화는, 그 권을 만화 상세나 시리즈 화면 목록에서 한 번이라도 본 적이 있어야 들어옵니다.</string>
+    <string name="guide_n_comicdrive_cover">시작 화면·만화 상세·시리즈 화면에 보이면 들어옵니다</string>
+    <string name="guide_n_comicdrive_title">시리즈 이름으로, 시리즈가 없으면 만화 이름으로 들어옵니다</string>
+    <string name="guide_n_comicdrive_author">만화 상세를 거쳐 열면 들어옵니다(만화 파일에 작가 정보가 있을 때)</string>
+    <string name="guide_n_comicdrive_progress">시리즈는 % 대신 읽는 권 이름 그대로 들어옵니다</string>
+    <string name="guide_note_comicdrive">ComicDrive 가 묶은 시리즈 하나를 책 한 권으로 봅니다(권마다 따로 책을 만들지 않습니다). 시리즈가 없는 만화는 파일 하나가 한 권입니다.</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>

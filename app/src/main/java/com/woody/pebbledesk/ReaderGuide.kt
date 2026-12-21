@@ -37,6 +37,7 @@ import com.woody.pebbledesk.readers.MyYes
 import com.woody.pebbledesk.readers.KakaoPage
 import com.woody.pebbledesk.readers.KakaoPageOneStore
 import com.woody.pebbledesk.readers.Welaaa
+import com.woody.pebbledesk.readers.ComicDrive
 import com.woody.pebbledesk.readers.NaverSeries
 import com.woody.pebbledesk.readers.NaverSeriesOneStore
 import com.woody.pebbledesk.readers.NeoReader
@@ -283,6 +284,12 @@ internal object ReaderGuide {
             listOf(R.string.guide_t_welaaa_open),
             cover = Field(R.string.guide_added_welaaa_shelf), title = YES, author = yes(R.string.guide_n_welaaa_author),
             progress = yes(R.string.guide_n_welaaa_progress), due = NO, note = R.string.guide_note_welaaa,
+        )),
+        App(listOf(R.string.guide_comicdrive), listOf(ComicDrive), Info(
+            listOf(R.string.guide_t_comicdrive_menu, R.string.guide_t_comicdrive_series),
+            cover = yes(R.string.guide_n_comicdrive_cover), title = yes(R.string.guide_n_comicdrive_title),
+            author = yes(R.string.guide_n_comicdrive_author), progress = yes(R.string.guide_n_comicdrive_progress), due = NO,
+            note = R.string.guide_note_comicdrive,
         )),
     )
 }
