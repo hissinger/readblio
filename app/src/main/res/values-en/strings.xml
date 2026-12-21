@@ -704,6 +704,14 @@
     <string name="guide_n_welaaa_author">Added when opened via the book details page (the one showing the author). E-ink mode has no such page, so no author there</string>
     <string name="guide_n_welaaa_progress">While reading, when you open the menu; after reading, from the % on the bottom bar (the list item in E-ink mode)</string>
     <string name="guide_note_welaaa">Only ebooks (EPUB and PDF) come in (audiobooks and web novels are for listening). E-ink mode on e-readers works too.</string>
+    <string name="guide_comicdrive">ComicDrive</string>
+    <string name="guide_t_comicdrive_menu">For comics opened straight from a folder screen or as a file from another app, tap the middle once to show the menu.</string>
+    <string name="guide_t_comicdrive_series">A series comic opened straight from a folder screen or another app is added only if that issue has shown at least once on a comic details page or in a series page\'s list.</string>
+    <string name="guide_n_comicdrive_cover">Added once it shows on the home screen, the comic details page or the series page</string>
+    <string name="guide_n_comicdrive_title">Added as the series name, or as the comic name if it has no series</string>
+    <string name="guide_n_comicdrive_author">Added when opened via the comic details page (if the comic file has writer info)</string>
+    <string name="guide_n_comicdrive_progress">For a series, the name of the issue you\'re reading instead of a %</string>
+    <string name="guide_note_comicdrive">Each series grouped by ComicDrive counts as one book (issues don\'t become separate books). A comic without a series is one book per file.</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>

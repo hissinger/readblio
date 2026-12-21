@@ -41,6 +41,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 카카오페이지 `com.kakao.page`·원스토어 판 `KakaoPage: Complete Edition` `com.kakao.page.onestore`(카카오엔터테인먼트, 웹툰·웹소설·책. 로그인 필요. 원스토어 판은 2026-12-05 원스토어 쪽에서 7.34.0 으로 Play 판과 같은 판) | `com.kakaoent.presentation.viewer.image.UserComicViewerActivity`(웹툰)·`…viewer.ViewerActivity`(웹소설)·`…viewer.epub.activity.UserEpubViewer2Activity`(책, 미확인) | ? (링크 `link-page.kakao.com`·`kakaopage://open/…` 을 `SchemeActivity` 가 받는다, 작품 바로 열기는 미확인) | O `kakaopage://open/inven/recent`(보관함 › 최근 본. 그냥 열면 마지막 화면) | ? | 앱 전용 저장소(받은 화) |
 | Perfect Viewer `com.rookiestudio.perfectviewer`(Rookie001, 내 파일 만화 뷰어: 만화 압축 파일·PDF·EPUB·그림 폴더) | `com.rookiestudio.perfectviewer.viewer.TViewerMain`(앱을 열면 바로 뜨고 마지막 책을 이어 연다)·`TViewerMain1` | O (`file://` 를 `TStartup` 으로) | X (파일 탐색기 `TFileBrowser`·책장 `TBookshelf` 는 실행 화면이 아니다. 그냥 열면 마지막 책) | ? | 사용자가 둔 곳(공유 저장소). 기록 DB 는 저장소 쓰기 권한이 있으면 공유 저장소 `PerfectViewer/perfectviewer.db`, 없으면 앱 전용 |
 | 윌라 `kr.co.influential.youngkangapp`(인플루엔셜, 오디오북·전자책·오디오 웹소설·클래스 구독. 로그인 필요) | `kr.co.influential.youngkangapp.scene.activity.epub.ui.ViewerMainActivity`(전자책. 오디오북·웹소설은 `PlayerActivity`) | ? | 그냥 열면 홈 탭(E-ink 모드는 읽고 있는 책) | ? | 앱 전용 저장소(받은 책) |
+| ComicDrive `com.zuarinware.comicdrive`(Zuarinware, 만화 뷰어: 기기·SD 카드·클라우드·NAS·OPDS 의 CBZ·CBR·CB7·PDF·EPUB 등. 무료, 일부 기능 유료) | `com.zuarinware.comicdrive.MainActivity`(Compose 화면 하나, 읽는 화면도 그 안) | ? (파일 열기를 받는다, 미확인) | 그냥 열면 홈(계속 읽기·최근 추가됨) | X | 사용자가 둔 곳(공유 저장소·클라우드) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -111,6 +112,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 카카오페이지 | 보관함·작품 화면(딱지째) | 보관함·작품 화면·메뉴(웹소설) | 보관함·작품 화면 | 메뉴(화) | X |
 | Perfect Viewer | 책 파일(Perfect Viewer DB 의 경로, 책 파일 읽기) | 파일 이름(Perfect Viewer DB) | X | Perfect Viewer DB(쪽) | X |
 | 윌라(전자책 EPUB·PDF 만) | 내서재·검색 칸·책 화면 | 내서재·검색 칸·책 화면·아래 막대 | 책 화면 | 메뉴·아래 막대 | X |
+| ComicDrive | 홈 계속 읽기 카드·만화 상세·시리즈 화면 | 만화 상세·시리즈 화면·홈 계속 읽기 카드·메뉴 | 만화 상세 | 메뉴(시리즈는 권 이름, 시리즈가 없으면 쪽) | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -224,6 +226,18 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **반납일**: 없다(구독).
 - **홈에서 열기**: 앱을 연다(아래 막대의 `보기` 가 이어 읽기다). 특정 책 바로 열기는 찾지 않았다.
 - **E-ink 모드**: 기기 모델이 윌라 서버의 이북리더기 목록에 있으면 처음부터 E-ink 모드(읽고 있는 책 목록 한 화면, 칸을 누르면 바로 읽는 화면)로 뜨고, 설정의 E-ink 모드 스위치도 그 기기에서만 보인다. E-ink 모드의 칸(표지·글자 어느 쪽을 눌러도)도 제목·진행률·표지로 읽는다. 받지 않은 책은 표지 위 받기 단추가 사라진 뒤(받은 뒤) 표지가 들어온다.
+
+### ComicDrive `com.zuarinware.comicdrive`
+
+- **권한**: 공통.
+- **할 것**: 홈의 `계속 읽기`·만화 상세·시리즈 화면에서 열면 할 것이 없다. 폴더 화면에서 바로 연 만화나 다른 앱에서 파일로 연 만화는 가운데를 눌러 메뉴를 한 번 띄운다(메뉴 위의 권 이름으로 들어온다. 그 전까지는 책 모름, 메뉴를 띄우면 연 때부터). 시리즈 만화는 그 권을 본 적이 있어야 이렇게 열어도 들어온다(아래 한계, 안내에도 적음).
+- **책 한 권**: ComicDrive 가 묶은 시리즈 하나(권마다 따로 만들지 않는다, Mihon·Kotatsu 와 같다). 시리즈는 ComicDrive 가 파일의 정보(ComicInfo)나 파일 이름으로 정한다. 시리즈가 없는 만화는 파일 하나가 한 권. 사용자가 시리즈를 묶을 일은 없다.
+- **표지**: 만화 상세·시리즈 화면의 큰 표지, 홈 `계속 읽기` 큰 카드의 표지를 잘라 온다(위 막대에 가려 잘린 표지는 자르지 않는다). 시리즈는 처음 들어온 권의 표지.
+- **제목·저자**: 제목은 시리즈 이름(시리즈가 없으면 만화 이름, 앱이 보여 준 그대로). 저자는 만화 상세에서만(만화 파일에 작가 정보가 있을 때).
+- **진행률**: 시리즈는 % 대신 읽는 권 이름(`Moon Knight 02`, 홈에 `Moon Knight 02 읽는 중`). 읽는 화면 안에서 다음 권으로 넘겨도(`이슈 완료` 창의 `… 읽기`) 같은 시리즈의 권으로 바뀐다. 시리즈가 없는 만화는 메뉴·카드의 `8페이지 중 4페이지` 로 %.
+- **반납일**: 없다(내 파일).
+- **홈에서 열기**: 앱을 연다. 특정 만화 바로 열기는 찾지 않았다.
+- **한계**: 어떤 권이 어느 시리즈인지는 권마다 화면에서 본 것을 기억해 안다: 만화 상세는 그 권과 `이전 이슈`·`다음 이슈`, 시리즈 화면은 목록에 보인 줄(화면 밖 줄은 요소로 오지 않는다), 홈 카드는 그 권. 읽는 화면 안에서 다음 권으로 넘긴 것은 앞 권의 시리즈로 기억한다. 한 번도 본 적 없는 권을 폴더 화면·다른 앱에서 바로 열면 시리즈를 몰라 책 모름이다(그 권의 상세를 한 번 보면 다음부터 들어온다).
 
 ### LibreraX `com.librerax`
 
@@ -1148,6 +1162,15 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
   - E-ink 모드(`CremaPebble_A11_Edit`, 사용자가 로그인): 칸 글자 쪽을 누르면 알림 글자(제목·`6% · …`)로 그 책, 표지는 받은 뒤 받기 단추 없이 잘렸다. 표지 쪽을 누르면 앱이 곧바로 작은 창을 띄워 누른 요소에서 칸을 못 찾고 알림 글자도 없어 책 모름이었다 → 방금 읽어 둔 칸 가운데 누른 표지가 든 칸으로 보게 고친 뒤 그 책.
   - PDF: 검색 → 상세 → `PDF 미리보기` → 『2024 hoa 무료 동영상 강의를 제공하는 전산회계운용사 2급 실기』(박명희), `PDF 무료 보기` → 『박학다식 문해력 수학 초등 6학년 1단계(체험판)』(`최수일,문해력 수학 연구팀`)·메뉴 6%·나와서 아래 막대 12%, 표지는 딱지 위까지. 상세의 단추를 누른 알림이 뒤에 남은 검색 결과 칸(『…4학년 1단계(체험판)』)으로 읽혔지만 읽는 화면이 열릴 때 상세의 책이 앞선다. 한 계정으로 두 에뮬에서 읽는 화면을 열면 `동시에 여러 기기로 이용할 수 없어요`(약 1분 뒤 다시).
   - 크레마 페블 실기기(윌라 서버 목록에 있어 E-ink 모드로 뜨는지) **(미확인)**.
+
+### ComicDrive `com.zuarinware.comicdrive` (2026-12-21, 에뮬레이터 `CremaPebble_A11_Play`(안드로이드 11), Play 스토어 3.38 (121), minSdk 29·targetSdk 36, **지원**)
+
+- **받기**: Play 스토어(Zuarinware, 무료)로 깔았다(base·arm64·ko·xhdpi 나눈 APK). 시험 만화는 직접 만든 CBZ(`Comics/` 폴더): ComicInfo 에 시리즈·권 번호·작가가 있는 `Star Pilot 01`·`02`(Test Writer), 파일 이름만으로 묶인 `Moon Knight 01`·`02`, 시리즈 없는 `Cat Detective v01`·`Lone Book`, 이름이 `원피스 01권`·`02권` 인 것.
+- **화면**(uiautomator): 액티비티는 `MainActivity` 하나(Compose)이고 요소 이름(resource id)이 거의 없다. 읽는 화면은 테스트 태그가 그대로 요소 이름으로 오는 `reader` 요소(이름공간 없이)로만 가린다. 누름 알림(TYPE_VIEW_CLICKED)이 오지 않는다. 글자는 앱 리소스의 것: 표지 설명 `표지 보기`(`cover_viewer_open`), 쪽 `8페이지 중 4페이지`(`page_info`), 상세 머리 `이슈 1`(`series_issue_position`)·시리즈 칸 `전체 2권 중 1권`(`comic_detail_issue_position`)·`다음 이슈`·`이전 이슈`, 시리즈 화면 `2개 이슈`·`2권 중 1권 읽음`, 상세 읽음 상태 `읽음`·`읽지 않음`, 메뉴의 `이 시리즈의 이슈` 단추(시리즈 만화에만). Readblio 는 이 글자들을 ComicDrive 의 리소스에서 꺼내 쓴다(앱 언어를 따라 바뀌므로).
+- **열기 길**: 모든 만화·최근 추가됨·홈 작은 카드·시리즈 화면의 줄·폴더 화면의 칸 → 만화 상세 → `읽기`·`계속 읽기`·`다시 읽기`. 홈 `계속 읽기` 큰 카드의 단추만 바로 읽는 화면. 권을 다 읽으면 아래에서 따로 뜬 창 `이슈 완료`(`Moon Knight 02 읽기`·`시리즈로 돌아가기`·`여기 머무르기`), 시리즈 마지막 권이면 `시리즈 완료`. 이 창이 뜬 동안 창 목록에는 그 창만 있고 아래 읽는 화면 창은 없다.
+- **Readblio**(`readers/ComicDrive.kt`, `DetailReader` 를 상속한 `ComicDriveReader`, `clickOnly`): 누름 알림이 없어 상세·카드는 보고 있는 화면의 것을 기억했다가 읽는 화면이 열리면 그 책(`DetailReader`). 상세에서 본 권 → 시리즈를 `reader_watch` 설정에 기억해 두고, 읽는 화면 메뉴의 권 이름을 그 시리즈로 바꾼다. 메뉴에 `이 시리즈의 이슈` 단추가 있는데 시리즈를 모르는 권이면 적지 않는다(엉뚱한 책을 만들지 않게). 읽는 화면인지는 액티비티 화면 창(`action_bar_root` 가 있는 창)으로 정하고, 따로 뜬 창(`이슈 완료`·Play 리뷰 창)만 보이는 동안은 화면을 그대로 둔다.
+  - 에뮬에서 확인: 시리즈 화면 → `Star Pilot 02` 상세 → 읽기 → 『Star Pilot』(Test Writer, `Star Pilot 02`, 표지). 모든 만화 → `Cat Detective v01` → 메뉴 → 『Cat Detective v01』 12%(1/8쪽). 최근 추가됨 → `Moon Knight 01` → 『Moon Knight』(`Moon Knight 01`) → 끝까지 읽고 `이슈 완료` 창의 `Moon Knight 02 읽기` → 같은 책이 `Moon Knight 02` 로(처음에는 그 창 동안 읽는 화면을 떠난 것으로 보아 책 모름이었다 → 고침). 홈 `계속 읽기` 큰 카드 → 『Cat Detective v01』 50%. 상세 머리의 앞에 그림 없는 `읽음` 글자를 처음에 저자로 읽었다 → 고침.
+  - 크레마 페블 실기기·클라우드·NAS·OPDS 만화·다른 앱에서 파일로 연 만화 **(미확인)**.
 
 ### 리디페이퍼 4 앱 `com.ridi.paper` (2026-11-29, 갤럭시 A23(안드로이드 14), 사용자가 받은 `RidiPaper4_allfix.apk` RP400_1.0.9 (2024042901), minSdk 19·targetSdk 29, **지원**)
 
