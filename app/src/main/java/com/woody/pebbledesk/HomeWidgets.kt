@@ -995,8 +995,8 @@ abstract class WidgetBox(context: Context, val kind: HomeWidget, val style: Widg
  */
 class ContentWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean, content: View, contentW: Int, outer: Int) : WidgetBox(context, kind, style, land) {
     init {
-        // 배경 색 · 배경 사진을 고른 위젯은 그것이 바탕이다: 담은 뷰의 테마 색면(맨 앞 책)을 지운다(고른 색 · 사진을 덮어 검정 위젯이 옅은 색으로 보였다)
-        if (style.fill != null || style.image) content.background = null
+        // 위젯의 바탕은 꾸미기에서 고른 것뿐이다: 담은 뷰의 테마 색면(맨 앞 책)은 늘 지운다(고른 색 · 사진을 덮었고, 배경 색 `없음` 인데도 남아 있었다)
+        content.background = null
         addView(content, LayoutParams(contentW + 2 * outer, LayoutParams.MATCH_PARENT).apply { leftMargin = -outer })
     }
 
