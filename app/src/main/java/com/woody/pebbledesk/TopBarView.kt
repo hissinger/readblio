@@ -36,22 +36,26 @@ data class DeviceStatus(
     val light: Boolean,
     /** 잔상 제거(전체 새로고침) 주기. 0 이면 표시하지 않는다. */
     val refreshEvery: Int,
+    /** 모바일 데이터. 쓸 수 있는 유심이 없으면 null */
+    val cell: CellStatus?,
 ) {
     companion object {
         /** [lostWifi]: 끊겼다고 알려 온 와이파이. 시스템 목록에 아직 남아 있어도 연결로 치지 않는다 */
-        fun read(context: Context, lostWifi: Set<Network>): DeviceStatus {
+        fun read(context: Context, lostWifi: Set<Network>, cell: CellWatch): DeviceStatus {
             val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            val wifi = wifiConnected(context, lostWifi)
             return DeviceStatus(
                 battery = if (level >= 0 && scale > 0) level * 100 / scale else -1,
                 charging = plugged,
-                wifi = wifiConnected(context, lostWifi),
+                wifi = wifi,
                 bluetooth = bluetoothOn(),
                 bluetoothConnected = bluetoothConnected(context),
                 light = Device.lightOn(context),
                 refreshEvery = refreshEvery(),
+                cell = cell.read(wifi),
             )
         }
 
@@ -135,7 +139,7 @@ class Radios(val wifiOn: Boolean, val wifiLinked: Boolean, val btOn: Boolean, va
 /**
  * 홈 맨 위 두 줄.
  *   [crema Pebble 로고]                 18:24
- *              10월 3일 토요일 · 100% · 와이파이 · BT · 조명 · ⑮
+ *              10월 3일 토요일 · 100% · 4G 신호 막대 · 와이파이 · BT · 조명 · ⑮
  * 안드로이드 상단바 대신 쓰므로 시계·배터리·와이파이 등을 직접 그린다.
  */
 class TopBarView(context: Context) : View(context), BoldText {
@@ -155,6 +159,12 @@ class TopBarView(context: Context) : View(context), BoldText {
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = context.dpf(1.4f)
+        color = Ui.BLACK
+    }
+    /** 서비스 없음 ×(굵기는 그릴 때 아이콘 크기로) */
+    private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
         color = Ui.BLACK
     }
     private val ringTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -424,6 +434,7 @@ class TopBarView(context: Context) : View(context), BoldText {
                 val textLeft = drawText(canvas, "${s.battery}%", x, base)
                 if (s.charging) drawIcon(canvas, "bolt", textLeft - context.dpf(1), mid, iconSize * 0.8f) else textLeft
             }
+            s.cell?.let { c -> add { x -> drawCell(canvas, c, x, base, mid) } }
             if (s.wifi) add { x -> drawIcon(canvas, "wifi", x, mid) }
             if (s.bluetooth) add { x -> drawIcon(canvas, if (s.bluetoothConnected) "btOn" else "bt", x, mid) }
             if (s.light) add { x -> drawIcon(canvas, "light", x, mid) }
@@ -463,6 +474,38 @@ class TopBarView(context: Context) : View(context), BoldText {
         d.setBounds((right - size).toInt(), (mid - half).toInt(), right.toInt(), (mid + half).toInt())
         if (!measuring) d.draw(canvas)
         return right - size
+    }
+
+    /**
+     * 모바일 데이터: `4G` 글자와 신호 막대 넷. 빈 막대는 회색 대신 밑동만 남긴다(옅은 회색은 전자잉크에서 진하게 보여 찬 막대와 헷갈린다).
+     * 서비스가 없으면 글자 없이 막대 위 왼쪽에 ×.
+     */
+    private fun drawCell(canvas: Canvas, c: CellStatus, right: Float, base: Float, mid: Float): Float {
+        // 막대·사이는 픽셀에 맞춰 또렷하게(아이콘 크기 19dp 에 견준 값)
+        val u = iconSize / 19f
+        val barW = maxOf(2f, Math.round(2.9f * u).toFloat())
+        val gap = maxOf(1f, Math.round(1.6f * u).toFloat())
+        val h = 15f * u
+        val stub = maxOf(2f, Math.round(1.8f * u).toFloat())
+        val r = Math.round(right).toFloat()
+        val bottom = Math.round(mid + h / 2).toFloat()
+        val left = r - 4 * barW - 3 * gap
+        if (!measuring) {
+            for (i in 0 until 4) {
+                val x = left + i * (barW + gap)
+                val top = bottom - if (i < c.level) Math.round(h * (0.34f + 0.22f * i)).toFloat() else stub
+                canvas.drawRect(x, top, x + barW, bottom, dotPaint)
+            }
+            if (c.noService) {
+                crossPaint.strokeWidth = 1.7f * u
+                val q = 6f * u
+                val x = left + crossPaint.strokeWidth / 2
+                val y = bottom - h + crossPaint.strokeWidth / 2
+                canvas.drawLine(x, y, x + q, y + q, crossPaint)
+                canvas.drawLine(x, y + q, x + q, y, crossPaint)
+            }
+        }
+        return c.generation?.let { drawText(canvas, it, left - 3.5f * u, base) } ?: left
     }
 
     /** 원문자(⑮): 크레마 상단바처럼 원 안에 숫자 */

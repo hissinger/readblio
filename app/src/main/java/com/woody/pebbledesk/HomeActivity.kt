@@ -298,6 +298,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         override fun onInputDeviceRemoved(deviceId: Int) = updateStatus()
         override fun onInputDeviceChanged(deviceId: Int) = Unit
     }
+    /** 상태 줄의 모바일 데이터(유심이 있는 기기만) */
+    private val cell by lazy { CellWatch(this) { updateStatus() } }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 사진을 고르는 동안 돌려 홈이 새로 만들어져도 어느 위젯·방향의 사진인지 잃지 않게
@@ -579,6 +581,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             addAction(Intent.ACTION_USER_UNLOCKED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
         })
@@ -589,6 +592,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 wifiCallback, main,
             )
         }
+        cell.start()
         runCatching { getSystemService(AudioManager::class.java).registerAudioDeviceCallback(audioCallback, main) }
         runCatching { getSystemService(InputManager::class.java).registerInputDeviceListener(inputListener, main) }
         Device.lightKeys.forEach { contentResolver.registerContentObserver(Settings.System.getUriFor(it), false, lightObserver) }
@@ -599,6 +603,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         runCatching { unregisterReceiver(statusReceiver) }
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
         lostWifi.clear()
+        cell.stop()
         runCatching { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(audioCallback) }
         runCatching { getSystemService(InputManager::class.java).unregisterInputDeviceListener(inputListener) }
         contentResolver.unregisterContentObserver(lightObserver)
@@ -694,7 +699,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     /** 화면이 꺼져 있을 때는 그리지 않는다(슬립화면 위에 덧그리지 않도록). 켜지면 SCREEN_ON 으로 다시 부른다. */
     private fun updateStatus() {
         if (!::topBar.isInitialized || !getSystemService(PowerManager::class.java).isInteractive) return
-        val status = DeviceStatus.read(this, lostWifi)
+        val status = DeviceStatus.read(this, lostWifi, cell)
         topBar.update(status)
         topWidgets.values.forEach { it.update(status) }
     }
@@ -1275,7 +1280,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             if (parts == TopBarView.PARTS_DAY) setTag(R.id.widget_text, true)
             use24Hour = prefs.clock24h
             dateStyle = prefs.dateStyle
-            update(DeviceStatus.read(this@HomeActivity, lostWifi))
+            update(DeviceStatus.read(this@HomeActivity, lostWifi, cell))
             // 상태 줄이 든 위젯만 빠른 설정을 연다(시간 · 날짜 · 일력은 눌러도 아무 일도 없다, 2026-12-20 사용자 지적)
             if (parts == TopBarView.PARTS_BOTH || parts == TopBarView.PARTS_STATUS) setOnClickListener { Device.openQuickSettings(this@HomeActivity) }
             topWidgets[w] = this
