@@ -90,4 +90,12 @@ class WidgetInkTest {
         val st = WidgetStyle(fill = Ui.BLACK, ink = 0xFF7A4500.toInt())
         assertEquals(st, WidgetStyles.parse(WidgetStyles.format(mapOf("cal" to st)))["cal"])
     }
+
+    @Test fun noFillDropsThemeField() {
+        // 배경 색 `없음` 이면 맨 앞 책이 칠한 테마 색면도 남지 않는다(컬러 테마, 2026-12-22 제보)
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val main = android.widget.FrameLayout(ctx).apply { setBackgroundColor(0xFFF0DEB6.toInt()) }
+        ContentWidget(ctx, HomeWidget.MAIN, WidgetStyle(), false, main, 400, 0)
+        assertNull(main.background)
+    }
 }

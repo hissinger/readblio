@@ -2591,6 +2591,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     /**
      * 맨 앞 책 자리(표지·제목): 컬러면 테마 색면([Palette.field])을 칠하고 아래로 [fieldBottom] 만큼 넓힌다.
      * 배경 사진이 있으면 색면은 칠하지 않는다(사진을 가리지 않게. 여백은 그대로 두어 배치가 바뀌지 않는다).
+     * 홈 모양 `직접` 은 이 색면을 [ContentWidget] 이 지운다(위젯 바탕은 꾸미기에서 고른 것뿐).
      */
     private fun View.heroField() {
         setPadding(dp(Ui.MARGIN), dp(heroPad), dp(Ui.MARGIN), dp(fieldBottom))

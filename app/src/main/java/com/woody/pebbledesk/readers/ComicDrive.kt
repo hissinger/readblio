@@ -80,6 +80,10 @@ object ComicDrive : ReaderApp(
         return Shown(name, progress, inSeries)
     }
 
+    /** 시리즈 [series] 의 한 권을 다 읽어 뜬 `이슈 완료` 창인가(창에 그 시리즈 이름이 나온다. Play 리뷰 창·다른 시리즈의 창은 아니다) */
+    fun isComplete(root: AccessibilityNodeInfo, texts: Texts, series: String): Boolean =
+        find(root) { n -> n.label()?.let { texts.finished(it, series) } == true } != null
+
     /**
      * 책 상세로 보는 화면 하나: 책 [cell](제목은 시리즈가 있으면 시리즈 이름, 표지 자리), 지금 만화 이름 [issue](시리즈가 있을 때만),
      * 화면에 보이는 만화 이름 → 시리즈 이름 [series](시리즈 화면은 이슈 줄 모두)
@@ -212,6 +216,7 @@ object ComicDrive : ReaderApp(
         private val seriesButtons: Set<String>,
         private val statuses: Set<String>,
         private val neighbors: Set<String>,
+        private val finishes: List<String>,
     ) {
         fun cover(desc: String) = desc in covers
         /** `8페이지 중 1페이지` → 지금 쪽 ÷ 전체 쪽(버림). 아니면 -1 */
@@ -231,6 +236,8 @@ object ComicDrive : ReaderApp(
         fun status(text: String) = text in statuses
         /** 만화 상세 시리즈 칸의 `이전 이슈`·`다음 이슈`(바로 뒤 글자가 그 만화 이름) */
         fun neighbor(text: String) = text in neighbors
+        /** 시리즈의 한 권을 다 읽으면 따로 뜨는 창(`이슈 완료`)의 글 `Alpha을(를) 모두 읽었습니다.`([series] 는 시리즈 이름) */
+        fun finished(text: String, series: String) = finishes.any { plain(it.replace("%1\$s", series)) == text }
 
         companion object {
             /** 영어·한국어(ComicDrive 3.38) */
@@ -245,16 +252,17 @@ object ComicDrive : ReaderApp(
                 listOf("Issues in this series", "이 시리즈의 이슈"),
                 listOf("Read", "Unread", "읽음", "읽지 않음"),
                 listOf("Previous issue", "Next issue", "이전 이슈", "다음 이슈"),
+                listOf("You finished %1\$s.", "%1\$s을(를) 모두 읽었습니다."),
             )
 
             private fun of(
                 covers: List<String>, pages: List<String>, issuePos: List<String>, detailPos: List<String>,
                 issueCounts: List<String>, readCounts: List<String>, continues: List<String>, seriesButtons: List<String>,
-                statuses: List<String>, neighbors: List<String>,
+                statuses: List<String>, neighbors: List<String>, finishes: List<String>,
             ) = Texts(
                 covers.toSet(), pages.map(::Format), issuePos.map(::Format), detailPos.map(::Format),
                 issueCounts.map(::Format), readCounts.map(::Format), continues.toSet(), seriesButtons.toSet(),
-                statuses.toSet(), neighbors.toSet(),
+                statuses.toSet(), neighbors.toSet(), finishes,
             )
 
             /** ComicDrive 의 앱 언어 글자를 더한 것(못 읽으면 [DEFAULT]) */
@@ -275,6 +283,7 @@ object ComicDrive : ReaderApp(
                     listOfNotNull(str("reader_action_issues")) + d.seriesButtons,
                     listOfNotNull(str("reading_status_read"), str("reading_status_unread")) + d.statuses,
                     listOfNotNull(str("comic_detail_previous_issue"), str("comic_detail_next_issue")) + d.neighbors,
+                    listOfNotNull(str("reader_series_complete_body")) + d.finishes,
                 )
             }.getOrDefault(DEFAULT)
         }
@@ -329,6 +338,14 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
     private var lastLeaveCheck = 0L
     /** 이번에 연 읽는 화면의 시리즈(읽는 화면 안에서 앞뒤 이슈로 넘어가도 그 시리즈다). 모르면 null */
     private var viewerSeries: String? = null
+    /** 메뉴에 보여야 할 만화 이름(정리한 것): 상세·카드에서 연 만화, 그 뒤로는 마지막으로 본 만화. 모르면 null */
+    private var expected: String? = null
+    /** 메뉴에서 [expected] 를 보아 이 읽는 화면이 [viewerSeries] 인 것을 확인했다(그 뒤 이름이 바뀌면 그 시리즈의 다른 권) */
+    private var confirmed = false
+    /** 읽는 화면 위에 뜬 [viewerSeries] 의 `이슈 완료` 창을 보았다([screenName]): 닫히며 오는 화면 알림은 다시 들어온 것이 아니고, 다음 이름은 이어 연 권이다 */
+    private var completed = false
+    /** 지금 만화를 연 때로 볼 때: 읽는 화면이 열린 때, 메뉴로 확인한 뒤 앱이 다시 앞에 왔으면 그때 */
+    private var enteredAt = 0L
 
     /**
      * 읽는 화면이 떠 있는지는 그 앱의 화면 창(따로 뜬 창이 아닌 것)으로 정한다. 이슈를 다 읽으면 뜨는 `이슈 완료` 창은 따로 뜬 창이고 그동안은 그 창만 보여
@@ -339,7 +356,14 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
         if (act != MAIN) return act
         // 맨 앞 창이 그 앱이 아니면(알림 창 등) 알 수 없다
         if (ctx.root == null) return null
-        val main = ctx.windows().all.filter { cd.isScreenWindow(it) }.ifEmpty { return null }
+        val windows = ctx.windows().all
+        val main = windows.filter { cd.isScreenWindow(it) }
+        if (main.isEmpty()) {
+            pages.load(ctx.context)
+            val series = viewerSeries
+            if (series != null && ctx.screen == "$MAIN#$VIEWER" && windows.any { cd.isComplete(it, pages.texts, series) }) completed = true
+            return null
+        }
         return if (main.any(cd::showsViewer)) "$MAIN#$VIEWER" else MAIN
     }
 
@@ -379,7 +403,33 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
         super.onEnterViewer(ctx, from, again)
         val book = ctx.recorder.recordedBook(ctx.pkg)
         if (from in cd.shelves && book == null) ctx.unknownOpenAt = ctx.now
-        if (!again) viewerSeries = book?.title?.takeIf { cd.isSeries(ctx.prefs, it) }
+        if (!again) {
+            viewerSeries = book?.title?.takeIf { cd.isSeries(ctx.prefs, it) }
+            expected = viewerSeries?.let(pages::issueOf)?.let(::normTitle)
+            completed = false
+        }
+        // 앱이 다시 앞에 왔으면 다른 앱에서 연 다른 만화일 수 있다: 메뉴의 이름을 다시 확인할 때까지 믿지 않는다
+        // (확인한 적이 없으면 앞선 시간도 어느 만화인지 모르니 연 때를 그대로 둔다)
+        if (!completed) {
+            if (!again || confirmed) enteredAt = ctx.now
+            confirmed = false
+        }
+    }
+
+    /**
+     * 메뉴에서 본 시리즈 만화 [name] 의 시리즈(모르면 null). 연 만화이거나 읽는 화면 안에서 이어 연 권이면 [viewerSeries] 가 먼저다: 만화 이름은 파일 이름이라
+     * (`01`·`02`) 시리즈마다 같을 수 있어 기억([ComicDrive.seriesOf])은 마지막에 본 다른 시리즈일 수 있다. 연 만화와 다르면(다른 앱에서 파일로 열면 새 화면에
+     * 시작 화면의 계속 읽기 칸이 잠깐 보여 그 칸을 연 것으로 적힌다) 기억으로만 안다(2026-12-22 에뮬레이터)
+     */
+    private fun seriesShown(prefs: SharedPreferences, name: String): String? {
+        val n = normTitle(name)
+        val same = viewerSeries?.takeIf { confirmed || completed || n == expected }
+        val series = same ?: cd.seriesOf(prefs, name)
+        if (same != null) cd.remember(prefs, mapOf(name to same))
+        confirmed = series != null
+        completed = false
+        expected = n
+        return series
     }
 
     /** 상세의 책을 폈다: 시리즈면 그 화면의 만화 이름을 읽는 화로 */
@@ -390,8 +440,8 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
 
     /**
      * 읽는 화면: 메뉴의 만화 이름을 기억한 시리즈로 바꾼다(시리즈면 진행률 없이 만화 이름을 읽는 화로, 아니면 만화 이름과 쪽 진행률).
-     * 기억에 없는 이름이어도 시리즈의 만화이고 이번에 연 읽는 화면의 시리즈를 알면 그 시리즈(`이슈 완료` 뒤 다음 이슈를 읽는 화면 안에서 연 것)이고 기억해 둔다.
-     * 시리즈를 모르는 권(상세·시리즈 화면 목록·카드에서 본 적 없는 권을 폴더·다른 앱에서 바로 연 것)은 책 모름으로 둔다(권마다 책을 만들지 않게).
+     * 어느 시리즈인지는 [seriesShown]. 시리즈를 모르는 권(상세·시리즈 화면 목록·카드에서 본 적 없는 권을 폴더·다른 앱에서 바로 연 것)은 책 모름으로 둔다
+     * (권마다 책을 만들지 않게. 다른 책을 연 것으로 적었으면 이 읽는 화면이 앞에 온 때부터 책 모름으로 되돌린다).
      * 메뉴가 없으면 쪽 진행률만, 편 책이 시리즈면 적지 않는다(그 쪽은 시리즈의 진행률이 아니다)
      */
     override fun onViewer(ctx: AppContext) {
@@ -400,15 +450,17 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
         val shown = cd.shown(windows, pages.texts) ?: return
         val prefs = ctx.prefs
         val name = shown.name
-        val series = name?.let { n ->
-            cd.seriesOf(prefs, n) ?: viewerSeries?.takeIf { shown.inSeries }?.also { cd.remember(prefs, mapOf(n to it)) }
-        }
+        val series = name?.let { if (shown.inSeries) seriesShown(prefs, it) else cd.seriesOf(prefs, it) }
         if (name != null) viewerSeries = series
+        val book = ctx.recorder.recordedBook(ctx.pkg)
         if (name != null && series == null && shown.inSeries) {
             ctx.log(WatchLog.Kind.NOTE, "series unknown")
+            if (book != null) {
+                ctx.unknownOpenAt = enteredAt
+                ctx.unknown(enteredAt)
+            }
             return
         }
-        val book = ctx.recorder.recordedBook(ctx.pkg)
         val info = when {
             name == null -> ViewerInfo(null, "", if (book != null && cd.isSeries(prefs, book.title)) -1 else shown.progress)
             series != null -> ViewerInfo(series, "", -1, chapter = name)
@@ -422,6 +474,8 @@ class ComicDriveReader private constructor(private val cd: ComicDrive, private v
             return
         }
         if (info.title != null) ctx.log(WatchLog.Kind.NOTE, if (series != null) "series" else "single")
+        // 이 읽는 화면을 다른 책으로 적어 두었다: 앞에 온 때부터 이 책으로
+        if (info.title != null && book != null && ctx.unknownOpenAt == null) ctx.unknownOpenAt = enteredAt
         recordShown(ctx, info)
     }
 
