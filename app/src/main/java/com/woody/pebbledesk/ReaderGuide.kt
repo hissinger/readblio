@@ -47,6 +47,7 @@ import com.woody.pebbledesk.readers.PocketBook
 import com.woody.pebbledesk.readers.ReaderApps
 import com.woody.pebbledesk.readers.ReaderApp
 import com.woody.pebbledesk.readers.Readest
+import com.woody.pebbledesk.readers.ReadwiseBooks
 import com.woody.pebbledesk.readers.Ridi
 import com.woody.pebbledesk.readers.RidiOneStore
 import com.woody.pebbledesk.readers.RidiPaper
@@ -290,6 +291,11 @@ internal object ReaderGuide {
             cover = yes(R.string.guide_n_comicdrive_cover), title = yes(R.string.guide_n_comicdrive_title),
             author = yes(R.string.guide_n_comicdrive_author), progress = yes(R.string.guide_n_comicdrive_progress), due = NO,
             note = R.string.guide_note_comicdrive,
+        )),
+        App(listOf(R.string.guide_readwise_books), listOf(ReadwiseBooks), Info(
+            emptyList(),
+            cover = yes(R.string.guide_n_readwise_books_cover), title = YES, author = yes(R.string.guide_n_readwise_books_author),
+            progress = yes(R.string.guide_n_readwise_books_progress), due = NO,
         )),
     )
 }
