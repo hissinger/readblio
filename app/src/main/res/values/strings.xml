@@ -716,6 +716,10 @@
     <string name="guide_n_comicdrive_author">만화 상세를 거쳐 열면 들어옵니다(만화 파일에 작가 정보가 있을 때)</string>
     <string name="guide_n_comicdrive_progress">시리즈는 % 대신 읽는 권 이름 그대로 들어옵니다</string>
     <string name="guide_note_comicdrive">ComicDrive 가 묶은 시리즈 하나를 책 한 권으로 봅니다(권마다 따로 책을 만들지 않습니다). 시리즈가 없는 만화는 파일 하나가 한 권입니다.</string>
+    <string name="guide_readwise_books">Readwise Books</string>
+    <string name="guide_n_readwise_books_cover">책을 읽고 서재로 나오면 들어옵니다. 표지에 붙은 % 표시가 함께 들어올 수 있습니다</string>
+    <string name="guide_n_readwise_books_author">책 상세나 Home 의 읽기 기록에 보이면 들어옵니다</string>
+    <string name="guide_n_readwise_books_progress">읽는 화면 아래 표시를 Percent 로 두면 읽는 동안에도 바뀝니다</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>
