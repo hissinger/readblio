@@ -32,6 +32,7 @@ import com.woody.pebbledesk.readers.Mihon
 import com.woody.pebbledesk.readers.Millie
 import com.woody.pebbledesk.readers.MillieMobile
 import com.woody.pebbledesk.readers.MoonReader
+import com.woody.pebbledesk.readers.MoonReaderGalaxy
 import com.woody.pebbledesk.readers.MoonReaderPro
 import com.woody.pebbledesk.readers.MyYes
 import com.woody.pebbledesk.readers.KakaoPage
@@ -170,7 +171,7 @@ internal object ReaderGuide {
             listOf(R.string.guide_t_yes24_bottom),
             cover = yes(R.string.guide_n_yes24ebook_cover), title = YES, author = YES, progress = YES, due = NO, note = R.string.guide_note_yes24ebook,
         )),
-        App(listOf(R.string.guide_moon, R.string.guide_moon_pro), listOf(MoonReader, MoonReaderPro), Info(
+        App(listOf(R.string.guide_moon, R.string.guide_moon_pro), listOf(MoonReader, MoonReaderPro, MoonReaderGalaxy), Info(
             listOf(R.string.guide_t_moon_menu),
             cover = yes(R.string.guide_n_moon_cover), title = yes(R.string.guide_added_menu), author = YES, progress = YES, due = NO,
             note = R.string.guide_note_moon,

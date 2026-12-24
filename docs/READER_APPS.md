@@ -18,7 +18,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 밀리의서재 휴대폰 판 `kr.co.millie.millieshelf` | O | ? | ? | ? | 앱 전용 저장소 (미확인) |
 | YES24 전자도서관 `com.yes24.library.eink`(휴대폰·태블릿판 `com.yes24.library`) | O(두 판 같은 뷰어 `com.yes24.ebook.fourth…EpubActivity`) | ? | ? | ? | 앱 전용 저장소 (미확인) |
 | YES24 eBook `com.yes24.ebook.fourth`(휴대폰·태블릿용) | O | ? | ? | ? | 앱 전용 저장소 (미확인) |
-| 문리더 `com.flyersoft.moonreader`(유료판 `com.flyersoft.moonreaderp`. 내 파일, DRM 없음) | `ActivityTxt` | O (파일 위치를 알면 `ACTION_VIEW`) | O | X | 사용자가 둔 곳(공유 저장소) |
+| 문리더 `com.flyersoft.moonreader`(유료판 `com.flyersoft.moonreaderp`, 갤럭시 스토어판 `com.flyersoft.moonreaderpsum`. 내 파일, DRM 없음) | `ActivityTxt` | O (파일 위치를 알면 `ACTION_VIEW`) | O | X | 사용자가 둔 곳(공유 저장소) |
 | 이지뷰어 `com.ezne.easyview.free`·`.n`·채리뷰어 `com.ezne.easyview.pro`(내 파일, DRM 없음) | `actViewText`·`actViewImage` | O (`file://` 를 `actMain` 으로, 읽던 쪽으로) | O | X | 사용자가 둔 곳(공유 저장소) |
 | 킨들 `com.amazon.kindle`(휴대폰 판 하나, 한국어 없음) | O | ? | ? | ? | 앱 전용 저장소 (미확인) |
 | Libby `com.overdrive.mobile.android.libby`(OverDrive, 휴대폰 판 하나) | X (액티비티 하나. 읽는 화면은 요소 `bifocalHolder`) | `https://libbyapp.com/…` 링크는 받는다 (책은 미확인) | ? | ? | 앱 전용 저장소 (미확인) |
@@ -405,7 +405,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **반납일**: 없다.
 - **제약**: 읽는 화면은 화면 캡처가 막혀 있다.
 
-### 문리더 `com.flyersoft.moonreader`·문리더 Pro `com.flyersoft.moonreaderp`
+### 문리더 `com.flyersoft.moonreader`·문리더 Pro `com.flyersoft.moonreaderp`·갤럭시 스토어판 `com.flyersoft.moonreaderpsum`
 
 - **권한**: 공통(책 파일 읽기는 쓰지 않는다).
 - **할 것**: 서재의 최근 목록·책장(목록·격자 보기)에서 책 칸을 눌러 연다. 홈 탭의 '최근 목록' 줄과 책장 보기(나무 선반)는 칸에 표지뿐이라 메뉴를 띄워야 한다. 문리더는 홈 탭의 줄과 그 오른쪽 `›` 로 들어가는 전체 화면을 둘 다 '최근 목록' 이라 불러 헷갈리므로, 앱 안내의 할 것에는 어디서 열든 통하는 메뉴 띄우기만 적고, 홈 탭 줄에서 연 책을 알 수 없는 까닭은 알아 둘 것에, `›` 목록은 표지 줄에 적는다(2026-12-24 에뮬 `Ocean5Pro_A14` 유료판 10.7: 홈 탭 줄은 메뉴를 띄워야, `›` 목록은 바로 들어온다).
@@ -735,6 +735,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **저장소**: 표지 캐시가 `/sdcard/Books/.MoonReader/<파일 이름>_1.png` 에 남는다. DB·진행률은 앱 전용 저장소에 있다. `BookViewProvider` 는 공개되지 않는다.
 - 책장의 묶음 칸은 진행률 줄(`progressLay`)을 감춘다 → 진행률이 없는 칸은 책으로 보지 않는다.
 - **유료판** `com.flyersoft.moonreaderp`(Moon+ Reader Pro, Play ₩19,000·Play Pass, 10.7): **지원**(2026-10-16 에뮬 MeebookE6_A11 에서 확인). 같은 코드로 만든 앱이라 무료판 읽기를 그대로 쓰되(`MoonReaderApp`), 화면 클래스는 그 패키지 아래 `com.flyersoft.moonreaderp.ActivityMain`·`com.flyersoft.moonreaderp.ActivityTxt` 다(1.5.3 은 무료판 이름으로 맞춰 봐 서재·읽는 화면을 알아보지 못해 자동 추가·읽은 시간이 동작하지 않았다). 그래서 화면 이름을 패키지 이름으로 만든다. 유료판은 광고 화면이 없다.
+- **갤럭시 스토어판 유료판** `com.flyersoft.moonreaderpsum`(6.9): **지원(실기기 미확인)**. 갤럭시 스토어에 무료로 올라왔던 판으로 지금은 내려가 있다(2023-08 삼성 커뮤니티에 도용 앱 같다는 신고가 있고 재검증 결과는 찾지 못했다). 2026-12-24 iReader Ocean 5 Pro 사용자의 기기 정보 사진에서 패키지와 읽는 화면 `ActivityTxt` 를 확인했다. APK 는 구하지 못했다: 요소 이름은 무료판 6.9(APKPure, 서명이 10.5 와 같다)를 풀어 `myBookName`·`myBookAuthor`·`myBookImage`·`progresTv`·`txtTitle`(`제목 - 저자`, TXT 는 파일 이름)·`statusRight`·`txtTextViewPercent` 가 지금 판과 같은 것을 보았고(격자 보기의 `myAuthor` 만 없다), 화면 클래스의 이름공간은 몰라 자기 패키지·무료판·유료판 이름을 모두 받는다.
 
 ### 밀리의서재 휴대폰 판 `kr.co.millie.millieshelf` (2026-10-10, 갤럭시 A23 안드로이드 14, 5.47.0.0, **지원**)
 
