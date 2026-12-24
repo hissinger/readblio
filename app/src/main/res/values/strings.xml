@@ -53,8 +53,8 @@
     <string name="set_default_home">기본 홈 앱</string>
     <string name="device_settings">기기 설정 열기</string>
     <string name="device_info">기기 정보</string>
-    <string name="support">후원하기</string>
-    <string name="support_title">후원하기</string>
+    <string name="support">커피 사주기</string>
+    <string name="support_title">커피 사주기</string>
     <string name="support_desc">Readblio 가 마음에 드셨다면 커피 한 잔으로 응원해 주세요.\n휴대폰 카메라로 QR 을 찍으면 열립니다.</string>
     <string name="support_kakaopay">카카오페이</string>
     <string name="support_kakaopay_note">국내</string>

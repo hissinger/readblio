@@ -176,7 +176,7 @@ class SettingsActivity : EinkActivity() {
         col = left
         section(getString(R.string.section_info))
         row(getString(R.string.device_info), Build.MODEL, next = true) { startActivity(DeviceInfoActivity.intent(this)) }
-        row(getString(R.string.support), null, next = true) { Support.show(this) }
+        row(getString(R.string.support), null, next = true, icon = R.drawable.ic_coffee, bold = true) { Support.show(this) }
         updateSlot = vbox().also { col.addView(it) }
         renderUpdate()
     }
@@ -901,19 +901,24 @@ class SettingsActivity : EinkActivity() {
     }
 
     /**
-     * 설정 한 줄. [hint] 는 이름 뒤에 작은 회색 글자로 붙는 보조 설명. 값은 같은 굵기로, 꺼짐은 진회색.
+     * 설정 한 줄. [hint] 는 이름 뒤에 작은 회색 글자로 붙는 보조 설명, [icon] 은 이름 바로 뒤의 그림, [bold] 는 굵은 이름(둘 다 커피 사주기만). 값은 같은 굵기로, 꺼짐은 진회색.
      * 값은 이름 뒤 남는 폭만큼 오른쪽에 붙여 보이고 넘치면 줄임표로 자른다. [tail](`외 3권`)과 `›` 는 자르지 않는다.
      */
     private fun row(
         label: String, value: String?, on: Boolean = true, next: Boolean = false, last: Boolean = false,
-        hint: String? = null, tail: String? = null, into: LinearLayout = col, fitValue: Boolean = false, action: () -> Unit,
+        hint: String? = null, tail: String? = null, into: LinearLayout = col, fitValue: Boolean = false,
+        icon: Int? = null, bold: Boolean = false, action: () -> Unit,
     ) {
         val color = if (on) Ui.BLACK else Ui.GRAY
         val row = hbox().apply {
             setPadding(dp(Ui.MARGIN), 0, dp(Ui.MARGIN), 0)
             // 보통은 이름을 먼저 다 보이고 값을 줄인다(`읽고 있는 책` 의 긴 제목). [fitValue] 면 거꾸로 짧은 값을 다 보이고 긴 이름을 줄인다
             // (글자를 키워도 `받기 ›` 가 보이게)
-            addView(text(label, ROW_LABEL_SP), if (fitValue) lp(0, WRAP, 1f) else lp(WRAP, WRAP))
+            addView(if (bold) text(label, ROW_LABEL_SP, Ui.bold) else text(label, ROW_LABEL_SP), if (fitValue) lp(0, WRAP, 1f) else lp(WRAP, WRAP))
+            if (icon != null) {
+                val size = dp(ROW_ICON_DP * Ui.textGrow)
+                addView(PictureView(this@SettingsActivity).apply { drawable = getDrawable(icon) }, lp(size, size).apply { marginStart = dp(8) })
+            }
             if (hint != null) addView(text(hint, 15f, color = Ui.LIGHT_GRAY), lp(WRAP, WRAP).apply { marginStart = dp(10) })
             addView(text(value.orEmpty(), 20f, Ui.medium, color).apply { gravity = Gravity.END },
                 (if (fitValue) lp(WRAP, WRAP) else lp(0, WRAP, 1f)).apply { marginStart = dp(16) })
@@ -964,6 +969,7 @@ class SettingsActivity : EinkActivity() {
         private const val HINT_LINES = 16
         /** 설정 줄 이름 글자(sp) */
         private const val ROW_LABEL_SP = 22f
+        private const val ROW_ICON_DP = 26
         private const val PAGE_READING = "reading"
         private const val PAGE_GUIDE = "guide"
         private const val PAGE_GUIDE_APP = "guide_app"

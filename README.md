@@ -63,7 +63,7 @@ If something goes wrong, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 
 
 ## Support
 
-If you enjoy Readblio, you can support it with a coffee: [Ko-fi](https://ko-fi.com/hissinger) · [Buy Me a Coffee](https://buymeacoffee.com/hissinger). In Korea, [KakaoPay](https://qr.kakaopay.com/FDngUrL7d). On the device, Settings › About › `Donate` shows a QR code for each, to scan with your phone camera.
+If you enjoy Readblio, you can support it with a coffee: [Ko-fi](https://ko-fi.com/hissinger) · [Buy Me a Coffee](https://buymeacoffee.com/hissinger). In Korea, [KakaoPay](https://qr.kakaopay.com/FDngUrL7d). On the device, Settings › About › `Buy me a coffee` shows a QR code for each, to scan with your phone camera.
 
 ## Build
 
