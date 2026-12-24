@@ -49,8 +49,8 @@
     <string name="set_default_home">Default home app</string>
     <string name="device_settings">Open device settings</string>
     <string name="device_info">Device info</string>
-    <string name="support">Donate</string>
-    <string name="support_title">Support Readblio</string>
+    <string name="support">Buy me a coffee</string>
+    <string name="support_title">Buy me a coffee</string>
     <string name="support_desc">If you enjoy Readblio, you can support it with a coffee.\nScan a QR code with your phone camera.</string>
     <string name="support_kakaopay">KakaoPay</string>
     <string name="support_kakaopay_note">Korea</string>
@@ -712,6 +712,10 @@
     <string name="guide_n_comicdrive_author">Added when opened via the comic details page (if the comic file has writer info)</string>
     <string name="guide_n_comicdrive_progress">For a series, the name of the issue you\'re reading instead of a %</string>
     <string name="guide_note_comicdrive">Each series grouped by ComicDrive counts as one book (issues don\'t become separate books). A comic without a series is one book per file.</string>
+    <string name="guide_readwise_books">Readwise Books</string>
+    <string name="guide_n_readwise_books_cover">Added when you go back to your library after reading. The % tag on the cover may be included</string>
+    <string name="guide_n_readwise_books_author">Added once it shows on the book page or in a reading session on Home</string>
+    <string name="guide_n_readwise_books_progress">Also updates while you read if the display at the bottom of the page is set to Percent</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>

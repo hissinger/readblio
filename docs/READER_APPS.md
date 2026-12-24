@@ -42,6 +42,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | Perfect Viewer `com.rookiestudio.perfectviewer`(Rookie001, 내 파일 만화 뷰어: 만화 압축 파일·PDF·EPUB·그림 폴더) | `com.rookiestudio.perfectviewer.viewer.TViewerMain`(앱을 열면 바로 뜨고 마지막 책을 이어 연다)·`TViewerMain1` | O (`file://` 를 `TStartup` 으로) | X (파일 탐색기 `TFileBrowser`·책장 `TBookshelf` 는 실행 화면이 아니다. 그냥 열면 마지막 책) | ? | 사용자가 둔 곳(공유 저장소). 기록 DB 는 저장소 쓰기 권한이 있으면 공유 저장소 `PerfectViewer/perfectviewer.db`, 없으면 앱 전용 |
 | 윌라 `kr.co.influential.youngkangapp`(인플루엔셜, 오디오북·전자책·오디오 웹소설·클래스 구독. 로그인 필요) | `kr.co.influential.youngkangapp.scene.activity.epub.ui.ViewerMainActivity`(전자책. 오디오북·웹소설은 `PlayerActivity`) | ? | 그냥 열면 홈 탭(E-ink 모드는 읽고 있는 책) | ? | 앱 전용 저장소(받은 책) |
 | ComicDrive `com.zuarinware.comicdrive`(Zuarinware, 만화 뷰어: 기기·SD 카드·클라우드·NAS·OPDS 의 CBZ·CBR·CB7·PDF·EPUB 등. 무료, 일부 기능 유료) | `com.zuarinware.comicdrive.MainActivity`(Compose 화면 하나, 읽는 화면도 그 안) | ? (파일 열기를 받는다, 미확인) | 그냥 열면 홈(계속 읽기·최근 추가됨) | X | 사용자가 둔 곳(공유 저장소·클라우드) |
+| Readwise Books `com.bookwise`(Readwise, 책 앱: 산 책·올린 EPUB. 로그인 필요) | `com.bookwise.MainActivity`(React Native 화면 하나, 읽는 화면도 그 안) | 링크 `bookwise://read-book/…` 가 코드에 있으나 책 번호를 화면에서 알 수 없다 | 그냥 열면 보던 화면이나 Home | X | 앱 전용 저장소 |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -113,6 +114,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | Perfect Viewer | 책 파일(Perfect Viewer DB 의 경로, 책 파일 읽기) | 파일 이름(Perfect Viewer DB) | X | Perfect Viewer DB(쪽) | X |
 | 윌라(전자책 EPUB·PDF 만) | 내서재·검색 칸·책 화면 | 내서재·검색 칸·책 화면·아래 막대 | 책 화면 | 메뉴·아래 막대 | X |
 | ComicDrive | 홈 계속 읽기 카드·만화 상세·시리즈 화면 | 만화 상세·시리즈 화면·홈 계속 읽기 카드·메뉴 | 만화 상세 | 메뉴(시리즈는 권 이름, 시리즈가 없으면 쪽) | X |
+| Readwise Books | 책 상세·Home·Library(% 딱지째) | 읽는 화면(메뉴가 닫혀 있을 때) | 책 상세·Home 의 읽기 기록 | 읽는 화면·서재 칸의 딱지 | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -239,6 +241,17 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **홈에서 열기**: 앱을 연다. 특정 만화 바로 열기는 찾지 않았다.
 - **한계**: 어떤 권이 어느 시리즈인지는 권마다 화면에서 본 것을 기억해 안다: 만화 상세는 그 권과 `이전 이슈`·`다음 이슈`, 시리즈 화면은 목록에 보인 줄(화면 밖 줄은 요소로 오지 않는다), 홈 카드는 그 권. 읽는 화면 안에서 다음 권으로 넘긴 것은 앞 권의 시리즈로 기억한다(이름이 같은 다른 시리즈의 권 `02` 를 나중에 보았어도). 한 번도 본 적 없는 권을 폴더 화면·다른 앱에서 바로 열면 시리즈를 몰라 책 모름이다(그 권의 상세를 한 번 보면 다음부터 들어온다). 다른 앱에서 파일로 열면 ComicDrive 첫 화면이 잠깐 지나가 `계속 읽기` 큰 카드의 책을 연 것으로 먼저 적힌다: 메뉴를 띄우면 연 때부터 바로잡히지만, 띄우지 않으면 그 시간은 카드의 책에 붙고, 카드의 책은 바로잡힌 뒤에도 읽고 있는 책 목록에 남는다(없던 책이면 새로 들어온다).
 
+### Readwise Books `com.bookwise`
+
+- **권한**: 공통.
+- **할 것**: 없다. 메뉴가 닫힌 읽는 화면 위에 늘 책 제목이 있어 어디서 열든(칸·책 상세·아래 막대 가운데의 마지막 책) 들어온다.
+- **표지**: 책 상세·Home·Library·선반의 표지를 잘라 온다. 아직 안 읽은 책의 `NEW` 리본이 덮인 표지는 자르지 않아, 처음 연 책은 조금 읽고 나와 Home·Library·책 상세가 다시 보일 때 들어온다(1% 를 넘기 전에는 계속 `NEW` 다). 표지 위의 작은 % 딱지는 함께 잘려 그대로 남는다(싫으면 `인터넷에서 표지 찾기`). Home 의 읽기 기록 카드가 보이면 딱지 없는 표지를 쓴다.
+- **저자**: 책 상세·Home 의 읽기 기록 카드에 보이면.
+- **진행률**: 읽는 화면 아래의 `3%`. 그 자리를 눌러 남은 시간·Hidden 으로 바꾸면 읽는 동안은 모르고, 서재 칸의 딱지로 안다. 목차로 건너뛰면 그 자리의 % 가 적히고, 서재로 돌아오면 앱이 기억한 % 로 돌아간다.
+- **반납일**: 없다.
+- **홈에서 열기**: 앱을 연다(보던 책이 떠 있으면 그 책).
+- **Readwise Reader**(`com.readermobile`, 저장한 글·RSS·PDF)는 다른 앱이고 지원하지 않는다.
+
 ### LibreraX `com.librerax`
 
 - **권한**: 공통.
@@ -337,6 +350,16 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **진행률**: 목록 보기 서재 칸 설명 끝(`…, 소장, 48%`. 26.11 의 최근 본은 옆 `이어보기` 칸에 있어 읽지 않는다), 읽는 화면 아래 좌·우(`2%`·`15 / 640`. 둘 다 있으면 % 를 먼저), 꺼 두면 메뉴의 쪽(`14 / 626`).
 - **반납일**: 가져오지 않는다.
 - **제약**: 메뉴를 띄우기 전까지는 책이 들어오지 않는다. 원스토어판은 Play 판과 같은 코드라고 보고 읽는다 **(미확인)**. 26.10.2(2026-10-24 업데이트)도 크레마 페블에서 같게 들어왔다.
+
+### Readwise Books `com.bookwise` (2026-12-23, 에뮬레이터 `CremaPebble_A11_Play_Readwise`(안드로이드 11), Play 스토어 7.5.1 (780), **지원**, hissinger/readblio#37)
+
+- **받기**: Play 스토어. 로그인해야 쓴다. 시험 책은 직접 만든 EPUB 둘을 앱에서 올렸다(12장짜리 『Harbor Lantern Test』 Mina Example, 『Winter Garden: A Test Story』 Theo Sample).
+- **화면**(uiautomator): React Native 라 액티비티는 `MainActivity` 하나이고 요소 이름은 패키지 없는 테스트 id. 읽는 화면은 `webviewContainer`, 위 막대는 설명 `Expand menu`(메뉴가 닫히면 책 제목, 띄우면 `backButton`·`tocButton` 과 장 제목), 아래 `reading-progress-view`(`3%`, 메뉴를 띄우면 `3% of book`), 건너뛴 뒤의 `ReturnToReadingButton`(`Return to 3%`, 진행률이 아니다). 읽는 화면·창 아래에 서재와 책 상세가 요소로 그대로 남는다.
+- **서재 칸**: 설명이 제목인 단추, 안의 `ImageView` 가 표지 자리 그대로. 저자는 없고 딱지 글자(`3%`·`NEW`)만 있다. Library 의 칸은 책 상세를 띄우고, 아래 막대 가운데 표지(설명 `Continue reading current book`)는 제목 없이 마지막 책을 연다.
+- **앱 데이터**: `content://com.bookwise.launcherdata` 창구가 있으나 Readwise 가 정한 서명의 앱에만 내준다(쓰지 않는다).
+- **Readblio**(`readers/ReadwiseBooks.kt`, `ReadwiseBooksReader`): 위 `자동 추가: 앱별로 가져오는 것` 대로.
+  - 에뮬에서 확인: 읽는 화면을 연 채 덮어 설치 → 그 책. Library 칸 → 상세 → `Read` → 『Harbor Lantern Test』·저자·표지. 『Winter Garden』 다섯 쪽 넘김 → 6%, 나오면 딱지 있는 표지. 『Harbor』 상세만 보고 닫은 뒤 아래 막대로 『Winter Garden』 → 『Winter Garden』. 메뉴를 띄운 채 나와도 장 제목이 책으로 들어오지 않음. 읽은 시간이 책마다 셈.
+  - **(미확인)**: 산 책·무료 샘플, PDF, 듣기(TTS·오디오북) 화면, 실기기, 앱 언어(영어뿐으로 보인다)가 바뀐 판. 읽는 화면을 가르는 이름은 앱이 업데이트하면 바뀔 수 있다.
 
 ### 리디페이퍼 4 앱 `com.ridi.paper`
 
