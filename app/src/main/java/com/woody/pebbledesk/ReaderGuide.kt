@@ -171,8 +171,9 @@ internal object ReaderGuide {
             cover = yes(R.string.guide_n_yes24ebook_cover), title = YES, author = YES, progress = YES, due = NO, note = R.string.guide_note_yes24ebook,
         )),
         App(listOf(R.string.guide_moon, R.string.guide_moon_pro), listOf(MoonReader, MoonReaderPro), Info(
-            listOf(R.string.guide_t_moon_open),
-            cover = yes(R.string.guide_n_moon_cover), title = yes(R.string.guide_n_moon_title), author = YES, progress = YES, due = NO,
+            listOf(R.string.guide_t_moon_menu),
+            cover = yes(R.string.guide_n_moon_cover), title = yes(R.string.guide_added_menu), author = YES, progress = YES, due = NO,
+            note = R.string.guide_note_moon,
         )),
         App(listOf(R.string.guide_easyview, R.string.guide_cherie), listOf(EasyView, EasyViewFree, CherieViewer), Info(
             listOf(R.string.guide_t_ez_open, R.string.guide_t_ez_bar),
