@@ -12,12 +12,12 @@ import android.view.accessibility.AccessibilityNodeInfo
  * 읽는 화면(본문은 직접 그리는 뷰라 글자가 드러나지 않는다) 아래 상태 줄 오른쪽 `statusRight` 에 진행률(`30.9%`, 설정에 따라
  * `12/300`), 메뉴에 `txtTextViewPercent`(`30%`). 상태 줄 가운데(`statusMiddle`, `2장 (5/8)`)는 장 안의 쪽이라 쓰지 않는다.
  * 유료판(`com.flyersoft.moonreaderp`)은 같은 코드로 만든 앱이라 요소 이름은 같고, 화면 클래스도 그 패키지 아래에 있다
- * (`com.flyersoft.moonreaderp.ActivityMain`·`ActivityTxt`, 10.7).
+ * (`com.flyersoft.moonreaderp.ActivityMain`·`ActivityTxt`, 10.7). [spaces] 는 화면 클래스가 있을 수 있는 이름공간들(보통 패키지 이름 하나).
  */
-open class MoonReaderApp(pkg: String) : ReaderApp(
-    pkg = pkg, classPrefix = pkg,
-    shelves = setOf("$pkg.ActivityMain"),
-    viewers = setOf("$pkg.ActivityTxt"),
+open class MoonReaderApp(pkg: String, spaces: List<String> = listOf(pkg)) : ReaderApp(
+    pkg = pkg, classPrefix = "com.flyersoft.moonreader",
+    shelves = spaces.map { "$it.ActivityMain" }.toSet(),
+    viewers = spaces.map { "$it.ActivityTxt" }.toSet(),
     titles = listOf("myBookName"), thumbs = listOf("myBookImage"), authors = listOf("myBookAuthor", "myAuthor"), progress = "progresTv", due = null,
     viewerProgress = listOf("statusRight", "txtTextViewPercent"), viewerTitle = "txtTitle",
     eagerCovers = true,
@@ -45,3 +45,12 @@ object MoonReader : MoonReaderApp("com.flyersoft.moonreader")
 
 /** 유료판(Moon+ Reader Pro) */
 object MoonReaderPro : MoonReaderApp("com.flyersoft.moonreaderp")
+
+/**
+ * 갤럭시 스토어에 무료로 올라왔던 유료판(6.9). 요소 이름은 같은 판의 무료판 6.9 에서 확인했다. 이 판의 APK 는 구하지 못해 화면 클래스의
+ * 이름공간을 모른다(기기 정보에서 마지막 이름이 `ActivityTxt` 인 것까지만): 자기 패키지·무료판·유료판의 이름을 모두 받는다.
+ */
+object MoonReaderGalaxy : MoonReaderApp(
+    "com.flyersoft.moonreaderpsum",
+    spaces = listOf("com.flyersoft.moonreaderpsum", "com.flyersoft.moonreader", "com.flyersoft.moonreaderp"),
+)
