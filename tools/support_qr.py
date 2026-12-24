@@ -1,4 +1,4 @@
-"""설정 › 정보 › 후원하기 의 QR 그림(`app/src/main/res/drawable-nodpi/support_*.png`)을 만든다.
+"""설정 › 정보 › 커피 사주기 의 QR 그림(`app/src/main/res/drawable-nodpi/support_*.png`)을 만든다.
 
 모듈 하나가 1px 인 1비트 PNG(둘레 여백 4모듈 포함)로 두고, 앱(`Support.QrView`)이 정수배로 키워 흐리지 않게 그린다.
 토스는 넣지 않는다(토스아이디가 끝나 토스 QR 은 계좌번호를 담는다). 주소를 바꾸면 이 파일을 고쳐 다시 돌린다: /usr/bin/python3 tools/support_qr.py (OpenCV·Pillow 필요)

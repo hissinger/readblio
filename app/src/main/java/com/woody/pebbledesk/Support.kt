@@ -11,7 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 
 /**
- * 설정 › 정보 › 후원하기: 후원 수단 셋(카카오페이·Ko-fi·Buy Me a Coffee)의 QR 을 아래 메뉴에 한 줄로 보인다.
+ * 설정 › 정보 › 커피 사주기: 후원 수단 셋(카카오페이·Ko-fi·Buy Me a Coffee)의 QR 을 아래 메뉴에 한 줄로 보인다.
  * 전자잉크 기기에서는 결제가 어려워 링크를 열지 않고 휴대폰 카메라로 찍게 한다(인터넷 없이 보인다).
  * 언어와 상관없이 셋 다 같은 순서. 토스는 넣지 않는다: 토스아이디(toss.me)가 2024-08-01 에 끝나 토스 QR 은 계좌번호를 담는다(공개하면 통장 협박에 쓰일 수 있다).
  * QR 그림은 `tools/support_qr.py` 가 만든 모듈 1px 그림이고 [QrView] 가 정수배로 키워 흐리지 않게 그린다.
