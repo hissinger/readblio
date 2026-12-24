@@ -176,9 +176,9 @@ class SettingsActivity : EinkActivity() {
         col = left
         section(getString(R.string.section_info))
         row(getString(R.string.device_info), Build.MODEL, next = true) { startActivity(DeviceInfoActivity.intent(this)) }
-        row(getString(R.string.support), null, next = true, icon = R.drawable.ic_coffee, bold = true) { Support.show(this) }
         updateSlot = vbox().also { col.addView(it) }
         renderUpdate()
+        row(getString(R.string.support), null, next = true, last = true, icon = R.drawable.ic_coffee, bold = true) { Support.show(this) }
     }
 
     /**
@@ -192,30 +192,30 @@ class SettingsActivity : EinkActivity() {
         val label = getString(R.string.update)
         when (val s = Update.state) {
             is Update.State.Available ->
-                row(label, s.release.version, next = true, last = true, into = slot) { updates.offer(s.release) }
-            is Update.State.Downloading -> row(label, s.release.version, last = true, into = slot) {}
+                row(label, s.release.version, next = true, into = slot) { updates.offer(s.release) }
+            is Update.State.Downloading -> row(label, s.release.version, into = slot) {}
             // 설치 창을 띄운 뒤: 창을 그냥 벗어났을 수 있어 다시 누르면 그 창을 다시 띄운다.
-            is Update.State.Installing -> row(label, s.release.version, next = true, last = true, into = slot) {
+            is Update.State.Installing -> row(label, s.release.version, next = true, into = slot) {
                 if (!Update.resumeInstall(this, s.release.version)) updates.offer(s.release)
             }
-            Update.State.Latest -> row(label, appVersion(), on = false, last = true, into = slot) {
+            Update.State.Latest -> row(label, appVersion(), on = false, into = slot) {
                 announceLatest = true
                 Update.check(this)
             }
             Update.State.Unknown, Update.State.Checking ->
-                row(label, getString(R.string.update_checking), on = false, last = true, into = slot) {}
+                row(label, getString(R.string.update_checking), on = false, into = slot) {}
             // 누르면 아직 연결이 없으면 연결을 확인하라고 알리고, 연결됐으면 다시 확인한다.
-            Update.State.Offline -> row(label, getString(R.string.update_offline_short), on = false, last = true, into = slot) {
+            Update.State.Offline -> row(label, getString(R.string.update_offline_short), on = false, into = slot) {
                 if (Update.online(this)) Update.check(this)
                 else Sheet(this).header(getString(R.string.update_offline), getString(R.string.update_offline_desc)).show()
             }
             // 누르면 잠시 뒤 다시 해 보라고 알리고, 뒤에서 다시 확인해 둔다.
-            Update.State.Failed -> row(label, getString(R.string.update_no_response), on = false, last = true, into = slot) {
+            Update.State.Failed -> row(label, getString(R.string.update_no_response), on = false, into = slot) {
                 Sheet(this).header(getString(R.string.update_server_title), getString(R.string.update_server_desc)).show()
                 Update.check(this)
             }
             // GitHub API 요청 한도가 찼다: 누르면 언제 다시 되는지 알리고, 뒤에서 다시 확인해 둔다.
-            is Update.State.Limited -> row(label, getString(R.string.update_limited), on = false, last = true, into = slot) {
+            is Update.State.Limited -> row(label, getString(R.string.update_limited), on = false, into = slot) {
                 val desc = if (s.until > System.currentTimeMillis()) {
                     getString(R.string.update_limited_desc, DateFormat.getTimeFormat(this).format(Date(s.until)))
                 } else getString(R.string.update_server_desc)
