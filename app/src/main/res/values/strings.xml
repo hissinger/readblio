@@ -389,6 +389,9 @@
     <string name="screen_art">투명배경이미지</string>
     <string name="screen_art_button">단추 보이기</string>
     <string name="screen_art_overlay">투명 그림</string>
+    <string name="screen_art_shadow">그림자</string>
+    <string name="screen_art_shadow_left">왼쪽 아래</string>
+    <string name="screen_art_shadow_right">오른쪽 아래</string>
     <string name="screen_art_folder">저장할 폴더</string>
     <string name="screen_art_choose">고르기</string>
     <string name="screen_art_change">바꾸기</string>

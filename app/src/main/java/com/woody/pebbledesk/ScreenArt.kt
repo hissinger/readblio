@@ -7,11 +7,15 @@ import android.content.IntentFilter
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -27,8 +31,21 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+/** 투명배경이미지의 그림자: 없음, 또는 떨어지는 쪽([dir]: 왼쪽 −1 · 오른쪽 1, 늘 아래로) */
+enum class ArtShadow(val key: String, val label: Int, val dir: Int) {
+    NONE("none", R.string.none, 0),
+    LEFT("left", R.string.screen_art_shadow_left, -1),
+    RIGHT("right", R.string.screen_art_shadow_right, 1);
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: NONE
+    }
+}
 
 /**
  * 투명배경이미지(설정 › 투명배경이미지): 이북 앱 읽는 화면에 띄운 단추([ScreenArtButton])를 누르면 지금 화면을 찍어 미리 고른 투명 그림(PNG)을 얹고,
@@ -89,6 +106,7 @@ object ScreenArt {
 
     /**
      * 찍은 화면 위에 투명 그림을 얹는다. 크기는 찍은 화면 그대로, 그림은 화면을 채워 가운데 자르기.
+     * `그림자` 를 골랐으면([HomePrefs.screenArtShadow]) 그림 모양대로 그쪽 아래에 부드러운 그림자를 먼저 깐다.
      * 투명 그림을 읽지 못하면 예외(그림 없는 캡처만 조용히 저장하지 않는다).
      */
     fun compose(context: Context, shot: Bitmap): Bitmap {
@@ -98,19 +116,39 @@ object ScreenArt {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawBitmap(shot, 0f, 0f, null)
+        val prefs = HomePrefs(context)
+        val side = prefs.screenArtShadow
+        if (side != ArtShadow.NONE) drawShadow(canvas, overlay, w, h, side, if (prefs.palette.color) SHADOW_ALPHA else SHADOW_ALPHA_MONO)
         drawCover(canvas, overlay, w, h)
         overlay.recycle()
         return out
     }
 
-    /** [bmp] 를 w×h 에 채워(가운데 자르기) 그린다 */
-    private fun drawCover(canvas: Canvas, bmp: Bitmap, w: Int, h: Int) {
+    /**
+     * [bmp] 의 불투명한 곳 모양으로 그림자를 그린다. 화면에 놓일 크기로 먼저 그린 뒤 흐려, 투명 그림의 해상도와 관계없이 그림자 크기가 같다
+     * (화면 짧은 변 [Ui.DESIGN_WIDTH_DP]dp 기준). 반투명한 곳은 그만큼 옅다.
+     * 화면 끝에 닿은 그림은 끝의 모양이 밖으로 이어진 것으로 보고 사방으로 넓혀 그린다(옮긴 그림자가 화면 끝에서 끊기지 않게).
+     */
+    private fun drawShadow(canvas: Canvas, bmp: Bitmap, w: Int, h: Int, side: ArtShadow, strength: Int) {
+        val dp = min(w, h) / Ui.DESIGN_WIDTH_DP.toFloat()
+        val pad = ceil((SHADOW_X_DP + 2 * SHADOW_BLUR_DP) * dp).toInt()
         val s = max(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
-        val cw = (w / s).roundToInt().coerceAtMost(bmp.width)
-        val ch = (h / s).roundToInt().coerceAtMost(bmp.height)
-        val src = Rect((bmp.width - cw) / 2, (bmp.height - ch) / 2, (bmp.width + cw) / 2, (bmp.height + ch) / 2)
-        canvas.drawBitmap(bmp, src, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        val cover = Matrix().apply { setScale(s, s); postTranslate(pad + (w - bmp.width * s) / 2, pad + (h - bmp.height * s) / 2) }
+        val placed = Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, Bitmap.Config.ARGB_8888)
+        Canvas(placed).drawPaint(Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(cover) }
+        })
+        val at = IntArray(2)
+        val shadow = placed.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(SHADOW_BLUR_DP * dp, BlurMaskFilter.Blur.NORMAL) }, at)
+        placed.recycle()
+        val paint = Paint().apply { color = Color.BLACK; alpha = strength }
+        canvas.drawBitmap(shadow, at[0] - pad + side.dir * SHADOW_X_DP * dp, at[1] - pad + SHADOW_Y_DP * dp, paint)
+        shadow.recycle()
     }
+
+    /** [bmp] 를 w×h 에 채워(가운데 자르기) 그린다 */
+    private fun drawCover(canvas: Canvas, bmp: Bitmap, w: Int, h: Int) =
+        canvas.drawBitmap(bmp, Wallpaper.crop(bmp.width, bmp.height, w, h), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
 
     /**
      * [bmp] 를 고른 폴더에 `Readblio-20261201-213045.png` 로 저장하고 저장된 파일 이름을 돌려준다(뒤에서 부른다). 같은 이름이 있으면
@@ -145,6 +183,13 @@ object ScreenArt {
         return displayName(context, DocumentsContract.buildDocumentUriUsingTree(tree, id)) ?: id.substringAfter(':').ifEmpty { id }
     }
 
+    /** 그림자([drawShadow]): 옆·아래로 옮기는 거리, 흐리는 반지름, 진하기(0~255, 약 30%). 사용자가 보낸 참고 사진(컬러 기기)의 그림자를 재서 맞췄다 */
+    private const val SHADOW_X_DP = 9f
+    private const val SHADOW_Y_DP = 4f
+    private const val SHADOW_BLUR_DP = 4f
+    private const val SHADOW_ALPHA = 77
+    /** 흑백 테마의 진하기(약 45%): 흑백 전자잉크에서는 30% 가 옅어 보인다(페블, 2026-12-26 사용자 결정) */
+    private const val SHADOW_ALPHA_MONO = 115
     /** 가운데 80% 에서 가로·세로로 뽑는 점 수([blank]) */
     private const val SAMPLES = 24
     /** 막힌 캡처로 볼 만큼 어두운 색의 가장 밝은 값([blank]) */
