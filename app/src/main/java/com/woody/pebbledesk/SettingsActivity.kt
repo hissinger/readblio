@@ -611,8 +611,8 @@ class SettingsActivity : EinkActivity() {
     }
 
     /**
-     * 투명배경이미지 묶음([ScreenArt]): 단추 보이기, 투명 그림(고르기·바꾸기), 저장할 폴더, 아래에 설명.
-     * 단추는 셋을 다 고르고 켜야 뜬다(빠진 것이 있으면 `단추 보이기` 아래에 무엇이 빠졌는지). 안드로이드 10 까지는 설명만.
+     * 투명배경이미지 묶음([ScreenArt]): 단추 보이기, 투명 그림(고르기·바꾸기), 그림자, 저장할 폴더, 아래에 설명.
+     * 단추는 투명 그림·저장할 폴더를 고르고 자동 추가를 켜야 뜬다(빠진 것이 있으면 `단추 보이기` 아래에 무엇이 빠졌는지). 안드로이드 10 까지는 설명만.
      */
     private fun renderScreenArt() {
         section(getString(R.string.screen_art))
@@ -632,6 +632,12 @@ class SettingsActivity : EinkActivity() {
         }
         row(getString(R.string.screen_art_overlay), getString(if (hasOverlay) R.string.screen_art_change else R.string.screen_art_choose), on = hasOverlay, next = true) {
             pickArt()
+        }
+        val shadow = prefs.screenArtShadow
+        row(getString(R.string.screen_art_shadow), getString(shadow.label), on = shadow != ArtShadow.NONE, next = true) {
+            choose(getString(R.string.screen_art_shadow), ArtShadow.entries.map { getString(it.label) }, shadow.ordinal) {
+                prefs.screenArtShadow = ArtShadow.entries[it]; renderLockScreen()
+            }
         }
         row(getString(R.string.screen_art_folder), folder ?: getString(R.string.none), on = folder != null, next = true, last = true) { pickArtFolder() }
         hint(R.string.screen_art_hint)

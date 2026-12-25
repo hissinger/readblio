@@ -386,6 +386,9 @@
     <string name="screen_art">Transparent overlay</string>
     <string name="screen_art_button">Show button</string>
     <string name="screen_art_overlay">Transparent picture</string>
+    <string name="screen_art_shadow">Shadow</string>
+    <string name="screen_art_shadow_left">Bottom left</string>
+    <string name="screen_art_shadow_right">Bottom right</string>
     <string name="screen_art_folder">Save to folder</string>
     <string name="screen_art_choose">Choose</string>
     <string name="screen_art_change">Change</string>

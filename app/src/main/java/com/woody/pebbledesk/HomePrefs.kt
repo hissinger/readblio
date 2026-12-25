@@ -358,6 +358,11 @@ class HomePrefs(context: Context) {
         get() = sp.getBoolean("screen_art_button", false)
         set(v) = sp.edit().putBoolean("screen_art_button", v).apply()
 
+    /** 투명배경이미지의 투명 그림 아래에 넣는 그림자([ScreenArt.compose]). 처음은 없음. */
+    var screenArtShadow: ArtShadow
+        get() = ArtShadow.of(sp.getString("screen_art_shadow_side", null))
+        set(v) = sp.edit().putString("screen_art_shadow_side", v.key).apply()
+
     /** 투명배경이미지 그림을 저장할 폴더(사용자가 고른 문서 트리 주소, 고르지 않았으면 null) */
     var screenArtFolder: String?
         get() = sp.getString("screen_art_folder", null)
