@@ -1305,8 +1305,8 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
     var goals: (LocalDate) -> Int = { 30 }
 
     /** 위젯 제목(달력은 달 이름) */
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = titleColor(); typeface = Ui.bold; textSize = context.spf(13f) }
-    /** 독서 달력의 달 이름 */
+    private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = titleColor(); typeface = Ui.bold; textSize = context.spf(13f) }
+    /** 독서 달력의 달 이름 · 요일 */
     private val monthText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor(); typeface = Ui.regular; textSize = context.spf(11f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BLACK }
     private val flameRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1414,7 +1414,9 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val w = cw - 2 * px
         val s = summary
         // 달력은 제목 자리에 이달 이름(`12월`). 켬·끔·구분선은 다른 위젯과 같다
-        val name = if (kind.base == HomeWidget.CAL) monthName(LocalDate.now()) else context.getString(kind.label)
+        val full = if (kind.base == HomeWidget.CAL) monthName(LocalDate.now()) else context.getString(kind.label)
+        // 폭을 넘으면 끝을 `…` 로(좁은 위젯에서 `Reading calendar` 가 끝에서 잘렸다, 2026-12-26)
+        val name = TextUtils.ellipsize(full, label, maxOf(0f, w), TextUtils.TruncateAt.END).toString()
         // 낮으면 이름 한 줄만(통계 위젯에 값은 없다: 최근 7일은 이레만 보여 연속일을 넣지 않고 이번 주 위젯은 없앴다, 2026-12-17 사용자 결정)
         if (ch < context.dp(TWO_LINE_DP)) {
             if (style.titleOf(kind)) canvas.drawText(name, px, ch / 2f - (label.ascent() + label.descent()) / 2, label)
@@ -1484,7 +1486,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
 
     /**
      * 독서 잔디: 한 칸이 하루, 위젯에 드는 만큼 오늘까지의 날을 채운다. 한 열이 한 주([firstDay] 부터 위에서 아래로 7칸,
-     * 맨 오른쪽 열이 이번 주.). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
+     * 맨 오른쪽 열이 이번 주), 칸 왼쪽에 요일(월 · 수 · 금, 낮거나 좁은 위젯에서는 뺀다). 칸은 높이에 맞추고(가장 크게 [GRASS_CELL_MAX_DP]),
      * 열 수는 폭에 드는 만큼, 남는 폭은 정렬대로(처음은 양쪽에 나눈다). 앞으로 올 날과 기록이 시작되기 전 날은 테두리만.
      * 진하기는 그날 목표에 견준 읽은 시간(안 읽음 · 목표 절반 미만 · 목표 미만 · 목표 두 배 미만 · 그 이상, 목표가 없으면 30분 기준).
      */
@@ -1503,10 +1505,15 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         if (cell < minCell) { monthRow = 0f; cell = fit() }
         if (cell < minCell) { cell = h / (7 + 6 * GRASS_TIGHT_GAP); gap = cell * GRASS_TIGHT_GAP }
         if (cell < minCell) return
-        val cols = ((w + gap) / (cell + gap)).toInt()
+        // 칸 왼쪽에 요일(월 · 수 · 금, 2026-12-26 사용자 결정). 글자가 두 줄 높이에 들지 않거나(낮은 위젯) 폭을 [GRASS_WEEK_MAX_OF_W] 넘게 먹으면(좁은 위젯) 뺀다
+        val weekNames = GRASS_WEEK_DAYS.map { it to it.getDisplayName(TextStyle.SHORT, locale) }
+        val weekW = (weekNames.maxOf { monthText.measureText(it.second) } + context.dpf(GRASS_WEEK_GAP_DP))
+            .takeIf { it <= w * GRASS_WEEK_MAX_OF_W && monthText.descent() - monthText.ascent() <= 2 * (cell + gap) } ?: 0f
+        val cols = ((w - weekW + gap) / (cell + gap)).toInt()
         if (cols < 1) return
-        // 칸 묶음이 남긴 폭은 정렬대로(처음은 양쪽에 나눈다)
-        val left = WidgetStyle.startX(style.alignOf(kind), cols * cell + (cols - 1) * gap, gridLeft, gridLeft + w)
+        // 요일과 칸 묶음이 남긴 폭은 정렬대로(처음은 양쪽에 나눈다)
+        val weekLeft = WidgetStyle.startX(style.alignOf(kind), weekW + cols * cell + (cols - 1) * gap, gridLeft, gridLeft + w)
+        val left = weekLeft + weekW
         // 맨 왼쪽 위 칸의 날
         val first = today.minusDays(((today.dayOfWeek.value - firstDay.value + 7) % 7).toLong()).minusWeeks((cols - 1).toLong())
         val history = s?.history ?: emptyList()
@@ -1514,7 +1521,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         // 칸은 달 이름 줄 아래부터, 남는 높이는 아래로
         // 달 이름 줄과 칸 묶음은 위에 붙이고 남는 높이는 아래로(위젯마다 선 아래 간격이 같게, 2026-12-18 사용자 결정)
         val gridY = gridTop + monthRow
-        val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+        val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMM", locale)
         var labelEnd = Float.NEGATIVE_INFINITY
         // 달 이름 글자의 잉크 윗변이 칸 위([gridTop])에 오게: 열두 달 이름 중 가장 높은 글자 기준(선 아래 간격을 위젯마다 같게)
         val monthInk = if (monthRow > 0f) inkTop(monthText, (1..12).map { today.withMonth(it).format(monthFmt) }) else 0f
@@ -1527,6 +1534,10 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
             if (x < labelEnd) continue
             canvas.drawText(label, x, gridTop + monthInk, monthText)
             labelEnd = x + monthText.measureText(label) + context.dpf(6)
+        }
+        if (weekW > 0f) for ((d, name) in weekNames) {
+            val mid = gridY + (d.value - firstDay.value + 7) % 7 * (cell + gap) + cell / 2
+            canvas.drawText(name, weekLeft, mid - (monthText.ascent() + monthText.descent()) / 2, monthText)
         }
         for (c in 0 until cols) for (r in 0 until 7) {
             val day = first.plusDays(c * 7L + r)
@@ -1632,6 +1643,10 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         private const val GRASS_CELL_MIN_DP = 3f
         private const val GRASS_TIGHT_GAP = 0.25f
         private const val GRASS_BOTTOM_DP = 6f
+        /** 독서 달력 칸 왼쪽의 요일(한 줄 걸러), 글자와 칸 사이(dp), 위젯 폭에서 요일이 차지할 수 있는 가장 큰 몫 */
+        private val GRASS_WEEK_DAYS = listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        private const val GRASS_WEEK_GAP_DP = 6f
+        private const val GRASS_WEEK_MAX_OF_W = 0.2f
         /** 독서 달력 칸 색(안 읽음 · 목표 절반 미만 · 목표 미만 · 두 배 미만 · 그 이상): 흑백은 회색 단계, 컬러 테마는 GitHub 잔디 같은 초록(2026-12-17 사용자 결정) */
         private val GRASS_GRAY = intArrayOf(0xFFEDEDED.toInt(), 0xFFC4C4C4.toInt(), 0xFF8C8C8C.toInt(), 0xFF4A4A4A.toInt(), 0xFF000000.toInt())
         private val GRASS_GREEN = intArrayOf(0xFFEBEDF0.toInt(), 0xFF9BE9A8.toInt(), 0xFF40C463.toInt(), 0xFF30A14E.toInt(), 0xFF216E39.toInt())
