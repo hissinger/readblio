@@ -1,0 +1,171 @@
+package com.woody.pebbledesk
+
+import com.woody.pebbledesk.Db.tx
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+/** 책장 위젯: 꽂을 책([Bookcase.books])·칸 나누기([Bookcase.rows])·쪽([BookcaseWidget])·저장 글자 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BookcaseTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @After fun tearDown() {
+        Categories.clearCache()
+        BookShelf.clearCaches()
+        ReadingLog.clearCache()
+        Db.closeForTest()
+        Storage.of(app).getDatabasePath("pebble.db").parentFile?.deleteRecursively()
+    }
+
+    private fun slot(w: Int = 10, cover: Int = 0, halves: Int = 0) = Bookcase.Slot(w, cover, halves)
+
+    @Test fun `폭에 드는 만큼 순서대로 꽂고 넘치면 다음 칸`() {
+        // 10 + 2 + 10 + 2 + 10 = 34
+        assertEquals(listOf(0..2, 3..4), Bookcase.rows(List(5) { slot() }, 34, 2).map { it.books })
+        assertEquals(listOf(0..1, 2..3, 4..4), Bookcase.rows(List(5) { slot() }, 33, 2).map { it.books })
+        // 칸보다 넓은 책도 한 칸에 하나는 꽂는다
+        assertEquals(listOf(0..0, 1..1), Bookcase.rows(List(2) { slot(50) }, 34, 2).map { it.books })
+        assertTrue(Bookcase.rows(emptyList(), 34, 2).isEmpty())
+    }
+
+    @Test fun `정면 표지는 칸마다 한 권, 별점이 가장 높은 책, 같으면 앞의 책`() {
+        val s = listOf(slot(cover = 30, halves = 8), slot(cover = 30, halves = 10), slot(cover = 30, halves = 10), slot(cover = 30, halves = 10))
+        val r = Bookcase.rows(s, 80, 0)
+        assertEquals(1, r[0].front)
+        // 모두 별점이 같아도 한 권만
+        val same = Bookcase.rows(List(20) { slot(cover = 30, halves = 10) }, 100, 0)
+        assertTrue(same.all { row -> row.front == row.books.first })
+        // 표지 그림이 없는 책은 세우지 않는다
+        assertEquals(-1, Bookcase.rows(List(3) { slot(halves = 10) }, 80, 0)[0].front)
+    }
+
+    @Test fun `세우면 그 책이 밀려나는 칸 끝의 책은 세우지 않는다`() {
+        val s = List(4) { i -> slot(cover = 30, halves = if (i == 3) 10 else 0) }
+        val r = Bookcase.rows(s, 40, 0)
+        assertEquals(0, r[0].front)
+        // 빠지거나 두 번 꽂히는 책이 없다
+        assertEquals(listOf(0, 1, 2, 3), r.flatMap { it.books })
+        assertTrue(r.all { it.front < 0 || it.front in it.books })
+    }
+
+    @Test fun `책 높이가 최소를 넘을 때만 칸을 더한다`() {
+        assertEquals(1, Bookcase.shelves(100, 150, 20))
+        assertEquals(1, Bookcase.shelves(339, 150, 20))
+        assertEquals(2, Bookcase.shelves(340, 150, 20))
+    }
+
+    @Test fun `책 높이는 그림의 실제 비율, 줄여 올라온 그림은 흔한 책 높이로`() {
+        assertEquals(1f, Bookcase.heightRatio(429), 0.001f)
+        // 큰글자책도 칸을 넘지 않는다
+        assertEquals(1f, Bookcase.heightRatio(557), 0.001f)
+        // 작은 판형(182mm)은 작은 그대로
+        assertEquals(347 / 429f, Bookcase.heightRatio(347), 0.001f)
+        // 팩트풀니스(209mm 인데 258px) · 소년이 온다(210mm 인데 277px)
+        assertEquals(400 / 429f, Bookcase.heightRatio(258), 0.001f)
+        assertEquals(400 / 429f, Bookcase.heightRatio(277), 0.001f)
+        // 실제 높이를 알면 그림과 상관없이 그 높이
+        assertEquals(188 / 225f, Bookcase.heightRatio(258, 188), 0.001f)
+        assertEquals(1f, Bookcase.heightRatio(258, 292), 0.001f)
+    }
+
+    @Test fun `그린 책등의 색은 표지에서 가장 넓은 색, 글자는 대비가 큰 쪽`() {
+        val white = 0xFFFAFAFA.toInt(); val red = 0xFFD02020.toInt(); val navy = 0xFF203A70.toInt()
+        // 흰 표지의 빨간 제목은 책등을 빨갛게 하지 않는다
+        assertEquals(white, Bookcase.coverColor(IntArray(100) { if (it < 12) red else white }))
+        assertEquals(navy, Bookcase.coverColor(IntArray(100) { if (it < 40) white else navy }))
+        assertEquals(android.graphics.Color.WHITE, Bookcase.inkOn(navy))
+        assertEquals(0xFF141414.toInt(), Bookcase.inkOn(white))
+        // 중간 회색에서도 4.0 : 1 을 넘는다
+        for (v in 0..255) {
+            val bg = android.graphics.Color.rgb(v, v, v)
+            val a = android.graphics.Color.luminance(bg) + 0.05f
+            val b = android.graphics.Color.luminance(Bookcase.inkOn(bg)) + 0.05f
+            assertTrue("$v", maxOf(a, b) / minOf(a, b) > 4f)
+        }
+    }
+
+    @Test fun `그린 책등의 두께는 쪽수로`() {
+        assertEquals(25.2f, Bookcase.thicknessMm(484), 0.1f)
+        assertTrue(Bookcase.thicknessMm(200) < Bookcase.thicknessMm(600))
+        assertEquals(60f, Bookcase.thicknessMm(5000), 0f)
+    }
+
+    @Test fun `로마자 제목은 둥근 따옴표·줄표가 있어도 눕히고, 두 칸짜리 글자는 쪼개지 않는다`() {
+        for (t in listOf("Can’t Hurt Me", "Dune — Part One…", "Émile", "Read 📚")) assertFalse(t, Bookcase.stacks(t))
+        for (t in listOf("모순", "SQL 첫걸음", "三体", "ノルウェイの森", "𠮷野家")) assertTrue(t, Bookcase.stacks(t))
+        assertEquals(listOf("책", " ", "📚", "𠮷"), Bookcase.letters("책 📚𠮷"))
+    }
+
+    private fun finish(title: String, day: LocalDate, at: Long, halves: Int = 0): String {
+        val b = BookShelf.add(app, title, "저자")
+        Db.get(app).tx {
+            insertOrThrow("finish", null, Db.values("book_id" to b.id, "day" to day.toEpochDay(), "at" to at, "stars" to halves, "uid" to "u$title$at"))
+        }
+        BookShelf.clearCaches()
+        return b.id
+    }
+
+    @Test fun `최근 완독부터, 올해만·카테고리로 거르고 읽는 중인 책은 뺀다`() {
+        val today = LocalDate.now()
+        val old = finish("지난해", today.minusYears(1), 5)
+        finish("먼저", today, 1)
+        finish("나중", today, 2, halves = 9)
+        BookShelf.add(app, "읽는 중", "저자")
+        fun titles(year: Boolean, filter: StatsFilter = StatsFilter.of(app)) = Bookcase.books(app, filter, year).map { it.book.title }
+        assertEquals(listOf("나중", "먼저", "지난해"), titles(false))
+        assertEquals(listOf("나중", "먼저"), titles(true))
+        val cat = Categories.add(app, "소설")!!
+        Categories.assign(app, old, setOf(cat.id))
+        assertEquals(listOf("지난해"), titles(false, StatsFilter.of(app, setOf(cat.id))))
+        assertEquals(listOf("나중", "먼저"), titles(false, StatsFilter.of(app, setOf(Categories.NONE))))
+        assertEquals(9, Bookcase.books(app, StatsFilter.of(app), true)[0].halves)
+        // 다시 읽어 완독하면 맨 앞, 한 번만
+        Db.get(app).tx { insertOrThrow("finish", null, Db.values("book_id" to old, "day" to today.toEpochDay(), "at" to 3L, "uid" to "again")) }
+        BookShelf.clearCaches()
+        assertEquals(listOf("지난해", "나중", "먼저"), titles(true))
+    }
+
+    @Test fun `기간과 카테고리를 저장한다`() {
+        val m = mapOf("bookcase" to WidgetStyle(caseYear = true, caseCats = setOf(3, Categories.NONE)), "bookcase2" to WidgetStyle(caseCats = setOf(12), caseDepth = false))
+        assertEquals("bookcase:zy,zm-1.3;bookcase2:zx,zm12", WidgetStyles.format(m))
+        assertEquals(m, WidgetStyles.parse(WidgetStyles.format(m)))
+    }
+
+    private fun widget(n: Int, wDp: Int, hDp: Int) = BookcaseWidget(app, HomeWidget.BOOKCASE, WidgetStyle(), false).apply {
+        books = List(n) { CaseBook(ShelfBook("$it", "책 제목 $it", "저자", null, 0), 0, false, null) }
+        val w = context.dp(wDp)
+        val h = context.dp(hDp)
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
+        draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+    }
+
+    @Test fun `책이 많으면 쪽으로 나누고 끝에서 멈춘다, 작은 칸에서도 그린다`() {
+        val v = widget(60, 532, 200)
+        assertTrue(v.pageCount > 1)
+        v.prev()
+        assertEquals(0, v.page)
+        repeat(100) { v.next() }
+        assertEquals(v.pageCount - 1, v.page)
+        // 모든 책이 어느 쪽엔가 있다
+        assertTrue(v.shownFirst().first.isNotEmpty())
+        assertEquals(60, v.shownFirst().let { it.first.size + it.second.size })
+        assertEquals(1, widget(3, 532, 200).pageCount)
+        for ((w, h) in listOf(40 to 40, 60 to 400, 532 to 60, 532 to 700)) widget(30, w, h)
+        widget(0, 300, 200)
+    }
+}

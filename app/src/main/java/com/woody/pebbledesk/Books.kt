@@ -97,10 +97,10 @@ object BookSearch {
     @Throws(IOException::class)
     private fun yes24(query: String): List<BookResult> {
         val url = "https://www.yes24.com/Product/Search?domain=ALL&query=" + URLEncoder.encode(query, "UTF-8")
-        val html = String(get(url, readTimeout = 15_000) { conn ->
+        val html = String(get(url, readTimeout = 15_000, verify = { conn ->
             // 검색 페이지가 아닌 곳(메인)으로 넘겨졌으면 결과가 아니다.
             if (!conn.url.toString().contains("/Search", ignoreCase = true)) throw IOException("redirected")
-        }, Charsets.UTF_8)
+        }), Charsets.UTF_8)
         return html.split("class=\"itemUnit\"").drop(1).mapNotNull { item ->
             val type = TYPE.find(item)?.groupValues?.get(1)?.let(::plain)
             if (type != null && type in EXCLUDED_TYPES) return@mapNotNull null
@@ -181,18 +181,43 @@ object BookSearch {
     fun download(url: String): ByteArray =
         get(url, readTimeout = 20_000, referer = "https://www.yes24.com/".takeIf { URL(url).host.endsWith("yes24.com") })
 
-    /** [url] 을 받아 온다(200 이 아니거나 [verify] 가 던지면 IOException). */
+    /** 그 주소에 아무것도 없다(404) */
+    class NotFound : IOException("HTTP 404")
+
+    /** [url] 을 앞에서부터 [enough](그때까지 받은 것) 가 참이 될 때까지만 받는다(큰 쪽에서 앞쪽 값 하나만 읽을 때, [Spines]) */
     @Throws(IOException::class)
-    private fun get(url: String, readTimeout: Int, referer: String? = null, verify: (HttpURLConnection) -> Unit = {}): ByteArray {
+    internal fun downloadUntil(url: String, enough: (ByteArray) -> Boolean): ByteArray = get(url, readTimeout = 20_000) { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(32 * 1024)
+        var checked = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            // 조금씩 들어올 때마다 다시 훑지 않게 버퍼만큼 모일 때마다 본다
+            if (out.size() - checked < buf.size) continue
+            checked = out.size()
+            if (enough(out.toByteArray())) break
+        }
+        out.toByteArray()
+    }
+
+    /** [url] 을 받아 온다(200 이 아니거나 [verify] 가 던지면 IOException, 404 는 [NotFound]). */
+    @Throws(IOException::class)
+    private fun get(
+        url: String, readTimeout: Int, referer: String? = null, verify: (HttpURLConnection) -> Unit = {},
+        read: (java.io.InputStream) -> ByteArray = { it.readBytes() },
+    ): ByteArray {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = readTimeout
         conn.setRequestProperty("User-Agent", USER_AGENT)
         referer?.let { conn.setRequestProperty("Referer", it) }
         try {
+            if (conn.responseCode == HttpURLConnection.HTTP_NOT_FOUND) throw NotFound()
             if (conn.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${conn.responseCode}")
             verify(conn)
-            return conn.inputStream.use { it.readBytes() }
+            return conn.inputStream.use(read)
         } finally {
             conn.disconnect()
         }
@@ -963,8 +988,15 @@ object BookShelf {
 
     fun hasCover(context: Context, id: String) = coverFile(context, id).length() > 0
 
+    /** 표지 그림의 가로·세로(없거나 읽지 못하면 null) */
+    fun coverSize(context: Context, id: String): Pair<Int, Int>? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(coverFile(context, id).path, o)
+        return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
+    }
+
     /**
-     * 기기 밖으로 보내는 그림(월간 결산 [RecapImage])에 넣는 표지: 원본을 폭 [widthPx] 로 줄인 것. 화면 대비 보정·완독 띠 없이, [gray] 면 흑백.
+     * 기기 밖으로 보내는 그림(월간 결산 [RecapImage])과 책장 위젯([BookcaseWidget])에 넣는 표지: 원본을 폭 [widthPx] 로 줄인 것. 화면 대비 보정·완독 띠 없이, [gray] 면 흑백.
      * 표지 그림이 없으면(책 파일에서 꺼낼 수 있으면 꺼내 보고) null.
      */
     fun shareCover(context: Context, book: ShelfBook, widthPx: Int, gray: Boolean): Bitmap? {

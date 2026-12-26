@@ -112,7 +112,14 @@ enum class HomeWidget(val key: String, val label: Int) {
     STATUS3("status3", R.string.widget_status_name),
     STATUS4("status4", R.string.widget_status_name),
     STATUS5("status5", R.string.widget_status_name),
-    STATUS6("status6", R.string.widget_status_name);
+    STATUS6("status6", R.string.widget_status_name),
+    /** 완독한 책을 꽂은 책장([BookcaseWidget], 기간·카테고리는 위젯마다 [WidgetStyle.caseYear]·[WidgetStyle.caseCats]. 2026-12-27 사용자 결정) */
+    BOOKCASE("bookcase", R.string.widget_bookcase),
+    BOOKCASE2("bookcase2", R.string.widget_bookcase),
+    BOOKCASE3("bookcase3", R.string.widget_bookcase),
+    BOOKCASE4("bookcase4", R.string.widget_bookcase),
+    BOOKCASE5("bookcase5", R.string.widget_bookcase),
+    BOOKCASE6("bookcase6", R.string.widget_bookcase);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -136,6 +143,7 @@ enum class HomeWidget(val key: String, val label: Int) {
             CAL to listOf(CAL, CAL2, CAL3, CAL4, CAL5, CAL6),
             QUOTE to listOf(QUOTE, QUOTE2, QUOTE3, QUOTE4, QUOTE5, QUOTE6),
             NUM to listOf(NUM, NUM2, NUM3, NUM4, NUM5, NUM6),
+            BOOKCASE to listOf(BOOKCASE, BOOKCASE2, BOOKCASE3, BOOKCASE4, BOOKCASE5, BOOKCASE6),
         )
         private val BASE: Map<HomeWidget, HomeWidget> = COPIES.flatMap { (k, l) -> l.map { it to k } }.toMap()
     }
@@ -160,10 +168,10 @@ enum class HomeWidget(val key: String, val label: Int) {
     }
 
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
-    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL }
+    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL || it == BOOKCASE }
 
-    /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정) */
-    val lineByDefault: Boolean get() = hasTitle
+    /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정). 책장은 선반이 선이라 빼고(2026-12-27 시안) */
+    val lineByDefault: Boolean get() = hasTitle && base != BOOKCASE
 
     /** 처음에 제목을 보이는 위젯: 제목이 있는 위젯과 숫자 통계(그 `이름` 이 제목 값을 쓴다) */
     val titleByDefault: Boolean get() = hasTitle || base == NUM
@@ -636,6 +644,10 @@ data class WidgetStyle(
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
+    /** 책장 위젯에 꽂을 책: 올해 완독한 책만([caseYear], 아니면 전체)과 고른 카테고리([caseCats], 비면 `전체` = 통계에서 뺀 카테고리만 빼고. [StatsFilter]) */
+    val caseYear: Boolean = false, val caseCats: Set<Long> = emptySet(),
+    /** 책장 위젯의 입체 효과(둥근 명암·그림자). 끄면 바깥선만 있는 납작한 책 */
+    val caseDepth: Boolean = true,
 ) {
     /** [kind] 위젯의 제목을 보이는지(정하지 않았으면 그 위젯의 처음 값) */
     fun titleOf(kind: HomeWidget) = title ?: kind.titleByDefault
@@ -783,6 +795,10 @@ object WidgetStyles {
                 t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
                 // 내용 색: zk RRGGBB
                 t.startsWith("zk") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(ink = it) }
+                // 책장: zx 입체 효과 끔 · zy 올해 완독한 책만 · zm 카테고리 id 들(`.` 로 잇는다)
+                t == "zx" -> st = st.copy(caseDepth = false)
+                t == "zy" -> st = st.copy(caseYear = true)
+                t.startsWith("zm") -> st = st.copy(caseCats = t.drop(2).split('.').mapNotNull { it.toLongOrNull() }.toSet())
                 // 숫자 통계: e 통계 순번
                 t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
                 t == "i" -> st = st.copy(image = true)
@@ -842,6 +858,7 @@ object WidgetStyles {
             "e${st.stat}".takeIf { st.stat != 0 },
             st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
             st.ink?.let { "zk" + WidgetStyle.hex(it) },
+            "zx".takeIf { !st.caseDepth }, "zy".takeIf { st.caseYear }, st.caseCats.takeIf { it.isNotEmpty() }?.let { "zm" + it.sorted().joinToString(".") },
         ).joinToString(",")
     }
 }
@@ -2135,6 +2152,18 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                 clock.textSize = h * 0.5f
                 canvas.drawText("42", l + w / 2 + clock.measureText("42") / 2, t + h * 0.6f, clock)
                 bar(l + w * 0.3f, t + h * 0.78f, w * 0.4f, h * 0.1f, pale)
+            }
+            HomeWidget.BOOKCASE -> {
+                // 선반 위 책등 다섯(하나는 회색, 맨 끝은 낮게)
+                val bw = w * 0.13f
+                val floor = t + h * 0.88f
+                var x = l + w * 0.1f
+                for ((i, tall) in floatArrayOf(0.86f, 0.74f, 0.8f, 0.86f, 0.62f).withIndex()) {
+                    val b = RectF(x, floor - h * tall, x + bw, floor)
+                    if (i == 1 || i == 3) canvas.drawRect(b, fill) else canvas.drawRect(b, line)
+                    x += bw + w * 0.035f
+                }
+                canvas.drawRect(l, floor, l + w, floor + context.dpf(2.5f), fill)
             }
             HomeWidget.QUOTE -> {
                 // 큰 따옴표와 가운데 맞춘 글 두 줄

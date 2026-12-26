@@ -192,10 +192,18 @@ fun Context.showStatsFilter(
         sheet.show()
         return
     }
+    categoryRows(sheet, f, picked, catHeading, ::value)
+    sheet.footer(getString(R.string.category_manage)) { startActivity(CategoriesActivity.intent(this)) }
+        .done(getString(R.string.filter_done)) { onApply(f.with(picked).picked, done) }
+        .show()
+}
+
+/** 카테고리를 여러 개 고르는 줄들(보기 메뉴 [showStatsFilter]·책장 위젯): `전체`, 카테고리마다, `분류 없음`. 고른 것은 [picked] 에, 줄마다 오른쪽 값은 [value] */
+fun Context.categoryRows(sheet: Sheet, f: StatsFilter, picked: MutableSet<Long>, heading: String? = null, value: (StatsFilter) -> () -> String) {
     val excluded = f.categories.filter { it.excluded }.map { it.name }
     sheet.check(
         getString(R.string.filter_all), sub = excluded.takeIf { it.isNotEmpty() }?.let { getString(R.string.filter_all_but, it.joinToString("·")) },
-        rightNow = value(f.with(emptySet())), on = { picked.isEmpty() }, heading = catHeading,
+        rightNow = value(f.with(emptySet())), on = { picked.isEmpty() }, heading = heading,
     ) { if (picked.isEmpty()) picked += f.selectable else picked.clear() }
     val options = f.categories.map { Triple(it.id, it.name, it.excluded) } + Triple(Categories.NONE, getString(R.string.category_uncategorized), false)
     options.forEach { (id, name, out) ->
@@ -203,9 +211,6 @@ fun Context.showStatsFilter(
             if (!picked.remove(id)) picked += id
         }
     }
-    sheet.footer(getString(R.string.category_manage)) { startActivity(CategoriesActivity.intent(this)) }
-        .done(getString(R.string.filter_done)) { onApply(f.with(picked).picked, done) }
-        .show()
 }
 
 /**
