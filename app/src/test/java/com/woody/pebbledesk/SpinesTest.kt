@@ -95,6 +95,20 @@ class SpinesTest {
         assertEquals("모순", Spines.query("모순", ""))
     }
 
+    /** [done] 이 될 때까지 화면 스레드의 일을 처리한다(5초까지) */
+    private fun waitFor(done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!done() && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+    }
+
+    /** 받기를 끝까지 마치고 되돌린다(받는 중으로 남으면 다음 시험의 받기가 시작하지 않는다) */
+    private fun finishFetch(real: (android.content.Context, ShelfBook, Boolean) -> Boolean) {
+        Spines.stop()
+        waitFor { !Spines.running }
+        Spines.fetchBook = real
+        assertFalse(Spines.running)
+    }
+
     @Test fun `받는 사이 홈이 새로 만들어지면 새 홈에 알리고, 그때 온 요청도 이어서 받는다`() {
         val real = Spines.fetchBook
         val entered = java.util.concurrent.CountDownLatch(1)
@@ -111,15 +125,34 @@ class SpinesTest {
             Spines.stop()
             Spines.fetch(app, true, listOf(ShelfBook("2", "둘", "", null, 0)), emptyList()) { new++ }
             go.countDown()
-            val until = System.currentTimeMillis() + 5_000
-            while (new < 2 && System.currentTimeMillis() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+            waitFor { new >= 2 }
             assertEquals(listOf("하나", "둘"), asked.toList())
             assertEquals(0, old)
             assertEquals(2, new)
         } finally {
             go.countDown()
-            Spines.stop()
-            Spines.fetchBook = real
+            finishFetch(real)
+        }
+    }
+
+    @Test fun `시간 초과는 한 번만 다시 받고, 또 나면 멈춘다`() {
+        val real = Spines.fetchBook
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        // 둘은 한 번, 넷은 늘 시간 초과
+        Spines.fetchBook = { _, b, _ ->
+            asked += b.title
+            if (b.title == "넷" || b.title == "둘" && asked.count { it == "둘" } == 1) throw java.net.SocketTimeoutException()
+            true
+        }
+        try {
+            var drawn = 0
+            val books = listOf("하나", "둘", "셋", "넷", "다섯").map { ShelfBook(it, it, "", null, 0) }
+            Spines.fetch(org.robolectric.RuntimeEnvironment.getApplication(), true, books, emptyList()) { drawn++ }
+            waitFor { !Spines.running }
+            assertEquals(listOf("하나", "둘", "둘", "셋", "넷", "넷"), asked.toList())
+            assertEquals(1, drawn)
+        } finally {
+            finishFetch(real)
         }
     }
 
