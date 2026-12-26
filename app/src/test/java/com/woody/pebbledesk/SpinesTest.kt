@@ -3,62 +3,72 @@ package com.woody.pebbledesk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 알라딘 검색 결과에서 책등 고르기([Spines]) */
+/** 책장 위젯의 책등·책 크기 찾기([Spines]) */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SpinesTest {
-    private fun box(title: String, author: String, spine: String?) = """<div class="ss_book_box" itemId="1"><div class="flipcover_in">
-        ${spine?.let { """<img src="https://image.aladin.co.kr/product/1/2/SpineShelf/$it" class="left_cover">""" }.orEmpty()}
-        <img src="https://image.aladin.co.kr/product/1/2/cover200/k1_2.jpg" class="front_cover"></div>
-        <li><span class="tit_category">[국내도서]</span>&nbsp;<a href="https://www.aladin.co.kr/shop/wproduct.aspx?ItemId=1" class="bo3">$title</a> <a href="x" class="ss_f_g2">총서</a></li>
-        <li><a href="/Search/wSearchResult.aspx?AuthorSearch=x@1&BranchType=1">$author</a> (지은이)</li></div>"""
+    private fun found(title: String, authors: String, item: String) = Spines.Found(title, authors.split(", "), item)
 
-    private fun pick(title: String, author: String, vararg boxes: String) =
-        Spines.find(Spines.parse("<html>" + boxes.joinToString("")), title, author)?.spine?.substringAfterLast('/')
+    private fun pick(title: String, author: String, vararg results: Spines.Found) = Spines.matches(results.toList(), title, author).map { it.item }
 
-    @Test fun `제목·저자·책등을 읽는다`() {
-        val r = Spines.parse("<html>" + box("A &amp; B <b>이야기</b>", "김호연", "S1_d.jpg") + box("책등 없음", "한강", null))
-        assertEquals("A & B 이야기", r[0].title)
-        assertEquals(listOf("김호연"), r[0].authors)
-        assertEquals("https://image.aladin.co.kr/product/1/2/SpineShelf/S1_d.jpg", r[0].spine)
-        assertEquals("1", r[0].item)
-        assertNull(r[1].spine)
-        assertTrue(Spines.parse("<html>결과 없음").isEmpty())
+    @Test fun `보통 판을 특별판보다 먼저, 세트·다른 권·다른 책은 빼고`() {
+        assertEquals(listOf("plain", "big"), pick("불편한 편의점", "김호연",
+            found("불편한 편의점 (큰글자도서)", "김호연", "big"), found("불편한 편의점 세트", "김호연", "set"),
+            found("불편한 편의점 2", "김호연", "two"), found("불편한 편의점", "김호연", "plain")))
+        assertTrue(pick("불편한 편의점", "김호연", found("불편한 편의점 2", "김호연", "two")).isEmpty())
     }
 
-    @Test fun `특별판보다 보통 판, 세트·다른 권·다른 책은 빼고`() {
-        assertEquals("plain.jpg", pick("불편한 편의점", "김호연",
-            box("불편한 편의점 (벚꽃 에디션)", "김호연", "cherry.jpg"), box("[세트] 불편한 편의점", "김호연", "set.jpg"),
-            box("불편한 편의점 2", "김호연", "two.jpg"), box("불편한 편의점", "김호연", "plain.jpg")))
-        // 보통 판이 없으면 특별판이라도
-        assertEquals("cherry.jpg", pick("불편한 편의점", "김호연", box("불편한 편의점 2", "김호연", "two.jpg"), box("불편한 편의점 (벚꽃 에디션)", "김호연", "cherry.jpg")))
-        assertNull(pick("불편한 편의점", "김호연", box("불편한 편의점 2", "김호연", "two.jpg")))
+    @Test fun `합본·세트는 빼고, 권 번호 없는 책은 보통 판이 없으면 첫 권`() {
+        val dream = arrayOf(found("달러구트 꿈 백화점 0", "이미예", "zero"), found("달러구트 꿈 백화점 2", "이미예", "two"),
+            found("달러구트 꿈 백화점 (200만 부 기념 합본호 : 아메리칸드림 에디션)", "이미예", "both"),
+            found("달러구트 꿈 백화점 (큰글자도서)", "이미예", "big"), found("달러구트 꿈 백화점 1", "이미예", "one"))
+        assertEquals(listOf("one", "big"), pick("달러구트 꿈 백화점 : 잠들어야만 입장 가능합니다", "이미예", *dream))
+        assertEquals(listOf("two"), pick("달러구트 꿈 백화점 2", "이미예", *dream))
+        // 맞는 보통 판이 있으면 첫 권은 뺀다(저자를 몰라도), 다른 저자의 보통 판은 상관없다
+        assertEquals(listOf("plain"), pick("모순", "양귀자", found("모순 1", "양귀자", "one"), found("모순", "양귀자", "plain")))
+        assertEquals(listOf("plain"), pick("모순", "", found("모순 1", "다른이", "one"), found("모순", "양귀자", "plain")))
+        assertEquals(listOf("one"), pick("모순", "양귀자", found("모순 1", "양귀자", "one"), found("모순", "다른이", "plain")))
+        // 숫자로 끝나는 제목에는 1 을 붙이지 않는다
+        assertTrue(pick("불편한 편의점 2", "김호연", found("불편한 편의점 21", "김호연", "x")).isEmpty())
+        // 합본을 읽었으면 합본
+        assertEquals(listOf("both"), pick("달러구트 꿈 백화점 합본", "이미예", found("달러구트 꿈 백화점 합본", "이미예", "both")))
     }
 
     @Test fun `저자가 다르면 쓰지 않는다, 저자를 모르면 한 저자뿐일 때만`() {
-        assertNull(pick("모순", "양귀자", box("모순", "다른이", "x.jpg")))
-        assertEquals("x.jpg", pick("코스모스", "칼 세이건 지음, 홍승수 옮김", box("코스모스", "칼 세이건", "x.jpg")))
-        assertEquals("x.jpg", pick("모순", "", box("모순", "양귀자", "x.jpg")))
-        assertNull(pick("모순", "", box("모순", "양귀자", "x.jpg"), box("모순", "다른이", "y.jpg")))
+        assertTrue(pick("모순", "양귀자", found("모순", "다른이", "x")).isEmpty())
+        assertEquals(listOf("x"), pick("코스모스", "칼 세이건 지음, 홍승수 옮김", found("코스모스", "칼 세이건, 홍승수", "x")))
+        assertEquals(listOf("x"), pick("모순", "", found("모순", "양귀자", "x")))
+        assertTrue(pick("모순", "", found("모순", "양귀자", "x"), found("모순", "다른이", "y")).isEmpty())
     }
 
-    @Test fun `상품 정보에서 책 높이를 읽는다`() {
-        fun page(info: String) = """<img src="//image/210x270.jpg"><div class="conts_info_list1"><ul><li>양장본</li><li>312쪽</li>$info<li>437g</li></ul></div><img src="640x430.jpg">"""
-        assertEquals(209, Spines.parseHeight(page("<li>135*209mm</li>")))
-        assertEquals(312, Spines.parsePages(page("<li>135*209mm</li>")))
-        assertEquals(0, Spines.parsePages("<html>100쪽"))
-        assertEquals(188, Spines.parseHeight(page("<li>128*188mm (B6)</li>")))
-        assertEquals(225, Spines.parseHeight(page("<li>152 x 225 x 30 mm</li>")))
-        // 크기가 없으면 광고 그림의 크기를 읽지 않는다
-        assertEquals(0, Spines.parseHeight(page("")))
-        assertEquals(0, Spines.parseHeight("<html>로그인 210x270mm"))
+    @Test fun `상품 정보에서 책 크기와 쪽수를 읽는다`() {
+        fun info(v: String) = Spines.parseInfo("""<img src="//image/210*270mm.jpg"><tr><th class="txt" scope="row">쪽수, 무게, 크기</th>
+            <td class="txt lastCol">$v</td></tr><li>640*430mm</li>""").toString()
+        assertEquals("209 484 30", info("484쪽 | 686g | 135*209*30mm"))
+        assertEquals("224 216 0", info("216쪽 | 301g | 153*224mm"))
+        assertEquals("210 0 0", info("148*210*0mm"))
+        assertEquals("0 312 0", info("312쪽 | 크기확인중"))
+        assertEquals("224 2382 62", info("2,382쪽 | 3,404g | 152*224*62mm"))
+        // 아직 모르는 책은 적지 않는다(30일 뒤 다시)
+        assertFalse(Spines.parseInfo("<th>쪽수, 무게, 크기</th><td>쪽수확인중 | 크기확인중</td>").known)
+        // 그 줄이 없으면 다른 자리의 숫자를 읽지 않는다
+        assertFalse(Spines.parseInfo("<html>로그인 100쪽 210*270mm").known)
+    }
+
+    @Test fun `세로로 긴 그림만 책등, 큰 그림은 줄여 읽는다`() {
+        assertTrue(Spines.isSpine(96, 1200))
+        // 책등이 없는 책에 오는 `준비 중` 그림
+        assertFalse(Spines.isSpine(420, 600))
+        assertFalse(Spines.isSpine(-1, -1))
+        assertEquals(2, Spines.sample(1200, 340))
+        assertEquals(1, Spines.sample(1200, 700))
+        assertEquals(1, Spines.sample(200, 340))
     }
 
     @Test fun `외국 책은 판본들의 크기에서 높이를 읽는다`() {
@@ -116,7 +126,7 @@ class SpinesTest {
     @Test fun `파일 이름은 제목·저자마다`() {
         assertEquals(Spines.key("모순", "양귀자"), Spines.key(" 모순", "양귀자 "))
         assertNotEquals(Spines.key("모순", "양귀자"), Spines.key("모순", ""))
-        assertTrue(Spines.atAladin(ShelfBook("1", "모순", "", null, 0), korean = false))
-        assertFalse(Spines.atAladin(ShelfBook("1", "Dune", "", null, 0), korean = false))
+        assertTrue(Spines.atYes24(ShelfBook("1", "모순", "", null, 0), korean = false))
+        assertFalse(Spines.atYes24(ShelfBook("1", "Dune", "", null, 0), korean = false))
     }
 }

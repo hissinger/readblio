@@ -441,7 +441,7 @@
     <string name="bookcase_depth">3D effect</string>
     <string name="bookcase_this_year">This year</string>
     <string name="spines_title">Real spines</string>
-    <string name="spines_ask">Sends the titles and authors of your finished books to Open Library to find their size and page count, and Korean books to Aladin, a Korean online bookstore, to find pictures of their spines. Books without a picture get a drawn spine.</string>
+    <string name="spines_ask">Sends the titles and authors of your finished books to Open Library to find their size and page count, and Korean books to YES24, a Korean online bookstore, to find pictures of their spines. Books without a picture get a drawn spine.</string>
     <string name="spines_yes">Download</string>
     <string name="spines_no">Don\'t download</string>
     <string name="widget_photo">Photo</string>

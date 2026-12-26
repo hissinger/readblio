@@ -253,7 +253,7 @@ class HomePrefs(context: Context) {
         get() = sp.getBoolean("one_book_big", true)
         set(v) = sp.edit().putBoolean("one_book_big", v).apply()
 
-    /** 책장 위젯의 실제 책등·책 크기를 인터넷(알라딘·Open Library)에서 받는가: 완독한 책의 제목·저자가 나가므로 책장을 넣을 때 묻고 `받기` 를 골랐을 때만 */
+    /** 책장 위젯의 실제 책등·책 크기를 인터넷(YES24·Open Library)에서 받는가: 완독한 책의 제목·저자가 나가므로 책장을 넣을 때 묻고 `받기` 를 골랐을 때만 */
     var spinesOnline: Boolean
         get() = sp.getBoolean("spines_online", false)
         set(v) = sp.edit().putBoolean("spines_online", v).apply()

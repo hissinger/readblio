@@ -94,9 +94,10 @@ object BookSearch {
     private fun country(): String =
         android.content.res.Resources.getSystem().configuration.locales[0].country.lowercase().ifEmpty { "us" }
 
+    /** [domain] 은 찾을 곳: `ALL` 전체, `BOOK` 국내 종이책만([Spines]) */
     @Throws(IOException::class)
-    private fun yes24(query: String): List<BookResult> {
-        val url = "https://www.yes24.com/Product/Search?domain=ALL&query=" + URLEncoder.encode(query, "UTF-8")
+    internal fun yes24(query: String, domain: String = "ALL"): List<BookResult> {
+        val url = "https://www.yes24.com/Product/Search?domain=$domain&query=" + URLEncoder.encode(query, "UTF-8")
         val html = String(get(url, readTimeout = 15_000, verify = { conn ->
             // 검색 페이지가 아닌 곳(메인)으로 넘겨졌으면 결과가 아니다.
             if (!conn.url.toString().contains("/Search", ignoreCase = true)) throw IOException("redirected")

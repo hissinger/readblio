@@ -1069,7 +1069,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     }
 
     /**
-     * 실제 책등을 받을지 묻는 창: 완독한 책의 제목·저자가 알라딘·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
+     * 실제 책등을 받을지 묻는 창: 완독한 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
      * (`받지 않기` 를 골랐어도 다음에 책장을 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
      */
     private fun askSpines() {

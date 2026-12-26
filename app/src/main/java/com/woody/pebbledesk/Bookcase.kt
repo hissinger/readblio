@@ -84,22 +84,14 @@ object Bookcase {
         return out
     }
 
-    /** 알라딘 책등 그림은 1mm 가 약 1.91px 이다: 큰 책(225mm) · 흔한 책(210mm) · 이보다 낮으면(173mm, 가장 작은 문고본도 182mm) 잣대가 다른 그림 */
-    private const val TALL_PX = 429f
+    /** 칸에 꽂는 가장 큰 책의 높이(mm) */
     private const val TALL_MM = 225f
-    private const val USUAL_PX = 400
-    private const val SHRUNK_PX = 330
 
-    /**
-     * 책 높이(칸에 꽂는 가장 큰 책이 1): 상품 정보에서 읽은 실제 높이 [mm] 대로(2026-12-27 사용자 결정), 모르면(0) 책등 그림의 높이 [px] 로. 일부 책(팩트풀니스 · 소년이 온다)은 그림이 통째로 작게 줄어 올라와 있어
-     * 실제보다 훨씬 작아 보였다 → 그런 그림은 흔한 책 높이로 본다(2026-12-27 사용자 지적).
-     */
-    fun heightRatio(px: Int, mm: Int = 0): Float =
-        if (mm > 0) (mm / TALL_MM).coerceIn(0.5f, 1f) else minOf(1f, (if (px < SHRUNK_PX) USUAL_PX else px) / TALL_PX)
+    /** 책 높이(칸에 꽂는 가장 큰 책이 1): 실제 높이 [mm] 대로(2026-12-27 사용자 결정) */
+    fun heightRatio(mm: Int): Float = (mm / TALL_MM).coerceIn(0.5f, 1f)
 
-    /** 쪽수로 어림한 책 두께(mm): 알라딘 책등 그림의 두께와 쪽수에서(248쪽 11mm · 484쪽 25mm · 784쪽 36mm). 아주 두꺼운 책은 60mm 까지 */
-    fun thicknessMm(pages: Int): Float = minOf(60f, 1f + pages * 0.05f)
-    fun thicknessRatio(pages: Int): Float = thicknessMm(pages) / TALL_MM
+    /** 그린 책등의 두께([heightRatio] 와 같은 잣대): 실제 두께 [thick] mm, 모르면 쪽수로 어림한다(248쪽 13mm · 484쪽 25mm). 아주 두꺼운 책은 60mm 까지 */
+    fun thicknessRatio(thick: Int, pages: Int): Float = minOf(60f, if (thick > 0) thick.toFloat() else 1f + pages * 0.05f) / TALL_MM
 
     /**
      * 그린 책등의 바탕색: 표지 픽셀 [px] 에서 가장 넓은 색(색상 열두 칸 · 어두운 · 중간 · 밝은 무채색 가운데 가장 많은 칸의 평균).
@@ -313,20 +305,17 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
 
     private fun pageRows() = rows.drop(page * shelves).take(shelves)
 
-    /** 책등의 폭·높이(px): 실제 비율, 폭은 [MIN_SPINE_DP] 이상(2026-12-27 사용자 결정) */
+    /** 책등의 폭·높이(px): 그림은 실제 비율, 폭은 [MIN_SPINE_DP] 이상(2026-12-27 사용자 결정). 모르는 값은 다른 책과 비슷하게(책마다 정해진 값) */
     private fun spineSize(b: CaseBook): Pair<Int, Int> {
-        val (iw, ih) = b.spine?.takeIf { it.hasImage } ?: drawnSize(b.book)
-        val h = (bookH * Bookcase.heightRatio(ih, b.spine?.mm ?: 0)).toInt()
-        // 그린 책등은 쪽수를 알면 쪽수로
-        val pages = b.spine?.takeIf { !it.hasImage }?.pages ?: 0
-        val w = if (pages > 0) Bookcase.thicknessRatio(pages) * bookH else iw.toFloat() / ih * h
+        val s = b.spine
+        val seed = seed(b.book)
+        val h = (bookH * (if (s != null && s.mm > 0) Bookcase.heightRatio(s.mm) else 0.87f + seed / 20 % 50 / 50f * 0.12f)).toInt()
+        val w = when {
+            s?.hasImage == true -> s.w.toFloat() / s.h * h
+            s != null && (s.thick > 0 || s.pages > 0) -> Bookcase.thicknessRatio(s.thick, s.pages) * bookH
+            else -> (0.07f + seed % 20 / 20f * 0.045f) * bookH
+        }
         return maxOf(px(MIN_SPINE_DP), Math.round(w)) to h
-    }
-
-    /** 그린 책등의 크기(그림 책등과 같은 잣대, 책마다 조금씩 다르게). 높이·두께는 실제 높이·쪽수를 모를 때만 쓴다 */
-    private fun drawnSize(book: ShelfBook): Spines.Size {
-        val s = seed(book)
-        return Spines.Size(30 + s % 20, 375 + s / 20 % 50, 0)
     }
 
     private fun seed(book: ShelfBook) = (book.title + "|" + book.author).hashCode() and 0x7FFFFFFF
@@ -444,10 +433,12 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         val (w, h) = spineSize(b)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        val src = if (b.spine?.hasImage == true) Spines.load(context, Spines.key(b.book)) else null
-        if (src == null) drawSpine(c, b, w, h)
+        // 위젯이 책등을 아는 책만(뒤에서 방금 받은 그림은 홈이 알려 준 뒤에)
+        val image = b.spine?.takeIf { it.hasImage }
+        val src = image?.let { Spines.load(context, Spines.key(b.book), it, h) }
+        if (image == null || src == null) drawSpine(c, b, w, h)
         else {
-            val natural = src.width.toFloat() / src.height * h
+            val natural = image.w.toFloat() / image.h * h
             val iw = Math.round(minOf(w.toFloat(), natural * MAX_STRETCH))
             val x = (w - iw) / 2
             val paint = paint()
