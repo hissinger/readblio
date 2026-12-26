@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -32,7 +33,9 @@ object Spines {
     /** 홈이 보이는 동안만 받는다([stop]) */
     @Volatile private var active = false
     @Volatile private var retryAt = 0L
-    private var running = false
+    /** 받는 중(화면 스레드에서만) */
+    internal var running = false
+        private set
     /** 받은 것을 다시 그릴 지금 홈(받는 사이 홈이 새로 만들어지면 새 홈), 받는 중에 온 마지막 요청(끝나면 이어서). 화면 스레드에서만 */
     private var redraw: (() -> Unit)? = null
     private var waiting: (() -> Unit)? = null
@@ -110,7 +113,7 @@ object Spines {
             try {
                 for (part in listOf(first, rest)) {
                     var got = false
-                    val ok = runCatching { part.distinctBy(::key).forEach { if (active && fetchBook(app, it, korean)) got = true } }.onFailure {
+                    val ok = runCatching { part.distinctBy(::key).forEach { if (active && fetchAgain(app, it, korean)) got = true } }.onFailure {
                         if (!BookSearch.isConnectionError(it)) retryAt = System.currentTimeMillis() + BACKOFF_MS
                     }.isSuccess
                     if (got) main.post { redraw?.invoke() }
@@ -124,6 +127,10 @@ object Spines {
             }
         }
     }
+
+    /** 응답이 오지 않으면(시간 초과) 한 번만 다시: 한 번 끊겼다고 나머지 책을 다음에 홈으로 올 때까지 미루지 않게 */
+    private fun fetchAgain(context: Context, book: ShelfBook, korean: Boolean): Boolean =
+        try { fetchBook(context, book, korean) } catch (e: SocketTimeoutException) { if (active) fetchBook(context, book, korean) else throw e }
 
     /** 책 하나의 책등과 실제 높이·쪽수를 받는다. 새로 받은 것이 있으면 true, 이미 있거나 찾지 못했으면 false. 연결·검색처 문제면 예외(받은 데까지는 남는다) */
     private fun fetchOne(context: Context, book: ShelfBook, korean: Boolean): Boolean {

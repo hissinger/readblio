@@ -1374,6 +1374,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     showPage(bookcasePages[w] ?: 0)
                     onPage = { bookcasePages[w] = it }
                     onOpen = { startActivity(YearBooksActivity.intent(this@HomeActivity)) }
+                    // 앱이 새로 뜨면 인터넷이 된다는 알림이 책장보다 먼저 온다: 책장을 놓은 뒤(보이는 책이 정해진다) 받는다
+                    post { fetchSpines() }
                 }
                 // 시계 · 상태와 그것을 나눈 위젯: 모두 누르면 빠른 설정([topWidgetView])
                 HomeWidget.TOP, HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.DAY, HomeWidget.STATUS ->
@@ -1850,8 +1852,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             // 책장을 넣으면 실제 책등을 받을지 묻는다(받기로 했으면 묻지 않는다)
             if (w.base == HomeWidget.BOOKCASE) {
                 bookcasePages.remove(w)
-                if (prefs.spinesOnline) fetchSpines()
-                else askSpines()
+                if (!prefs.spinesOnline) askSpines()
             }
         }
         // 그림 칸으로 한 줄에 넷(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
