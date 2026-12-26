@@ -214,6 +214,11 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     /** 홈의 숫자 통계 위젯과 그 값(위젯이 있을 때만 센다: 올해 완독은 모든 책 기록을 모은다) */
     private val numberViews = mutableListOf<NumberWidget>()
     private var numbers: NumberValues? = null
+    /** 홈의 책장 위젯과 위젯마다 보던 쪽(위젯을 새로 만들어도 잇는다) */
+    private val bookcaseViews = mutableMapOf<HomeWidget, BookcaseWidget>()
+    private val bookcasePages = HashMap<HomeWidget, Int>()
+    /** 손가락을 댄 책장(밀면 그 책장의 쪽을 넘긴다) */
+    private var touchedCase: BookcaseWidget? = null
     /** 직접 배치에서 맨 앞 책을 그리는 폭(px, 여백 포함 = 홈 폭에 해당). 0 이면 홈 폭. [mainInfoWidth] 가 쓴다. */
     private var customMainW = 0
     /** 직접 배치를 마지막으로 그린 잣대(편집의 크기 바꾸기·위젯 넣기가 쓴다) */
@@ -592,6 +597,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 wifiCallback, main,
             )
         }
+        runCatching { getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(internetCallback, main) }
         cell.start()
         runCatching { getSystemService(AudioManager::class.java).registerAudioDeviceCallback(audioCallback, main) }
         runCatching { getSystemService(InputManager::class.java).registerInputDeviceListener(inputListener, main) }
@@ -603,6 +609,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         runCatching { unregisterReceiver(statusReceiver) }
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
         lostWifi.clear()
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(internetCallback) }
+        online = false
+        Spines.stop()
         cell.stop()
         runCatching { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(audioCallback) }
         runCatching { getSystemService(InputManager::class.java).unregisterInputDeviceListener(inputListener) }
@@ -617,6 +626,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         if (intent.getBooleanExtra(EXTRA_EDIT, false)) { setIntent(intent); return }
         if (::favRows.isInitialized) favRows.showPage(0)
         showAlso(0)
+        bookcasePages.clear()
+        bookcaseViews.values.forEach { it.showPage(0) }
     }
 
     /** 홈에서 뒤로 가기는 아무것도 하지 않는다. */
@@ -628,9 +639,10 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         if (e.selected != null || e.handle != null) { e.selected = null; e.handle = null; editPicked() } else endEdit(save = false)
     }
 
-    /** 함께 읽는 책 줄에서 시작한 밀기는 책을, 그 밖은 자주 쓰는 앱을 넘긴다. 책이 한 쪽뿐이면 자주 쓰는 앱. */
+    /** 함께 읽는 책 줄에서 시작한 밀기는 책을, 책장 위면 책장을, 그 밖은 자주 쓰는 앱을 넘긴다. 책이 한 쪽뿐이면 자주 쓰는 앱. */
     override fun onSwipe(toLeft: Boolean): Boolean {
         if (editing != null) return false
+        touchedCase?.takeIf { it.pageCount > 1 }?.let { if (toLeft) it.next() else it.prev(); return true }
         // 직접 배치에서 자주 쓰는 앱을 뺐으면 홈에 없다
         if (!(touchOnAlso && alsoCount > 1) && !favRows.isAttachedToWindow) return false
         val rows: Paged = if (touchOnAlso && alsoCount > 1) alsoPaged else favRows
@@ -656,7 +668,10 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             if (ev.actionMasked == MotionEvent.ACTION_UP) setPreview(false)
             return true
         }
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) touchOnAlso = alsoView?.let { touches(it, ev) } == true
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchOnAlso = alsoView?.let { touches(it, ev) } == true
+            touchedCase = bookcaseViews.values.firstOrNull { touches(it, ev) }
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1025,6 +1040,45 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         return NumberStats.compute(days, NumberStats.finishedYear(this, filter), prefs.readingGoals(), ReadingLog.since(this))
     }
 
+    /** 책장마다 꽂을 책을 다시 고른다(같으면 다시 그리지 않는다) */
+    private fun fillBookcases() = bookcaseViews.forEach { (w, v) -> fillBookcase(v, styleOf(w)) }
+
+    private fun fillBookcase(v: BookcaseWidget, st: WidgetStyle) {
+        v.books = Bookcase.books(this, StatsFilter.of(this, st.caseCats), st.caseYear)
+    }
+
+    /** 책장에 꽂힌 책의 없는 책등을 뒤에서 받는다(사용자가 켰고 인터넷이 될 때, 홈이 보이는 동안만). 다 받으면 한 번에 다시 그린다 */
+    private fun fetchSpines() {
+        if (!online || bookcaseViews.isEmpty() || !prefs.spinesOnline) return
+        val korean = !HomePrefs.isEnglish(this)
+        val parts = bookcaseViews.values.map { it.shownFirst() }
+        fun pick(books: List<ShelfBook>) = books.distinctBy { it.id }.filter { it.title.isNotBlank() }
+        Spines.fetch(this, korean, pick(parts.flatMap { it.first }), pick(parts.flatMap { it.second })) { if (!isDestroyed) fillBookcases() }
+    }
+
+    /** 인터넷이 된다(로그인 화면이 뜨는 와이파이는 아직 아니다). 되기 시작하면 책등을 받는다 */
+    private var online = false
+    private val internetCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            val on = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+            if (on == online) return
+            online = on
+            fetchSpines()
+        }
+        override fun onLost(network: Network) { online = false }
+    }
+
+    /**
+     * 실제 책등을 받을지 묻는 창: 완독한 책의 제목·저자가 알라딘·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
+     * (`받지 않기` 를 골랐어도 다음에 책장을 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
+     */
+    private fun askSpines() {
+        Sheet(this).header(getString(R.string.spines_title), getString(R.string.spines_ask))
+            .footer(getString(R.string.spines_no)) {}
+            .done(getString(R.string.spines_yes)) { prefs.spinesOnline = true; fetchSpines() }
+            .show()
+    }
+
     /** 하단 가운데의 `오늘 42분 · 5일째`(바형 화면은 `오늘` 없이). 사용 기록 액세스가 없으면(= 오늘 읽은 시간 꺼짐) 비운다. */
     private fun updateReading() {
         // 하루 합계(통계에서 뺀 카테고리의 책은 빼고). 권한이 없으면 null.
@@ -1033,6 +1087,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         statViews.forEach { it.summary = summary }
         numbers = if (numberViews.isEmpty()) null else numberValues()
         numberViews.forEach { it.values = numbers }
+        fillBookcases()
+        fetchSpines()
         // 긴 것부터: `오늘 42분 · 5일째` → `42분 · 5일째` → `42분`(연속일은 이틀째부터). 바형은 `42분 · 5일째` 부터
         val lines = summary?.let {
             val time = duration(it.todayMs)
@@ -1126,6 +1182,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         }
         statViews.clear()
         numberViews.clear()
+        bookcaseViews.clear()
     }
 
     /** 가로 홈의 책 칸과 자주 쓰는 앱 사이 선(세로 홈이면 null) */
@@ -1203,6 +1260,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             if (HomeWidget.FAV in redo) (favRows.parent as? ViewGroup)?.removeView(favRows)
             statViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
             numberViews.removeAll { it in redo.mapNotNull(customBoxes::get) }
+            bookcaseViews.keys.removeAll(redo)
             editOverlay?.let(area::removeView)
             editOverlay = null
         }
@@ -1310,6 +1368,13 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     values = numbers ?: numberValues().also { numbers = it }
                     setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
                 }
+                HomeWidget.BOOKCASE -> BookcaseWidget(this, w, st, wide).apply {
+                    bookcaseViews[w] = this
+                    fillBookcase(this, st)
+                    showPage(bookcasePages[w] ?: 0)
+                    onPage = { bookcasePages[w] = it }
+                    onOpen = { startActivity(YearBooksActivity.intent(this@HomeActivity)) }
+                }
                 // 시계 · 상태와 그것을 나눈 위젯: 모두 누르면 빠른 설정([topWidgetView])
                 HomeWidget.TOP, HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.DAY, HomeWidget.STATUS ->
                     ContentWidget(this, w, st, wide, topWidgetView(w, st).widget(), cw, outer)
@@ -1379,6 +1444,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         fillAlso = null
         statViews.clear()
         numberViews.clear()
+        bookcaseViews.clear()
         topWidgets.clear()
         editOverlay = null
         customBoxes.clear()
@@ -1781,6 +1847,12 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             editChanged()
             // 사진이 아직 없으면 바로 고르게
             if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) pickPhoto(w)
+            // 책장을 넣으면 실제 책등을 받을지 묻는다(받기로 했으면 묻지 않는다)
+            if (w.base == HomeWidget.BOOKCASE) {
+                bookcasePages.remove(w)
+                if (prefs.spinesOnline) fetchSpines()
+                else askSpines()
+            }
         }
         // 그림 칸으로 한 줄에 넷(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
         sheet.note(vbox().apply {
@@ -1932,6 +2004,23 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         else maxOf(1, (1..FAV_MAX_ROWS).lastOrNull { favRows.listHeightPx(it) <= boxH - m.favHead(st) } ?: 1)
 
     /**
+     * 책장에 꽂을 카테고리 고르기: 보기 메뉴([showStatsFilter])와 같은 줄과 규칙, 오른쪽은 고른 기간의 권수.
+     * `확인` 이면 [put], 그리고 `취소`·뒤로 가기도 위젯 메뉴로([back])
+     */
+    private fun bookcaseCategories(st: WidgetStyle, back: () -> Unit, put: (Set<Long>) -> Unit) {
+        val f = StatsFilter.of(this, st.caseCats)
+        val sheet = Sheet(this).header(getString(R.string.category), getString(R.string.widget_bookcase))
+        if (f.categories.isEmpty()) {
+            sheet.info(getString(R.string.filter_no_category), getString(R.string.filter_no_category_sub)).done(getString(R.string.cancel), back).onBack(back).show()
+            return
+        }
+        val done = Bookcase.finished(this, st.caseYear)
+        val picked = f.picked.toMutableSet()
+        categoryRows(sheet, f, picked) { g -> getString(R.string.year_books_count, done.count { g.keepsBook(it.book.id) }).let { v -> { v } } }
+        sheet.footer(getString(R.string.cancel), back).done(getString(R.string.filter_done)) { put(f.with(picked).picked); back() }.onBack(back).show()
+    }
+
+    /**
      * 위젯의 연필(꾸미기, 모든 위젯이 같은 메뉴 [WidgetBox]): 한 쪽에 `테두리` 체크와 항목마다 지금 값(누르면 고르는 메뉴, 고르면 이 메뉴로 돌아온다).
      * 고르면 바로 홈에 맞춘다. `취소` 는 이 메뉴를 처음 열 때([before])로 되돌린다(고른 사진 파일은 그대로).
      */
@@ -2030,6 +2119,17 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
             }
             val back = { styleSheet(w, before, beforeFrame, beforeFav) }
+            if (w.base == HomeWidget.BOOKCASE) {
+                fun yearName() = getString(if (now().caseYear) R.string.bookcase_this_year else R.string.filter_all)
+                own.item(getString(R.string.bookcase_period), right = yearName(), heading = getString(R.string.bookcase_books), stay = ::yearName) {
+                    set(now().copy(caseYear = !now().caseYear))
+                }
+                own.item(getString(R.string.category), right = filterName(StatsFilter.of(this, now().caseCats)) + " ›") {
+                    bookcaseCategories(now(), back) { set(now().copy(caseCats = it)) }
+                }
+                fun depthName() = getString(if (now().caseDepth) R.string.on else R.string.off)
+                own.item(getString(R.string.bookcase_depth), right = depthName(), stay = ::depthName) { set(now().copy(caseDepth = !now().caseDepth)) }
+            }
             /**
              * 글꼴 줄(시계 · 문구 글 · 출처): 지금 글꼴 이름(처음은 `앱 글꼴`), 누르면 글꼴 목록([FontMenu], 맨 위 `앱 글꼴` 줄에 지금 앱 글꼴 이름). 고르거나 닫으면 이 메뉴로
              */
