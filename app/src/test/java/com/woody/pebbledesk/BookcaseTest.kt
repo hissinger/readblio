@@ -68,18 +68,10 @@ class BookcaseTest {
         assertEquals(2, Bookcase.shelves(340, 150, 20))
     }
 
-    @Test fun `책 높이는 그림의 실제 비율, 줄여 올라온 그림은 흔한 책 높이로`() {
-        assertEquals(1f, Bookcase.heightRatio(429), 0.001f)
-        // 큰글자책도 칸을 넘지 않는다
-        assertEquals(1f, Bookcase.heightRatio(557), 0.001f)
-        // 작은 판형(182mm)은 작은 그대로
-        assertEquals(347 / 429f, Bookcase.heightRatio(347), 0.001f)
-        // 팩트풀니스(209mm 인데 258px) · 소년이 온다(210mm 인데 277px)
-        assertEquals(400 / 429f, Bookcase.heightRatio(258), 0.001f)
-        assertEquals(400 / 429f, Bookcase.heightRatio(277), 0.001f)
-        // 실제 높이를 알면 그림과 상관없이 그 높이
-        assertEquals(188 / 225f, Bookcase.heightRatio(258, 188), 0.001f)
-        assertEquals(1f, Bookcase.heightRatio(258, 292), 0.001f)
+    @Test fun `책 높이는 실제 높이대로, 너무 크거나 작은 책은 칸에 맞춘다`() {
+        assertEquals(188 / 225f, Bookcase.heightRatio(188), 0.001f)
+        assertEquals(1f, Bookcase.heightRatio(292), 0.001f)
+        assertEquals(0.5f, Bookcase.heightRatio(90), 0.001f)
     }
 
     @Test fun `그린 책등의 색은 표지에서 가장 넓은 색, 글자는 대비가 큰 쪽`() {
@@ -98,10 +90,10 @@ class BookcaseTest {
         }
     }
 
-    @Test fun `그린 책등의 두께는 쪽수로`() {
-        assertEquals(25.2f, Bookcase.thicknessMm(484), 0.1f)
-        assertTrue(Bookcase.thicknessMm(200) < Bookcase.thicknessMm(600))
-        assertEquals(60f, Bookcase.thicknessMm(5000), 0f)
+    @Test fun `그린 책등의 두께는 실제 두께로, 모르면 쪽수로`() {
+        assertEquals(30f / 225, Bookcase.thicknessRatio(30, 484), 0.001f)
+        assertEquals(25.2f / 225, Bookcase.thicknessRatio(0, 484), 0.001f)
+        assertEquals(60f / 225, Bookcase.thicknessRatio(0, 5000), 0f)
     }
 
     @Test fun `로마자 제목은 둥근 따옴표·줄표가 있어도 눕히고, 두 칸짜리 글자는 쪼개지 않는다`() {
@@ -167,5 +159,26 @@ class BookcaseTest {
         assertEquals(1, widget(3, 532, 200).pageCount)
         for ((w, h) in listOf(40 to 40, 60 to 400, 532 to 60, 532 to 700)) widget(30, w, h)
         widget(0, 300, 200)
+    }
+
+    @Test fun `그리는 사이 책등 그림이 생겨도 홈이 알려 줄 때까지 그린 책등으로`() {
+        val book = ShelfBook("b-new", "새 책", "저자", null, 0)
+        val key = Spines.key(book)
+        val dir = java.io.File(Storage.of(app).filesDir, "spines").apply { mkdirs() }
+        val image = java.io.File(dir, "$key.jpg")
+        image.outputStream().use { Bitmap.createBitmap(100, 1200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        try {
+            // 높이만 아는 책 · 아무것도 모르는 책
+            for (spine in listOf(null, Spines.Size(0, 0, 200))) {
+                val v = BookcaseWidget(app, HomeWidget.BOOKCASE, WidgetStyle(), false)
+                v.books = listOf(CaseBook(book, 0, false, spine))
+                v.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, 600, 300)
+                v.draw(Canvas(Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)))
+            }
+            assertEquals(Spines.Size(100, 1200, 0), Spines.size(app, key))
+        } finally {
+            image.delete()
+        }
     }
 }
