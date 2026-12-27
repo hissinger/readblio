@@ -10,9 +10,9 @@ import kotlin.math.max
 
 /**
  * 책 정보 고치기 › `기기에서 표지 고르기`: 기기의 사진으로 책의 **표지만** 바꾼다(제목·저자·자리·앱·진행률은 그대로, 인터넷 없이. 검색에 없는 책·직접 넣은 책·만화·직접 찍은 표지, 이슈 #26).
- * 그리는 것 없는 투명 화면: 열리면 바로 사진을 줄 수 있는 앱 목록([PickImage.chooser])을 띄우고, 고른 사진을 뒤에서 읽어 긴 변 [COVER_PX] 까지 줄인 JPEG 으로
+ * 그리는 것 없는 투명 화면: 열리면 바로 사진 고르기([PhotoPickActivity])를 띄우고, 고른 사진을 뒤에서 읽어 긴 변 [COVER_PX] 까지 줄인 JPEG 으로
  * [BookShelf.replaceCover] 에 넣고 닫는다. 홈·올해 읽은 책은 돌아오면 바뀐 표지로 다시 그린다. 자르지 않는다: 표지는 어디서나 칸에 맞춰 가운데를 잘라 그리므로 어떤 비율이든 된다.
- * 사용자가 닫은 것(취소)만 조용히 끝내고, 주소 없이 돌아오거나 읽지 못하면 `사진을 열지 못했습니다` 창에 진단 한 줄(사진으로 받아 원인을 가린다, 배경 사진과 같다). 창을 닫으면 끝.
+ * 사용자가 닫은 것(취소)만 조용히 끝내고, 읽지 못하면 `사진을 열지 못했습니다` 창에 진단 한 줄(사진으로 받아 원인을 가린다, 배경 사진과 같다). 창을 닫으면 끝.
  * 이 화면이 따로 있는 까닭: 메뉴는 홈·올해 읽은 책 어디서나 뜨므로, 고르기 창의 결과를 받을 곳을 하나로 둔다.
  */
 class CoverPickActivity : EinkActivity() {
@@ -22,17 +22,13 @@ class CoverPickActivity : EinkActivity() {
         super.onCreate(savedInstanceState)
         // 고르기 창을 연 채 이 화면이 다시 만들어졌으면(메모리 정리. 회전은 매니페스트 configChanges 로 다시 만들지 않는다) 결과만 기다린다
         if (savedInstanceState != null) return
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.cover_device_pick)), PICK) }.isFailure) failed("no picker")
+        startActivityForResult(PhotoPickActivity.intent(this, getString(R.string.cover_device_pick)), PICK)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK) return
-        val uri = PickImage.uri(data)
-        if (uri == null) {
-            PickImage.noUri(resultCode, data)?.let { failed(it) } ?: finish()
-            return
-        }
+        val uri = data?.data ?: return finish()
         val app = applicationContext
         Bg.run({ coverJpeg(app, uri) }) { got ->
             if (isFinishing || isDestroyed) return@run

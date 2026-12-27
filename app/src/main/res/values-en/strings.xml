@@ -402,6 +402,12 @@
     <string name="screen_art_failed">Couldn\'t save the picture</string>
     <string name="folder_failed">Couldn\'t open the folder</string>
     <string name="picture_failed">Couldn\'t open the picture</string>
+    <string name="photo_access_desc">Allow storage access to browse folders for a picture. This is the same permission as Read book files, so that turns on too.</string>
+    <string name="photo_up">Up</string>
+    <string name="photo_none">No pictures in this folder</string>
+    <string name="photo_storages">Storage</string>
+    <string name="photo_internal">Internal storage</string>
+    <string name="photo_sd">SD card</string>
     <string name="home_style_basic">Standard</string>
     <string name="home_style_cover">Covers</string>
     <string name="home_style_library">Library</string>

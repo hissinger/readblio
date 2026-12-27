@@ -405,6 +405,12 @@
     <string name="screen_art_failed">그림을 저장하지 못했습니다</string>
     <string name="folder_failed">폴더를 열지 못했습니다</string>
     <string name="picture_failed">사진을 열지 못했습니다</string>
+    <string name="photo_access_desc">폴더를 열어 사진을 고르려면 저장소를 볼 수 있게 허용해야 합니다. 책 파일 읽기와 같은 권한이라 함께 켜집니다.</string>
+    <string name="photo_up">위 폴더</string>
+    <string name="photo_none">이 폴더에는 사진이 없습니다</string>
+    <string name="photo_storages">저장소</string>
+    <string name="photo_internal">내부 저장소</string>
+    <string name="photo_sd">SD 카드</string>
     <string name="home_style_basic">기본</string>
     <string name="home_style_cover">표지</string>
     <string name="home_style_library">서재</string>

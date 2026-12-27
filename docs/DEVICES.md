@@ -291,6 +291,7 @@ Readblio(1.2.x)를 기본 홈으로 쓰는 홈 화면. 책 1권(밀리의서재 
 - `Ocean5Pro_A14` 에뮬(1264×1680·320dpi, 순정 안드로이드 14)에서는 PNG·JPEG 모두 고르기 창 → 미리 보기 → 홈까지 된다. 그래서 iReader 펌웨어의 시스템 파일 고르기 창(`OPEN_DOCUMENT` 를 맡는 앱)이 고른 사진을 돌려주지 않는 것으로 **추정**한다. 펌웨어는 공개되지 않아 직접 볼 수 없다(위 `펌웨어 파일`).
 - 비슷한 보고: Mihon 이슈 #1939(iReader Smart XS 에서 `파일 고르기 앱이 없음`), #386(Tolino, 순정 파일 고르기 창이 없어 같은 증상). iReader 오션·탱고의 사진 고르기를 직접 다룬 글은 찾지 못했다(2026-11-14).
 - 다음 판: `사진 고르기` 가 앱 목록(파일 앱 `GET_CONTENT`·갤러리 `ACTION_PICK`(전자잉크 런처 inkOS 가 쓰는 길)·시스템 파일 고르기)을 띄운다. 주소는 `data`·`clipData` 둘 다 보고, 사진 없이 돌아오면 `사진을 열지 못했습니다` 창에 진단 한 줄(결과 코드·extras 이름)을 붙인다. 고르기를 맡은 앱은 기기 정보 `최근에 뜬 다른 화면` 에 보인다.
+- 1.9.11 다음 판: 안드로이드 고르기 창을 아예 쓰지 않고 앱 안 `사진 고르기` 화면에서 폴더를 열어 고른다(모든 파일 액세스). 펌웨어의 고르기 창과 상관없어졌다. 실기기 미확인.
 
 ### 다음에 받을 것
 
@@ -553,6 +554,12 @@ jadx --no-res -d src/framework fs/system/system/framework/framework.jar
 
 - BOOX 런처는 `system/priv-app/kcb-release`(패키지 `com.onyx`). Onyx 가 더한 시스템 코드는 `framework.jar` 의 `android.onyx.*`.
 - 네오리더(BOOX 기본 리더)는 `system/app/kreader2-release`(패키지 `com.onyx.kreader`). 네이티브 라이브러리(`libneo_*`·`libonyx_*`)는 APK 밖 `system/lib64` 에 있어, 에뮬레이터에서 돌리려면 다시 서명하고 이것들을 APK 에 넣어야 한다. 문서를 열기 전 기기 검사도 따로 있다(docs/READER_APPS.md › 네오리더).
+
+### 사진 고르기 창에 Quick Share 만 나옴 (Leaf3C)
+
+- 2026-12 Leaf3C(안드로이드 11) 사용자 사진: Readblio 의 사진 고르기에서 뜬 안드로이드 고르기 창에 Quick Share 하나만 있었다.
+- 원인은 모른다. Leaf2 4.0·Poke6 3.5.4 펌웨어에는 시스템 파일 앱(DocumentsUI)과 갤러리 `com.onyx.gallery` 가 있고 둘 다 사진 고르기를 받는다. Leaf3C 펌웨어는 풀어 보지 않았다.
+- 다음 판(1.9.11 뒤)은 고르기 창 대신 앱 안에서 폴더를 열어 고른다(DESIGN.md `사진 고르기`). 사용자 확인 전.
 
 ### 기종·버전별로 맞춰 본 것
 
