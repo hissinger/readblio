@@ -208,6 +208,8 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         else books.filterIndexed { i, _ -> i in now }.map { it.book } to books.filterIndexed { i, _ -> i !in now }.map { it.book }
     }
 
+    /** 실제 책등을 쓴다(`책등` 이 `사진`). `제목` 이면 인터넷에서 아무것도 받지 않는다 */
+    val usesPhotos = !style.caseDrawn
     private val stack = kind.base == HomeWidget.STACK
     private val color = Palette.current.color
     private val depth = style.caseDepth
