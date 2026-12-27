@@ -27,26 +27,23 @@ data class CaseBook(val book: ShelfBook, val halves: Int, val hasCover: Boolean,
 
 /** 책장 위젯의 책 고르기와 꽂기(화면 없이 시험한다, `BookcaseTest`) */
 object Bookcase {
-    /** 완독한 책과 그 완독들 */
-    class Done(val book: ShelfBook, val finishes: List<BookShelf.Finish>)
-
     /**
-     * 꽂을 수 있는 책: 한 번이라도 완독한 책([thisYear] 면 올해 완독한 책), 마지막에 완독한 책부터(같은 날이면 나중에 누른 책부터).
-     * 지운 책·홈에서 숨긴 책은 뺀다.
+     * 꽂을 수 있는 책: 올해 읽은 책에 보이는 책 그대로([YearBooksActivity.yearRows]. 읽는 중·완독·읽다가 뺀 책, [thisYear] 가 아니면 모든 해의 것을
+     * 합쳐 책마다 한 번), 최근에 읽은(완독한) 책부터(2026-12-27 사용자 결정). 지운 책과 홈에서 숨긴 책은 뺀다.
      */
-    fun finished(context: Context, thisYear: Boolean, today: LocalDate = LocalDate.now()): List<Done> {
-        val finishes = BookShelf.finishList(context)
-        val books = BookShelf.list(context) + BookShelf.history(context).filter { !it.hidden }.map { it.book }
-        return books.distinctBy { it.id }.filter { !it.homeHidden }.map { Done(it, finishes[it.id].orEmpty()) }
-            .filter { d -> d.finishes.isNotEmpty() && (!thisYear || d.finishes.any { it.day.year == today.year }) }
-            .sortedWith(compareByDescending<Done> { it.finishes.last().day }.thenByDescending { it.finishes.last().at ?: 0L })
+    fun records(context: Context, thisYear: Boolean): List<BookRecord> = pick(BookRecord.all(context), thisYear, LocalDate.now())
+
+    internal fun pick(all: List<BookRecord>, thisYear: Boolean, today: LocalDate): List<BookRecord> {
+        val shown = all.filter { !it.hidden && !it.book.homeHidden }
+        val years = if (thisYear) listOf(today.year) else YearBooksActivity.years(shown, today)
+        return years.flatMap { YearBooksActivity.yearRows(shown, it) }.map { it.record }.distinctBy { it.book.id }
     }
 
-    /** 위젯에 꽂을 책: [finished] 가운데 [filter] 에 드는 책 */
-    fun books(context: Context, filter: StatsFilter, thisYear: Boolean, today: LocalDate = LocalDate.now()): List<CaseBook> =
-        finished(context, thisYear, today).filter { filter.keepsBook(it.book.id) }.map { d ->
-            val halves = d.finishes.lastOrNull { (it.review?.halves ?: 0) > 0 }?.review?.halves ?: 0
-            CaseBook(d.book, halves, BookShelf.hasCover(context, d.book.id), Spines.size(context, Spines.key(d.book)), BookShelf.coverStamp(context, d.book.id))
+    /** 위젯에 꽂을 책: [records] 가운데 [filter] 에 드는 책 */
+    fun books(context: Context, filter: StatsFilter, thisYear: Boolean): List<CaseBook> =
+        records(context, thisYear).filter { filter.keepsBook(it.book.id) }.map { r ->
+            val halves = r.rounds.lastOrNull { (it.review?.halves ?: 0) > 0 }?.review?.halves ?: 0
+            CaseBook(r.book, halves, BookShelf.hasCover(context, r.book.id), Spines.size(context, Spines.key(r.book)), BookShelf.coverStamp(context, r.book.id))
         }
 
     /** 꽂을 책의 폭(px): 책등 [spineW], 정면 표지 [coverW](세울 수 없으면 0), 별점 [halves] */
@@ -57,7 +54,7 @@ object Bookcase {
 
     /**
      * 순서대로 폭 [width] 의 칸마다 꽂는다(책 사이 [gap]). 칸마다 정면 표지는 많아야 하나: 그 칸에 꽂힐 책 가운데 별점이 가장 높은 책,
-     * 같거나 없으면 앞의 책(최근에 완독한 책). 세우면 그 책이 칸 밖으로 밀려나는 책은 고르지 않는다(2026-12-27 사용자 결정).
+     * 같거나 없으면 앞의 책(최근에 읽은 책). 세우면 그 책이 칸 밖으로 밀려나는 책은 고르지 않는다(2026-12-27 사용자 결정).
      */
     fun rows(slots: List<Slot>, width: Int, gap: Int): List<Row> {
         val out = ArrayList<Row>()
@@ -92,6 +89,12 @@ object Bookcase {
 
     /** 그린 책등의 두께([heightRatio] 와 같은 잣대): 실제 두께 [thick] mm, 모르면 쪽수로 어림한다(248쪽 13mm · 484쪽 25mm). 아주 두꺼운 책은 60mm 까지 */
     fun thicknessRatio(thick: Int, pages: Int): Float = minOf(60f, if (thick > 0) thick.toFloat() else 1f + pages * 0.05f) / TALL_MM
+
+    /**
+     * 책등의 최소 두께(dp): 칸의 책 높이 [bookDp] 가 150dp 이상이면 18dp, 낮으면 높이만큼 줄여 12dp 까지
+     * (낮은 책장에서 18dp 그대로면 키만 줄어 책이 뚱뚱해 보인다. 함께 줄이기는 2026-12-27 사용자 결정, 12dp 는 제목이 읽히게 어림한 값)
+     */
+    fun minSpine(bookDp: Float): Float = (18f * bookDp / 150f).coerceIn(12f, 18f)
 
     /**
      * 그린 책등의 바탕색: 표지 픽셀 [px] 에서 가장 넓은 색(색상 열두 칸 · 어두운 · 중간 · 밝은 무채색 가운데 가장 많은 칸의 평균).
@@ -147,16 +150,23 @@ object Bookcase {
 }
 
 /**
- * 책장 위젯(DESIGN.md `책장`): 완독한 책을 최근 책부터 선반에 꽂는다. 책등은 받아 둔 실제 그림([Spines]), 없으면 제목·저자로 그린다. 칸마다 한 권은 정면 표지.
+ * 책장 위젯(DESIGN.md `책장`): 올해 읽은 책에 보이는 책을 최근 책부터 선반에 꽂는다. 책등은 받아 둔 실제 그림([Spines]), 없으면 제목·저자로 그린다. 칸마다 한 권은 정면 표지.
  * 높이에 따라 칸이 늘고 넘치면 쪽으로(제목 줄 `‹ 1 / 2 ›`·밀기). 책은 원래 색(흑백 테마는 회색)이고 내용 색은 제목 줄에만 쓴다.
  */
 @SuppressLint("ClickableViewAccessibility")
 class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land), Paged {
     override val inkLayer get() = false
 
-    /** 꽂을 책. 같은 책이면 다시 그리지 않는다 */
+    /** 꽂을 책. 보이는 것이 같으면 다시 그리지 않는다(읽는 중인 책은 진행률이 늘 바뀌는데 책장에는 보이지 않는다) */
     var books: List<CaseBook> = emptyList()
-        set(v) { if (v != field) { field = v; laidFor = null; invalidate() } }
+        set(v) {
+            val same = v.map(::look) == field.map(::look)
+            field = v
+            if (!same) { laidFor = null; invalidate() }
+        }
+
+    /** 책장에 보이는 것 */
+    private fun look(b: CaseBook) = listOf(b.book.id, b.book.title, b.book.author, b.halves, b.hasCover, b.spine, b.cover)
 
     /** 쪽을 넘기면(홈이 위젯을 새로 만들어도 보던 쪽을 잇게) */
     var onPage: ((Int) -> Unit)? = null
@@ -195,6 +205,9 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     private var rows: List<Bookcase.Row> = emptyList()
     private var slots: List<Bookcase.Slot> = emptyList()
     private var shelves = 1
+    /** 지금 높이에서 고를 수 있는 가장 많은 단(책 높이 [MIN_BOOK_DP] 이상, 그린 뒤에 안다) */
+    var maxShelves = 1
+        private set
     private var bookH = 0
     /** 배치한 칸 크기(책이 바뀌면 null) */
     private var laidFor: Pair<Int, Int>? = null
@@ -289,7 +302,8 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     private fun lay(w: Int, h: Int) {
         if (laidFor == w to h) return
         val extra = px(ABOVE_DP) + px(BOARD_DP) + px(BELOW_DP)
-        shelves = Bookcase.shelves(h, px(ROW_BOOK_DP), extra)
+        maxShelves = Bookcase.shelves(h, px(MIN_BOOK_DP), extra)
+        shelves = if (style.caseShelves > 0) minOf(style.caseShelves, maxShelves) else Bookcase.shelves(h, px(ROW_BOOK_DP), extra)
         bookH = maxOf(0, h / shelves - extra)
         val room = w - 2 * px(SIDE_DP)
         val fronts = bookH >= px(FRONT_MIN_DP)
@@ -305,7 +319,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
 
     private fun pageRows() = rows.drop(page * shelves).take(shelves)
 
-    /** 책등의 폭·높이(px): 그림은 실제 비율, 폭은 [MIN_SPINE_DP] 이상(2026-12-27 사용자 결정). 모르는 값은 다른 책과 비슷하게(책마다 정해진 값) */
+    /** 책등의 폭·높이(px): 그림은 실제 비율, 폭은 [Bookcase.minSpine] 이상(2026-12-27 사용자 결정). 모르는 값은 다른 책과 비슷하게(책마다 정해진 값) */
     private fun spineSize(b: CaseBook): Pair<Int, Int> {
         val s = b.spine
         val seed = seed(b.book)
@@ -315,7 +329,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
             s != null && (s.thick > 0 || s.pages > 0) -> Bookcase.thicknessRatio(s.thick, s.pages) * bookH
             else -> (0.07f + seed % 20 / 20f * 0.045f) * bookH
         }
-        return maxOf(px(MIN_SPINE_DP), Math.round(w)) to h
+        return maxOf(px(Bookcase.minSpine(bookH / context.dpf(1))), Math.round(w)) to h
     }
 
     private fun seed(book: ShelfBook) = (book.title + "|" + book.author).hashCode() and 0x7FFFFFFF
@@ -339,7 +353,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     private fun picture(w: Int, h: Int): Bitmap {
         val shown = pageRows()
         val align = style.alignOf(kind)
-        val key = listOf(w, h, shelves, color, depth, tone, align, HomePrefs(context).appFont, shown.map { r -> r.books.map { i -> listOf(books[i], i == r.front) } }).toString()
+        val key = listOf(w, h, shelves, color, depth, tone, align, HomePrefs(context).appFont, shown.map { r -> r.books.map { i -> listOf(look(books[i]), i == r.front) } }).toString()
         pictures.get(key)?.let { return it }
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -583,9 +597,9 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     }
 
     companion object {
-        /** 책등의 최소 두께(2026-12-27 사용자 결정) */
-        private const val MIN_SPINE_DP = 18f
-        /** 칸을 더할 때의 최소 책 높이, 정면 표지를 세우는 최소 책 높이, 이보다 낮으면 책을 그리지 않는다 */
+        /** 단을 둘 이상 고를 때의 최소 책 높이(2026-12-27 사용자 결정. 1단은 위젯 높이대로) */
+        private const val MIN_BOOK_DP = 100f
+        /** `자동` 이 칸을 더할 때의 최소 책 높이, 정면 표지를 세우는 최소 책 높이, 이보다 낮으면 책을 그리지 않는다 */
         private const val ROW_BOOK_DP = 150f
         private const val FRONT_MIN_DP = 110f
         private const val MIN_DRAW_DP = 24f

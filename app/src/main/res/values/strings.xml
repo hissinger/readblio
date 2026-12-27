@@ -444,13 +444,15 @@
     <string name="num_books">%1$d권</string>
     <string name="num_goal">%1$d / %2$d일</string>
     <string name="widget_bookcase">책장</string>
-    <string name="bookcase_empty">완독한 책이 여기에 꽂힙니다</string>
+    <string name="bookcase_empty">읽은 책이 여기에 꽂힙니다</string>
     <string name="bookcase_books">꽂을 책</string>
     <string name="bookcase_period">기간</string>
     <string name="bookcase_depth">입체 효과</string>
+    <string name="bookcase_shelves">단 수</string>
+    <string name="bookcase_shelves_count">%1$d단</string>
     <string name="bookcase_this_year">올해</string>
     <string name="spines_title">실제 책등</string>
-    <string name="spines_ask">완독한 책의 제목과 저자를 인터넷 서점 YES24에 보내 실제 책등 그림과 책 크기, 쪽수를 찾습니다. 외국 책은 Open Library에도 보내 크기와 쪽수만 찾습니다. 받지 않거나 찾지 못한 책은 책등을 그려서 꽂습니다.</string>
+    <string name="spines_ask">책장에 꽂는 책의 제목과 저자를 인터넷 서점 YES24에 보내 실제 책등 그림과 책 크기, 쪽수를 찾습니다. 외국 책은 Open Library에도 보내 크기와 쪽수만 찾습니다. 받지 않거나 찾지 못한 책은 책등을 그려서 꽂습니다.</string>
     <string name="spines_yes">받기</string>
     <string name="spines_no">받지 않기</string>
     <string name="widget_photo">사진</string>

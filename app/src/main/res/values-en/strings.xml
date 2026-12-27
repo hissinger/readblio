@@ -441,13 +441,15 @@
     <string name="num_books">%1$d books</string>
     <string name="num_goal">%1$d / %2$d days</string>
     <string name="widget_bookcase">Bookcase</string>
-    <string name="bookcase_empty">Books you finish appear here</string>
+    <string name="bookcase_empty">Books you read appear here</string>
     <string name="bookcase_books">Books to show</string>
     <string name="bookcase_period">Period</string>
     <string name="bookcase_depth">3D effect</string>
+    <string name="bookcase_shelves">Shelves</string>
+    <string name="bookcase_shelves_count">%1$d</string>
     <string name="bookcase_this_year">This year</string>
     <string name="spines_title">Real spines</string>
-    <string name="spines_ask">Sends the titles and authors of your finished books to Open Library to find their size and page count, and Korean books to YES24, a Korean online bookstore, to find pictures of their spines. Books without a picture get a drawn spine.</string>
+    <string name="spines_ask">Sends the titles and authors of the books in your bookcase to Open Library to find their size and page count, and Korean books to YES24, a Korean online bookstore, to find pictures of their spines. Books without a picture get a drawn spine.</string>
     <string name="spines_yes">Download</string>
     <string name="spines_no">Don\'t download</string>
     <string name="widget_photo">Photo</string>

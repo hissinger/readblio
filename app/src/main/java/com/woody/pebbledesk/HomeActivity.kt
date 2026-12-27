@@ -1069,7 +1069,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     }
 
     /**
-     * 실제 책등을 받을지 묻는 창: 완독한 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
+     * 실제 책등을 받을지 묻는 창: 책장에 꽂는 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
      * (`받지 않기` 를 골랐어도 다음에 책장을 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
      */
     private fun askSpines() {
@@ -2013,9 +2013,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             sheet.info(getString(R.string.filter_no_category), getString(R.string.filter_no_category_sub)).done(getString(R.string.cancel), back).onBack(back).show()
             return
         }
-        val done = Bookcase.finished(this, st.caseYear)
+        val books = Bookcase.records(this, st.caseYear)
         val picked = f.picked.toMutableSet()
-        categoryRows(sheet, f, picked) { g -> getString(R.string.year_books_count, done.count { g.keepsBook(it.book.id) }).let { v -> { v } } }
+        categoryRows(sheet, f, picked) { g -> getString(R.string.year_books_count, books.count { g.keepsBook(it.book.id) }).let { v -> { v } } }
         sheet.footer(getString(R.string.cancel), back).done(getString(R.string.filter_done)) { put(f.with(picked).picked); back() }.onBack(back).show()
     }
 
@@ -2125,6 +2125,16 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 }
                 own.item(getString(R.string.category), right = filterName(StatsFilter.of(this, now().caseCats)) + " ›") {
                     bookcaseCategories(now(), back) { set(now().copy(caseCats = it)) }
+                }
+                // 단 수: 자동(위젯 높이로) 또는 지금 높이에 드는 만큼까지. 위젯을 줄여 들지 않게 된 값은 그 줄만 더 보인다
+                fun shelvesName(n: Int) = if (n > 0) getString(R.string.bookcase_shelves_count, n) else getString(R.string.widget_auto)
+                own.item(getString(R.string.bookcase_shelves), right = shelvesName(now().caseShelves) + " ›") {
+                    val sheet = Sheet(this).header(getString(R.string.bookcase_shelves), getString(R.string.widget_bookcase))
+                    val cur = now().caseShelves
+                    for (n in ((0..(bookcaseViews[w]?.maxShelves ?: 1)) + cur).distinct()) {
+                        sheet.item(shelvesName(n), bold = n == cur, right = if (n == cur) "✓" else null) { if (n != cur) set(now().copy(caseShelves = n)); back() }
+                    }
+                    sheet.footer(getString(R.string.cancel)) { back() }.onBack(back).show()
                 }
                 fun depthName() = getString(if (now().caseDepth) R.string.on else R.string.off)
                 own.item(getString(R.string.bookcase_depth), right = depthName(), stay = ::depthName) { set(now().copy(caseDepth = !now().caseDepth)) }
@@ -2999,7 +3009,11 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     }
 
     /** 책을 길게 누르면 올해 읽은 책과 같은 책 상세([showBookDetail]) */
-    private fun showBookMenu(book: ShelfBook) = showBookDetail(BookRecord.of(this, book)) { refresh() }
+    private fun showBookMenu(book: ShelfBook) = showBookDetail(BookRecord.of(this, book)) {
+        refresh()
+        // 별점·카테고리는 책 자리를 바꾸지 않아 다시 그리지 않는다: 책장은 정면 표지·거르기가 달라진다
+        fillBookcases()
+    }
 
     companion object {
         /** 홈을 띄우며 홈 편집을 연다(설정 › 화면 › 홈 모양의 `홈 편집하기 ›`) */
