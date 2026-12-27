@@ -68,6 +68,18 @@ class BookcaseTest {
         assertEquals(2, Bookcase.shelves(340, 150, 20))
     }
 
+    @Test fun `고른 단 수는 드는 만큼까지, 자동은 높이로`() {
+        fun shelves(hDp: Int, n: Int) = widget(120, 532, hDp, WidgetStyle(caseShelves = n)).let { it.pageCount to it.maxShelves }
+        // 단을 줄이면 책이 커져 쪽이 늘어난다
+        assertTrue(shelves(570, 1).first > shelves(570, 0).first)
+        assertTrue(shelves(570, 4).first < shelves(570, 0).first)
+        // 고를 수 있는 단은 고른 값과 상관없이 높이로만
+        assertEquals(4, shelves(570, 1).second)
+        // 위젯이 낮아 들지 않으면 드는 만큼만
+        assertEquals(2, shelves(280, 4).second)
+        assertEquals(shelves(280, 2), shelves(280, 4))
+    }
+
     @Test fun `책 높이는 실제 높이대로, 너무 크거나 작은 책은 칸에 맞춘다`() {
         assertEquals(188 / 225f, Bookcase.heightRatio(188), 0.001f)
         assertEquals(1f, Bookcase.heightRatio(292), 0.001f)
@@ -88,6 +100,13 @@ class BookcaseTest {
             val b = android.graphics.Color.luminance(Bookcase.inkOn(bg)) + 0.05f
             assertTrue("$v", maxOf(a, b) / minOf(a, b) > 4f)
         }
+    }
+
+    @Test fun `최소 두께는 책이 낮으면 함께 줄어든다`() {
+        assertEquals(18f, Bookcase.minSpine(300f), 0f)
+        assertEquals(18f, Bookcase.minSpine(150f), 0f)
+        assertEquals(15f, Bookcase.minSpine(125f), 0.01f)
+        assertEquals(12f, Bookcase.minSpine(94f), 0f)
     }
 
     @Test fun `그린 책등의 두께는 실제 두께로, 모르면 쪽수로`() {
@@ -111,33 +130,45 @@ class BookcaseTest {
         return b.id
     }
 
-    @Test fun `최근 완독부터, 올해만·카테고리로 거르고 읽는 중인 책은 뺀다`() {
+    @Test fun `카테고리로 거르고, 직접 넣은 읽는 중인 책도 꽂는다`() {
         val today = LocalDate.now()
         val old = finish("지난해", today.minusYears(1), 5)
-        finish("먼저", today, 1)
-        finish("나중", today, 2, halves = 9)
+        finish("완독", today, 2, halves = 9)
         BookShelf.add(app, "읽는 중", "저자")
-        fun titles(year: Boolean, filter: StatsFilter = StatsFilter.of(app)) = Bookcase.books(app, filter, year).map { it.book.title }
-        assertEquals(listOf("나중", "먼저", "지난해"), titles(false))
-        assertEquals(listOf("나중", "먼저"), titles(true))
+        fun titles(filter: StatsFilter = StatsFilter.of(app)) = Bookcase.books(app, filter, false).map { it.book.title }
+        assertEquals(listOf("완독", "읽는 중", "지난해"), titles().sorted())
         val cat = Categories.add(app, "소설")!!
         Categories.assign(app, old, setOf(cat.id))
-        assertEquals(listOf("지난해"), titles(false, StatsFilter.of(app, setOf(cat.id))))
-        assertEquals(listOf("나중", "먼저"), titles(false, StatsFilter.of(app, setOf(Categories.NONE))))
-        assertEquals(9, Bookcase.books(app, StatsFilter.of(app), true)[0].halves)
-        // 다시 읽어 완독하면 맨 앞, 한 번만
-        Db.get(app).tx { insertOrThrow("finish", null, Db.values("book_id" to old, "day" to today.toEpochDay(), "at" to 3L, "uid" to "again")) }
-        BookShelf.clearCaches()
-        assertEquals(listOf("지난해", "나중", "먼저"), titles(true))
+        assertEquals(listOf("지난해"), titles(StatsFilter.of(app, setOf(cat.id))))
+        assertEquals(listOf("완독", "읽는 중"), titles(StatsFilter.of(app, setOf(Categories.NONE))).sorted())
+        assertEquals(9, Bookcase.books(app, StatsFilter.of(app), true).first { it.book.title == "완독" }.halves)
+    }
+
+    @Test fun `읽는 중인 책과 읽다가 뺀 책도 꽂고, 지운 책·숨긴 책은 뺀다`() {
+        val today = LocalDate.of(2026, 12, 27)
+        fun rec(id: String, day: LocalDate, state: BookRecord.State, min: Int = 30, hidden: Boolean = false, home: Boolean = false, done: LocalDate? = null) =
+            BookRecord(ShelfBook(id, id, "저자", null, 0, homeHidden = home), state, hidden,
+                listOfNotNull(done?.let { BookShelf.Finish(1, it, null, null, null) }), mapOf(day to min * 60_000L))
+        val reading = BookRecord.State.READING
+        val past = BookRecord.State.PAST
+        val all = listOf(
+            rec("지난해 그만둔 책", today.minusYears(1), past), rec("그만둔 책", today.minusDays(9), past),
+            rec("완독", today.minusDays(5), past, done = today.minusDays(5)), rec("읽는 중", today, reading, done = today.minusYears(1)),
+            rec("잠깐 연 책", today, reading, min = 2), rec("지운 책", today, past, hidden = true), rec("숨긴 책", today, reading, home = true),
+        )
+        // 지난해 완독하고 올해 다시 읽는 책은 두 해에 있어도 한 번만
+        fun ids(year: Boolean) = Bookcase.pick(all, year, today).map { it.book.id }
+        assertEquals(listOf("읽는 중", "완독", "그만둔 책"), ids(true))
+        assertEquals(listOf("읽는 중", "완독", "그만둔 책", "지난해 그만둔 책"), ids(false))
     }
 
     @Test fun `기간과 카테고리를 저장한다`() {
-        val m = mapOf("bookcase" to WidgetStyle(caseYear = true, caseCats = setOf(3, Categories.NONE)), "bookcase2" to WidgetStyle(caseCats = setOf(12), caseDepth = false))
-        assertEquals("bookcase:zy,zm-1.3;bookcase2:zx,zm12", WidgetStyles.format(m))
+        val m = mapOf("bookcase" to WidgetStyle(caseYear = true, caseCats = setOf(3, Categories.NONE)), "bookcase2" to WidgetStyle(caseCats = setOf(12), caseDepth = false, caseShelves = 3))
+        assertEquals("bookcase:zy,zm-1.3;bookcase2:zx,zn3,zm12", WidgetStyles.format(m))
         assertEquals(m, WidgetStyles.parse(WidgetStyles.format(m)))
     }
 
-    private fun widget(n: Int, wDp: Int, hDp: Int) = BookcaseWidget(app, HomeWidget.BOOKCASE, WidgetStyle(), false).apply {
+    private fun widget(n: Int, wDp: Int, hDp: Int, style: WidgetStyle = WidgetStyle()) = BookcaseWidget(app, HomeWidget.BOOKCASE, style, false).apply {
         books = List(n) { CaseBook(ShelfBook("$it", "책 제목 $it", "저자", null, 0), 0, false, null) }
         val w = context.dp(wDp)
         val h = context.dp(hDp)
