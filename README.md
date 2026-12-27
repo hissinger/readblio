@@ -59,7 +59,7 @@ If something goes wrong, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 
 | Accessibility service (optional) | Auto-add books. Only supported e-book apps are watched, and only book info (title, author, progress, due date, cover), never the book's text |
 | Usage access (optional) | Reading time |
 | All files access (optional) | `Read book files`: KOReader's records, covers from book files, Readest data. Also choosing pictures for the background, widgets and covers. Read only |
-| Internet | Cover search, spine pictures and book sizes for the Bookcase widget (only if turned on; sends titles and authors of the books in it to YES24, a Korean bookstore, and to Open Library for non-Korean books), update check, and downloading the comic cover unpacking tool (libarchive) |
+| Internet | Cover search, spine pictures and book sizes for the Bookcase and Book stack widgets (only if turned on; sends titles and authors of the books in them to YES24, a Korean bookstore, and to Open Library for non-Korean books), update check, and downloading the comic cover unpacking tool (libarchive) |
 
 ## Support
 
