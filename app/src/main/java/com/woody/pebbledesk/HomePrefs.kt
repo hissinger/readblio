@@ -373,6 +373,11 @@ class HomePrefs(context: Context) {
         get() = sp.getString("screen_art_folder", null)
         set(v) = sp.edit().putString("screen_art_folder", v).apply()
 
+    /** 마지막으로 사진을 고른 폴더([PhotoPickActivity] 가 다음에 여기부터 연다). 고른 적 없으면 null */
+    var photoFolder: String?
+        get() = sp.getString("photo_folder", null)
+        set(v) = sp.edit().putString("photo_folder", v).apply()
+
     /** 잠금 화면 표지([LockCover])를 쓸 그림 파일(시스템 파일 고르기로 받은 문서 주소, 고르지 않았으면 null)과 그 이름 */
     var lockCoverUri: String?
         get() = sp.getString("lock_cover_uri", null)

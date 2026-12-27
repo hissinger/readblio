@@ -1924,12 +1924,11 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     /** 사진을 고르기 시작한 방향(고르는 동안 기기를 돌려도 그 방향의 위젯에 넣는다. 셋 다 [onSaveInstanceState] 에 남긴다) */
     private var pickLand = false
 
-    /** 사진 위젯 [w] 의 사진을 고른다([PickImage.chooser]). 결과는 [onActivityResult]. */
+    /** 사진 위젯 [w] 의 사진을 고른다([PhotoPickActivity]). 결과는 [onActivityResult]. */
     private fun pickPhoto(w: HomeWidget) {
         pickPhotoFor = w
         pickLand = wide
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_PHOTO) }.isFailure)
-            android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+        startActivityForResult(PhotoPickActivity.intent(this, getString(R.string.widget_photo_pick)), PICK_PHOTO)
     }
 
     /** 배경 사진을 고르는 위젯([pickBackground] → [onActivityResult]) */
@@ -1939,8 +1938,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     private fun pickBackground(w: HomeWidget) {
         pickBgFor = w
         pickLand = wide
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.widget_photo_pick)), PICK_BG) }.isFailure)
-            android.widget.Toast.makeText(this, R.string.widget_photo_failed, android.widget.Toast.LENGTH_LONG).show()
+        startActivityForResult(PhotoPickActivity.intent(this, getString(R.string.widget_photo_pick)), PICK_BG)
     }
 
     @Deprecated("사진 고르기 결과")
@@ -1948,7 +1946,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         super.onActivityResult(requestCode, resultCode, data)
         if (fontMenu.onResult(requestCode, resultCode, data)) return
         if (requestCode != PICK_PHOTO && requestCode != PICK_BG) return
-        val uri = PickImage.uri(data) ?: return
+        val uri = data?.data ?: return
         val bgFor = pickBgFor.takeIf { requestCode == PICK_BG }
         val land = pickLand
         val name = bgFor?.let { WidgetPhoto.background(it.key, land) } ?: WidgetPhoto.fileOf(pickPhotoFor, land)
