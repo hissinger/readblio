@@ -542,14 +542,13 @@ class SettingsActivity : EinkActivity() {
         col.addView(StepSlider(this, steps, value, onStep = { valueText.text = "$it%" }, onCommit = onCommit))
     }
 
-    /** 사진을 줄 수 있는 앱 목록을 띄워 사용자가 앱을 고른다([PickImage.chooser]). 결과는 [onActivityResult]. */
+    /** 사진 고르기 화면([PhotoPickActivity])을 연다. 결과는 [onActivityResult]. */
     private fun pickWallpaper() {
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.wallpaper_choose)), PICK_WALLPAPER) }.isFailure) pictureFailed("no picker")
+        startActivityForResult(PhotoPickActivity.intent(this, getString(R.string.wallpaper_choose)), PICK_WALLPAPER)
     }
 
     /**
-     * 고른 사진을 받는다. 사용자가 닫은 것(취소)만 조용히 끝내고, 그 밖에 주소 없이 돌아오거나 읽지 못하면 실패 창에 진단 한 줄을 붙인다
-     * (iReader 계열에서 고른 뒤 아무 일 없이 끝난다는 보고: 사진으로 받아 원인을 가린다).
+     * 고른 사진을 받는다. 고르지 않고 닫았으면 그대로, 읽지 못하면 실패 창에 진단 한 줄을 붙인다.
      */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -557,8 +556,7 @@ class SettingsActivity : EinkActivity() {
         if (requestCode == PICK_ART_OVERLAY || requestCode == PICK_ART_FOLDER) return onScreenArtResult(requestCode, resultCode, data)
         if (requestCode == PICK_LOCK_COVER) return onLockCoverResult(resultCode, data)
         if (requestCode != PICK_WALLPAPER) return
-        val uri = PickImage.uri(data)
-        if (uri == null) { PickImage.noUri(resultCode, data)?.let { pictureFailed(it) }; return }
+        val uri = data?.data ?: return
         // 큰 사진은 읽고 줄이는 데 시간이 걸려 뒤에서
         Bg.run({ Wallpaper.save(this, uri) }) { result ->
             if (isFinishing || isDestroyed) return@run
@@ -651,7 +649,7 @@ class SettingsActivity : EinkActivity() {
     }
 
     private fun pickArt() {
-        if (runCatching { startActivityForResult(PickImage.chooser(getString(R.string.screen_art_overlay)), PICK_ART_OVERLAY) }.isFailure) pictureFailed("no picker")
+        startActivityForResult(PhotoPickActivity.intent(this, getString(R.string.screen_art_overlay)), PICK_ART_OVERLAY)
     }
 
     /** 저장할 폴더 고르기(시스템 문서 트리). 고른 폴더는 다시 켜도 쓸 수 있게 권한을 남긴다. */
@@ -679,8 +677,7 @@ class SettingsActivity : EinkActivity() {
             renderLockScreen()
             return
         }
-        val uri = PickImage.uri(data)
-        if (uri == null) { PickImage.noUri(resultCode, data)?.let { pictureFailed(it) }; return }
+        val uri = data?.data ?: return
         Bg.run({ ScreenArt.saveOverlay(this, uri) }) { result ->
             if (isFinishing || isDestroyed) return@run
             ReaderWatchService.refreshScreenArt()
