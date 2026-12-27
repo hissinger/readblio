@@ -163,19 +163,25 @@ class BookcaseTest {
     }
 
     @Test fun `기간과 카테고리를 저장한다`() {
-        val m = mapOf("bookcase" to WidgetStyle(caseYear = true, caseCats = setOf(3, Categories.NONE)), "bookcase2" to WidgetStyle(caseCats = setOf(12), caseDepth = false, caseShelves = 3))
-        assertEquals("bookcase:zy,zm-1.3;bookcase2:zx,zn3,zm12", WidgetStyles.format(m))
+        val m = mapOf("bookcase" to WidgetStyle(caseYear = true, caseCats = setOf(3, Categories.NONE)), "bookcase2" to WidgetStyle(caseCats = setOf(12), caseDepth = false, caseShelves = 3),
+            "stack" to WidgetStyle(caseDrawn = true))
+        assertEquals("bookcase:zy,zm-1.3;bookcase2:zx,zn3,zm12;stack:zd", WidgetStyles.format(m))
         assertEquals(m, WidgetStyles.parse(WidgetStyles.format(m)))
     }
 
-    private fun widget(n: Int, wDp: Int, hDp: Int, style: WidgetStyle = WidgetStyle()) = BookcaseWidget(app, HomeWidget.BOOKCASE, style, false).apply {
-        books = List(n) { CaseBook(ShelfBook("$it", "책 제목 $it", "저자", null, 0), 0, false, null) }
+    private fun widget(n: Int, wDp: Int, hDp: Int, style: WidgetStyle = WidgetStyle(), kind: HomeWidget = HomeWidget.BOOKCASE) =
+        widget(List(n) { CaseBook(ShelfBook("$it", "책 제목 $it", "저자", null, 0), 0, false, null) }, wDp, hDp, style, kind)
+
+    private fun widget(list: List<CaseBook>, wDp: Int, hDp: Int, style: WidgetStyle, kind: HomeWidget) = BookcaseWidget(app, kind, style, false).apply {
+        books = list
         val w = context.dp(wDp)
         val h = context.dp(hDp)
         measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         layout(0, 0, w, h)
-        draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+        picture(this)
     }
+
+    private fun picture(v: View): Bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
     @Test fun `책이 많으면 쪽으로 나누고 끝에서 멈춘다, 작은 칸에서도 그린다`() {
         val v = widget(60, 532, 200)
@@ -192,6 +198,72 @@ class BookcaseTest {
         widget(0, 300, 200)
     }
 
+    @Test fun `책 탑은 오래된 책부터 채우고, 새로 쌓는 탑이 첫째`() {
+        // 0 이 가장 최근 책. 세 권씩 차고, 최근 두 권이 새 탑
+        assertEquals(listOf(0..1, 2..4, 5..7), Bookcase.towers(List(8) { slot() }, 30).map { it.books })
+        assertEquals(listOf(0..2, 3..5), Bookcase.towers(List(6) { slot() }, 30).map { it.books })
+        assertEquals(listOf(0..0), Bookcase.towers(List(1) { slot(50) }, 30).map { it.books })
+        assertTrue(Bookcase.towers(emptyList(), 30).isEmpty())
+    }
+
+    @Test fun `책 탑은 넓으면 탑을 나란히 세우고, 넘치면 쪽으로 나누며, 첫 쪽에 최근 책`() {
+        fun stack(n: Int, w: Int, h: Int, st: WidgetStyle = WidgetStyle()) = widget(n, w, h, st, HomeWidget.STACK)
+        val narrow = stack(60, 190, 400)
+        val wide = stack(60, 532, 400)
+        assertTrue(narrow.pageCount > wide.pageCount)
+        assertEquals(1, stack(3, 190, 400).pageCount)
+        // 첫 쪽은 최근 책부터 빠짐없이, 마지막 쪽까지 가면 멈춘다
+        val first = narrow.shownFirst().first.map { it.id }
+        assertEquals(List(first.size) { "$it" }, first)
+        repeat(100) { narrow.next() }
+        assertEquals(narrow.pageCount - 1, narrow.page)
+        assertTrue("59" in narrow.shownFirst().first.map { it.id })
+        // 고른 단 수는 책장만 쓴다
+        assertEquals(narrow.pageCount, stack(60, 190, 400, WidgetStyle(caseShelves = 1)).pageCount)
+        for ((w, h) in listOf(50 to 50, 60 to 400, 532 to 60, 532 to 700)) for (d in listOf(true, false)) stack(30, w, h, WidgetStyle(caseDrawn = d, caseDepth = d))
+        stack(0, 190, 300)
+    }
+
+    @Test fun `낮은 책 탑의 두꺼운 책은 놓을 자리까지만 두껍다`() {
+        val thick = listOf(CaseBook(ShelfBook("a", "두꺼운 책", "저자", null, 0), 0, false, Spines.Size(0, 0, 225, 900, 45)))
+        for ((w, h) in listOf(532 to 60, 330 to 56)) {
+            val b = picture(widget(thick, w, h, WidgetStyle(title = false, caseDepth = false), HomeWidget.STACK))
+            // 제목이 없으면 위 6dp 뒤가 책 그림이고, 책 위 5dp 는 늘 빈다. 책은 그 아래에 그려져 있다
+            fun filled(dp: Int) = (0 until b.width).count { android.graphics.Color.alpha(b.getPixel(it, app.dp(dp))) != 0 }
+            assertEquals("$w $h", 0, filled(8))
+            assertTrue("$w $h", filled(20) > b.width / 4)
+        }
+    }
+
+    @Test fun `얇은 책등에 긴 제목을 써도 짧은 제목보다 글자가 커지지 않는다`() {
+        // 책 탑의 얇은 책 한 권에 쓴 제목의 높이(px): 제목 자리에서 색이 둘 이상인 줄의 수
+        fun height(title: String): Int {
+            val thin = listOf(CaseBook(ShelfBook("a", title, "", null, 0), 0, false, Spines.Size(0, 0, 225, 60, 5)))
+            val b = picture(widget(thin, 340, 100, WidgetStyle(title = false, caseDrawn = true, caseDepth = false), HomeWidget.STACK))
+            return (0 until b.height).count { y -> (b.width / 6 until b.width / 2).map { b.getPixel(it, y) }.distinct().size > 1 }
+        }
+        val short = height("가나다라마바사")
+        val long = height("가나다라마바사".repeat(8))
+        assertTrue("$short", short > 3)
+        assertTrue("$short → $long", long <= short + 1)
+    }
+
+    @Test fun `입체 효과의 명암이 그린 책등의 글자를 덮지 않는다`() {
+        // 밝은 책등에 쓴 글자색 그대로인 점의 수
+        fun ink(kind: HomeWidget, depth: Boolean): Int {
+            val v = widget(12, 300, 700, WidgetStyle(caseDrawn = true, caseDepth = depth), kind)
+            assertEquals("모두 한 쪽에", 1, v.pageCount)
+            val b = picture(v)
+            return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.count { it == 0xFF141414.toInt() }
+        }
+        for (kind in listOf(HomeWidget.BOOKCASE, HomeWidget.STACK)) {
+            val flat = ink(kind, false)
+            val round = ink(kind, true)
+            assertTrue("$kind", flat > 100)
+            assertTrue("$kind $flat → $round", round > flat * 0.7)
+        }
+    }
+
     @Test fun `그리는 사이 책등 그림이 생겨도 홈이 알려 줄 때까지 그린 책등으로`() {
         val book = ShelfBook("b-new", "새 책", "저자", null, 0)
         val key = Spines.key(book)
@@ -201,11 +273,7 @@ class BookcaseTest {
         try {
             // 높이만 아는 책 · 아무것도 모르는 책
             for (spine in listOf(null, Spines.Size(0, 0, 200))) {
-                val v = BookcaseWidget(app, HomeWidget.BOOKCASE, WidgetStyle(), false)
-                v.books = listOf(CaseBook(book, 0, false, spine))
-                v.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
-                v.layout(0, 0, 600, 300)
-                v.draw(Canvas(Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)))
+                widget(listOf(CaseBook(book, 0, false, spine)), 300, 200, WidgetStyle(), HomeWidget.BOOKCASE)
             }
             assertEquals(Spines.Size(100, 1200, 0), Spines.size(app, key))
         } finally {

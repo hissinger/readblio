@@ -8,6 +8,7 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -81,6 +82,15 @@ object Bookcase {
         return out
     }
 
+    /**
+     * 책 탑: 가장 오래된 책부터 높이 [height] 가 찰 때까지 쌓고 새 탑으로. 새로 쌓는 탑(최근 책, 덜 찼을 수 있다)이 첫째, 다 찬 옛 탑이 그 뒤
+     * (1쪽에 새로 쌓는 탑이 보이게, 2026-12-27 사용자 결정). [slots] 는 최근 책부터.
+     */
+    fun towers(slots: List<Slot>, height: Int): List<Row> {
+        val top = slots.lastIndex
+        return rows(slots.asReversed(), height, 0).map { Row(top - it.books.last..top - it.books.first, -1) }.asReversed()
+    }
+
     /** 칸에 꽂는 가장 큰 책의 높이(mm) */
     private const val TALL_MM = 225f
 
@@ -152,6 +162,9 @@ object Bookcase {
 /**
  * 책장 위젯(DESIGN.md `책장`): 올해 읽은 책에 보이는 책을 최근 책부터 선반에 꽂는다. 책등은 받아 둔 실제 그림([Spines]), 없으면 제목·저자로 그린다. 칸마다 한 권은 정면 표지.
  * 높이에 따라 칸이 늘고 넘치면 쪽으로(제목 줄 `‹ 1 / 2 ›`·밀기). 책은 원래 색(흑백 테마는 회색)이고 내용 색은 제목 줄에만 쓴다.
+ *
+ * 책 탑 위젯(DESIGN.md `책 탑`)도 여기서 그린다([stack]): 같은 책·책등·쪽을 쓰고 놓는 것만 다르다. 칸 하나가 탑 하나([Bookcase.towers])이고, 탑들은 선반 하나에 나란히 선다.
+ * 책은 세운 책등을 왼쪽으로 눕혀(책 위가 왼쪽) 오래된 책부터 쌓아 최근 책이 맨 위에 온다.
  */
 @SuppressLint("ClickableViewAccessibility")
 class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: Boolean) : WidgetBox(context, kind, style, land), Paged {
@@ -195,6 +208,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         else books.filterIndexed { i, _ -> i in now }.map { it.book } to books.filterIndexed { i, _ -> i !in now }.map { it.book }
     }
 
+    private val stack = kind.base == HomeWidget.STACK
     private val color = Palette.current.color
     private val depth = style.caseDepth
     private val tone = Crema.contrastTone(context)
@@ -204,11 +218,15 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
 
     private var rows: List<Bookcase.Row> = emptyList()
     private var slots: List<Bookcase.Slot> = emptyList()
+    /** 한 쪽의 칸 수(책 탑은 나란히 선 탑 수) */
     private var shelves = 1
     /** 지금 높이에서 고를 수 있는 가장 많은 단(책 높이 [MIN_BOOK_DP] 이상, 그린 뒤에 안다) */
     var maxShelves = 1
         private set
+    /** 칸에 꽂는 가장 큰 책의 높이(책 탑은 눕힌 길이 = 탑의 폭) */
     private var bookH = 0
+    /** 선반 위 책이 놓이는 높이(책장은 [bookH] 와 같다) */
+    private var roomH = 0
     /** 배치한 칸 크기(책이 바뀌면 null) */
     private var laidFor: Pair<Int, Int>? = null
     /** 쪽 표시를 누르는 자리(위젯 안, 쪽이 하나면 빈 자리) */
@@ -238,14 +256,14 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         val titled = style.titleOf(kind)
         val head = headHeight(titled)
         lay(inner, h - head)
-        if (titled) drawHead(canvas, pad.toFloat(), (w - pad).toFloat(), h) else pageTouch.setEmpty()
-        if (bookH < px(MIN_DRAW_DP)) return
+        if (titled) drawHead(canvas, pad.toFloat(), (w - pad).toFloat()) else pageTouch.setEmpty()
+        if (minOf(bookH, roomH) < px(MIN_DRAW_DP)) return
         val bmp = picture(inner, h - head)
         canvas.drawBitmap(bmp, pad.toFloat(), head.toFloat(), null)
         if (books.isEmpty()) {
             title.color = ink?.ink ?: Ui.GRAY
-            val s = TextUtils.ellipsize(context.getString(R.string.bookcase_empty), title, inner.toFloat(), TextUtils.TruncateAt.END).toString()
-            canvas.drawText(s, pad + (inner - title.measureText(s)) / 2, head + px(ABOVE_DP) + bookH / 2f, title)
+            val s = TextUtils.ellipsize(context.getString(if (stack) R.string.stack_empty else R.string.bookcase_empty), title, inner.toFloat(), TextUtils.TruncateAt.END).toString()
+            canvas.drawText(s, pad + (inner - title.measureText(s)) / 2, head + px(ABOVE_DP) + roomH / 2f, title)
         }
     }
 
@@ -259,7 +277,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         else -> base() + title.fontMetricsInt.descent
     }
 
-    private fun drawHead(canvas: Canvas, left: Float, right: Float, h: Int) {
+    private fun drawHead(canvas: Canvas, left: Float, right: Float) {
         val main = ink?.ink ?: Ui.GRAY
         title.color = main
         count.color = main
@@ -288,10 +306,10 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         val name = context.getString(kind.label)
         val n = if (books.isEmpty()) "" else context.getString(R.string.year_books_count, books.size)
         val gap = context.dpf(10)
-        val nw = if (n.isEmpty()) 0f else gap + count.measureText(n)
-        val s = TextUtils.ellipsize(name, title, maxOf(0f, end - left - nw), TextUtils.TruncateAt.END).toString()
+        // 좁으면 권수를 빼고 이름을 남긴다
+        val s = TextUtils.ellipsize(name, title, maxOf(0f, end - left), TextUtils.TruncateAt.END).toString()
         canvas.drawText(s, left, y, title)
-        if (n.isNotEmpty() && left + title.measureText(s) + nw <= end) canvas.drawText(n, left + title.measureText(s) + gap, y, count)
+        if (n.isNotEmpty() && left + title.measureText(s) + gap + count.measureText(n) <= end) canvas.drawText(n, left + title.measureText(s) + gap, y, count)
         if (style.showLine(kind)) {
             linePaint.color = ink?.ink ?: Ui.BLACK
             canvas.drawRect(left, lineY().toFloat(), right, (lineY() + thick()).toFloat(), linePaint)
@@ -302,24 +320,39 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     private fun lay(w: Int, h: Int) {
         if (laidFor == w to h) return
         val extra = px(ABOVE_DP) + px(BOARD_DP) + px(BELOW_DP)
+        val room = w - 2 * px(SIDE_DP)
+        if (stack) layStack(room, h - extra) else layCase(room, h, extra)
+        laidFor = w to h
+        val p = page.coerceIn(0, pageCount - 1)
+        if (p != page) { page = p; onPage?.invoke(p) }
+    }
+
+    /** 책 탑: 폭 [room] 에 탑을 [TOWER_DP] 이상으로 나란히, 높이 [h] 가 찰 때까지 쌓는다([Bookcase.towers]) */
+    private fun layStack(room: Int, h: Int) {
+        val gap = px(TOWER_GAP_DP)
+        shelves = maxOf(1, (room + gap) / (px(TOWER_DP) + gap))
+        bookH = maxOf(0, (room - gap * (shelves - 1)) / shelves)
+        roomH = maxOf(0, h)
+        slots = if (bookH <= 0) emptyList() else books.map { Bookcase.Slot(spineSize(it).first, 0, 0) }
+        rows = Bookcase.towers(slots, roomH)
+    }
+
+    private fun layCase(room: Int, h: Int, extra: Int) {
         maxShelves = Bookcase.shelves(h, px(MIN_BOOK_DP), extra)
         shelves = if (style.caseShelves > 0) minOf(style.caseShelves, maxShelves) else Bookcase.shelves(h, px(ROW_BOOK_DP), extra)
         bookH = maxOf(0, h / shelves - extra)
-        val room = w - 2 * px(SIDE_DP)
+        roomH = bookH
         val fronts = bookH >= px(FRONT_MIN_DP)
         slots = if (bookH <= 0) emptyList() else books.map { b ->
             val (sw, _) = spineSize(b)
             Bookcase.Slot(sw, if (fronts && b.hasCover) coverWidth(b).takeIf { it <= room / 3 } ?: 0 else 0, b.halves)
         }
         rows = Bookcase.rows(slots, room, px(GAP_DP))
-        laidFor = w to h
-        val p = page.coerceIn(0, pageCount - 1)
-        if (p != page) { page = p; onPage?.invoke(p) }
     }
 
     private fun pageRows() = rows.drop(page * shelves).take(shelves)
 
-    /** 책등의 폭·높이(px): 그림은 실제 비율, 폭은 [Bookcase.minSpine] 이상(2026-12-27 사용자 결정). 모르는 값은 다른 책과 비슷하게(책마다 정해진 값) */
+    /** 책등의 폭·높이(px): 그림은 실제 비율, 폭은 [Bookcase.minSpine] 이상(2026-12-27 사용자 결정. 책 탑은 [STACK_MIN_DP]: 더 두꺼우면 얇은 책과 두꺼운 책이 같아 보인다). 모르는 값은 다른 책과 비슷하게(책마다 정해진 값) */
     private fun spineSize(b: CaseBook): Pair<Int, Int> {
         val s = b.spine
         val seed = seed(b.book)
@@ -329,6 +362,8 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
             s != null && (s.thick > 0 || s.pages > 0) -> Bookcase.thicknessRatio(s.thick, s.pages) * bookH
             else -> (0.07f + seed % 20 / 20f * 0.045f) * bookH
         }
+        // 낮은 책 탑: 놓을 자리보다 두꺼우면 위가 잘려 제목이 가려진다
+        if (stack) return Math.round(w).coerceIn(px(STACK_MIN_DP), maxOf(px(STACK_MIN_DP), roomH)) to h
         return maxOf(px(Bookcase.minSpine(bookH / context.dpf(1))), Math.round(w)) to h
     }
 
@@ -353,23 +388,25 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     private fun picture(w: Int, h: Int): Bitmap {
         val shown = pageRows()
         val align = style.alignOf(kind)
-        val key = listOf(w, h, shelves, color, depth, tone, align, HomePrefs(context).appFont, shown.map { r -> r.books.map { i -> listOf(look(books[i]), i == r.front) } }).toString()
+        val key = listOf(w, h, stack, style.caseDrawn, shelves, color, depth, tone, align, HomePrefs(context).appFont, shown.map { r -> r.books.map { i -> listOf(look(books[i]), i == r.front) } }).toString()
         pictures.get(key)?.let { return it }
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val rowH = h / shelves
-        for (r in 0 until shelves) {
+        if (stack) drawShelf(c, w, px(ABOVE_DP) + roomH, placeTowers(shown, w, align))
+        else for (r in 0 until shelves) {
             val floor = r * rowH + px(ABOVE_DP) + bookH
-            drawShelf(c, w, floor, shown.getOrNull(r), align, last = page * shelves + r == rows.lastIndex)
+            drawShelf(c, w, floor, place(shown.getOrNull(r), w, align, last = page * shelves + r == rows.lastIndex))
         }
         pictures.put(key, out)
         return out
     }
 
-    private class Placed(val bmp: Bitmap, val x: Float, val lean: Float)
+    /** 놓은 책: 왼쪽 [x], 기운 각도 [lean], 선반에서 책 밑까지 [up](눕혀 쌓은 책) */
+    private class Placed(val bmp: Bitmap, val x: Float, val lean: Float, val up: Int = 0)
 
-    /** 한 칸: 선반 윗면 → 책 그늘 → 책 → 선반 앞면과 밑 그늘. [floor] 는 책이 서는 y */
-    private fun drawShelf(c: Canvas, w: Int, floor: Int, row: Bookcase.Row?, align: Int, last: Boolean) {
+    /** 한 칸([placed] 는 놓은 책): 선반 윗면 → 책 그늘 → 책 → 선반 앞면과 밑 그늘. [floor] 는 책이 서는 y */
+    private fun drawShelf(c: Canvas, w: Int, floor: Int, placed: List<Placed>) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val surface = if (color) 0xFFE9E3D8.toInt() else 0xFFECECEC.toInt()
         val face = if (color) 0xFFFAF7F0.toInt() else Color.WHITE
@@ -380,7 +417,6 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         c.drawRect(0f, top, w.toFloat(), lip, p.apply { this.color = shade(surface) })
         c.drawRect(0f, top, w.toFloat(), top + thin, p.apply { this.color = shade(if (this@BookcaseWidget.color) 0xFFD4CCBE.toInt() else 0xFFBBBBBB.toInt()) })
 
-        val placed = place(row, w, align, last)
         c.save()
         c.clipRect(0f, 0f, w.toFloat(), lip)
         val blur = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -392,18 +428,18 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         if (depth) for (b in placed) {
             c.save()
             c.rotate(-b.lean, b.x, floor.toFloat())
-            c.drawRect(b.x + dx, floor - b.bmp.height + dy, b.x + b.bmp.width + dx, floor + dy, blur)
+            c.drawRect(b.x + dx, floor - b.up - b.bmp.height + dy, b.x + b.bmp.width + dx, floor - b.up + dy, blur)
             c.restore()
         }
         // 책이 선반에 닿는 자리의 진한 선(기댄 책은 모서리만 닿아 긋지 않는다)
         p.color = dark(0.75f)
-        if (depth) for (b in placed) if (b.lean == 0f) c.drawRect(b.x + thin, floor - thin, b.x + b.bmp.width - thin, floor + thin, p)
+        if (depth) for (b in placed) if (b.lean == 0f && b.up == 0) c.drawRect(b.x + thin, floor - thin, b.x + b.bmp.width - thin, floor + thin, p)
         c.restore()
         val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         for (b in placed) {
             c.save()
             c.rotate(-b.lean, b.x, floor.toFloat())
-            c.drawBitmap(b.bmp, b.x, (floor - b.bmp.height).toFloat(), if (b.lean == 0f) null else smooth)
+            c.drawBitmap(b.bmp, b.x, (floor - b.up - b.bmp.height).toFloat(), if (b.lean == 0f) null else smooth)
             c.restore()
         }
 
@@ -442,15 +478,38 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         return out
     }
 
+    /** 책 탑: 탑마다 [bookH] 폭, 옛 탑이 왼쪽·새로 쌓는 탑이 오른쪽([towers] 는 새 탑부터), 순번이 앞(최근)인 책을 위에. 짧은 책은 남는 폭 안에서 책마다 정해진 만큼 어긋나게 */
+    private fun placeTowers(towers: List<Bookcase.Row>, w: Int, align: Int): List<Placed> {
+        val side = px(SIDE_DP)
+        val gap = px(TOWER_GAP_DP)
+        val used = bookH * towers.size + gap * (towers.size - 1)
+        val x = WidgetStyle.startX(align, used.toFloat(), side.toFloat(), (w - side).toFloat())
+        val turn = Matrix().apply { postRotate(-90f) }
+        val out = ArrayList<Placed>()
+        towers.asReversed().forEachIndexed { t, row ->
+            var up = 0
+            for (i in row.books.reversed()) {
+                val s = spine(books[i])
+                val b = Bitmap.createBitmap(s, 0, 0, s.width, s.height, turn, false)
+                val slack = bookH - b.width
+                val shift = (seed(books[i].book) / 13 % 101 / 50f - 1) * minOf(slack / 2f, context.dpf(SHIFT_DP))
+                out += Placed(b, Math.round(x + t * (bookH + gap) + slack / 2f + shift).toFloat(), 0f, up)
+                up += b.height
+            }
+        }
+        return out
+    }
+
     /** 책등 그림: 실제 책등(얇으면 [MAX_STRETCH] 배까지 넓히고 모자란 폭은 가장자리 색으로)이나 그린 책등에 둥근 명암 */
     private fun spine(b: CaseBook): Bitmap {
         val (w, h) = spineSize(b)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         // 위젯이 책등을 아는 책만(뒤에서 방금 받은 그림은 홈이 알려 준 뒤에)
-        val image = b.spine?.takeIf { it.hasImage }
+        val image = b.spine?.takeIf { it.hasImage && !style.caseDrawn }
         val src = image?.let { Spines.load(context, Spines.key(b.book), it, h) }
-        if (image == null || src == null) drawSpine(c, b, w, h)
+        val bg = if (src == null) spineColor(b) else 0
+        if (image == null || src == null) drawSpine(c, bg, w, h)
         else {
             val natural = image.w.toFloat() / image.h * h
             val iw = Math.round(minOf(w.toFloat(), natural * MAX_STRETCH))
@@ -468,11 +527,17 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
             c.drawBitmap(src, null, Rect(x, 0, x + iw, h), paint)
             src.recycle()
         }
-        if (!depth) return finish(out, c)
-        // 둥근 책등: 빛은 왼쪽 위, 오른쪽으로 갈수록 그늘
-        val k = if (color) 1f else 1.15f
-        across(c, w, h, 0, k, floatArrayOf(0f, .06f, .16f, .4f, .62f, .82f, .94f, 1f), floatArrayOf(.38f, .2f, .03f, 0f, .06f, .22f, .42f, .6f))
-        across(c, w, h, 255, k, floatArrayOf(0f, .1f, .2f, .3f, .46f, 1f), floatArrayOf(0f, .1f, .42f, .26f, 0f, 0f))
+        if (depth) {
+            // 둥근 책등: 빛은 왼쪽 위, 오른쪽으로 갈수록 그늘. 눕히면 오른쪽이 위가 되므로 책 탑은 뒤집어 칠한다
+            c.save()
+            if (stack) c.scale(-1f, 1f, w / 2f, 0f)
+            val k = if (color) 1f else 1.15f
+            across(c, w, h, 0, k, floatArrayOf(0f, .06f, .16f, .4f, .62f, .82f, .94f, 1f), floatArrayOf(.38f, .2f, .03f, 0f, .06f, .22f, .42f, .6f))
+            across(c, w, h, 255, k, floatArrayOf(0f, .1f, .2f, .3f, .46f, 1f), floatArrayOf(0f, .1f, .42f, .26f, 0f, 0f))
+            c.restore()
+        }
+        // 글자는 명암 위에(명암이 글자를 덮으면 제목이 흐려진다)
+        if (src == null) drawNames(c, b.book, Bookcase.inkOn(bg), w, h)
         return finish(out, c)
     }
 
@@ -538,14 +603,19 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         return out
     }
 
-    /** 그린 책등: 표지에서 가장 넓은 색(표지가 없으면 책마다 정해진 색) 바탕에 위아래 띠, 제목과 저자(한글·한자는 세워 쌓고, 로마자는 오른쪽으로 눕힌다) */
-    private fun drawSpine(c: Canvas, b: CaseBook, w: Int, h: Int) {
-        val book = b.book
-        val bg = (coverColor(b) ?: COLORS[seed(book) / 7 % COLORS.size]).let { if (color) it else WidgetStyle.gray(WidgetStyle.grayPct(it)) }
-        val inkColor = Bookcase.inkOn(bg)
+    /** 그린 책등의 바탕색: 표지에서 가장 넓은 색(표지가 없으면 책마다 정해진 색), 흑백 테마는 그 밝기의 회색 */
+    private fun spineColor(b: CaseBook) = (coverColor(b) ?: COLORS[seed(b.book) / 7 % COLORS.size]).let { if (color) it else WidgetStyle.gray(WidgetStyle.grayPct(it)) }
+
+    /** 그린 책등: 바탕 [bg] 에 위아래 띠 */
+    private fun drawSpine(c: Canvas, bg: Int, w: Int, h: Int) {
         c.drawColor(bg)
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = inkColor }
+        val p = Paint().apply { this.color = Bookcase.inkOn(bg) }
         for (y in floatArrayOf(h * 0.03f, h * 0.965f)) c.drawRect(0f, y, w.toFloat(), y + maxOf(1f, h * 0.005f), p)
+    }
+
+    /** 그린 책등의 제목과 저자(한글·한자는 세워 쌓고, 로마자는 오른쪽으로 눕힌다. 책 탑은 모두 눕혀 쌓았을 때 바로 읽힌다) */
+    private fun drawNames(c: Canvas, book: ShelfBook, inkColor: Int, w: Int, h: Int) {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = inkColor }
         p.typeface = Ui.bold
         val name = book.title.substringBefore(':').ifBlank { book.title }.trim()
         column(c, name, p, w, h * 0.07f, h * (if (book.author.isBlank()) 0.93f else 0.64f), minOf(w * 0.62f, h * 0.08f), h * 0.034f, end = false)
@@ -560,11 +630,12 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         return Bookcase.coverColor(px)
     }
 
-    /** [top]~[bottom] 에 글자를 세로로: [max] 부터 줄이고 [min] 에도 들지 않으면 끝을 `…`. [end] 면 아래에 붙인다 */
-    private fun column(c: Canvas, text: String, p: TextPaint, w: Int, top: Float, bottom: Float, max: Float, min: Float, end: Boolean) {
+    /** [top]~[bottom] 에 글자를 세로로: [max] 부터 줄이고 [least] 에도 들지 않으면 끝을 `…`(얇은 책은 [max] 가 더 작다: 그보다 키우지 않는다). [end] 면 아래에 붙인다 */
+    private fun column(c: Canvas, text: String, p: TextPaint, w: Int, top: Float, bottom: Float, max: Float, least: Float, end: Boolean) {
         if (text.isEmpty()) return
+        val min = minOf(least, max)
         val room = bottom - top
-        if (!Bookcase.stacks(text)) {
+        if (stack || !Bookcase.stacks(text)) {
             p.textSize = max
             val wide = p.measureText(text)
             if (wide > room) p.textSize = maxOf(min, max * room / wide)
@@ -579,7 +650,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         fun step(ch: String, size: Float) = if (ch == " ") size * 0.4f else size * 1.1f
         var s = Bookcase.letters(text)
         val unit = s.sumOf { step(it, 1f).toDouble() }.toFloat()
-        val size = (room / unit).coerceIn(min, maxOf(min, max))
+        val size = (room / unit).coerceIn(min, max)
         if (unit * size > room) {
             while (s.isNotEmpty() && s.sumOf { step(it, size).toDouble() } + step("…", size) > room) s = s.dropLast(1)
             s = s.dropLastWhile { it == " " } + "…"
@@ -603,6 +674,11 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         private const val ROW_BOOK_DP = 150f
         private const val FRONT_MIN_DP = 110f
         private const val MIN_DRAW_DP = 24f
+        /** 책 탑: 탑의 최소 폭, 탑 사이, 책의 최소 두께, 짧은 책을 어긋나게 놓는 한도 */
+        private const val TOWER_DP = 160f
+        private const val TOWER_GAP_DP = 12f
+        private const val STACK_MIN_DP = 12f
+        private const val SHIFT_DP = 6f
         /** 책 위 · 선반 두께 · 선반 밑 그늘, 칸 양 끝, 책 사이, 정면 표지의 책배 */
         private const val ABOVE_DP = 5f
         private const val BOARD_DP = 9f

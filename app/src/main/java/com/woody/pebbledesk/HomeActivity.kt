@@ -214,10 +214,10 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     /** 홈의 숫자 통계 위젯과 그 값(위젯이 있을 때만 센다: 올해 완독은 모든 책 기록을 모은다) */
     private val numberViews = mutableListOf<NumberWidget>()
     private var numbers: NumberValues? = null
-    /** 홈의 책장 위젯과 위젯마다 보던 쪽(위젯을 새로 만들어도 잇는다) */
+    /** 홈의 책장 · 책 탑 위젯과 위젯마다 보던 쪽(위젯을 새로 만들어도 잇는다) */
     private val bookcaseViews = mutableMapOf<HomeWidget, BookcaseWidget>()
     private val bookcasePages = HashMap<HomeWidget, Int>()
-    /** 손가락을 댄 책장(밀면 그 책장의 쪽을 넘긴다) */
+    /** 손가락을 댄 책장 · 책 탑(밀면 그 위젯의 쪽을 넘긴다) */
     private var touchedCase: BookcaseWidget? = null
     /** 직접 배치에서 맨 앞 책을 그리는 폭(px, 여백 포함 = 홈 폭에 해당). 0 이면 홈 폭. [mainInfoWidth] 가 쓴다. */
     private var customMainW = 0
@@ -639,7 +639,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         if (e.selected != null || e.handle != null) { e.selected = null; e.handle = null; editPicked() } else endEdit(save = false)
     }
 
-    /** 함께 읽는 책 줄에서 시작한 밀기는 책을, 책장 위면 책장을, 그 밖은 자주 쓰는 앱을 넘긴다. 책이 한 쪽뿐이면 자주 쓰는 앱. */
+    /** 함께 읽는 책 줄에서 시작한 밀기는 책을, 책장 · 책 탑 위면 그 위젯을, 그 밖은 자주 쓰는 앱을 넘긴다. 책이 한 쪽뿐이면 자주 쓰는 앱. */
     override fun onSwipe(toLeft: Boolean): Boolean {
         if (editing != null) return false
         touchedCase?.takeIf { it.pageCount > 1 }?.let { if (toLeft) it.next() else it.prev(); return true }
@@ -1040,14 +1040,14 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         return NumberStats.compute(days, NumberStats.finishedYear(this, filter), prefs.readingGoals(), ReadingLog.since(this))
     }
 
-    /** 책장마다 꽂을 책을 다시 고른다(같으면 다시 그리지 않는다) */
+    /** 책장 · 책 탑마다 보일 책을 다시 고른다(같으면 다시 그리지 않는다) */
     private fun fillBookcases() = bookcaseViews.forEach { (w, v) -> fillBookcase(v, styleOf(w)) }
 
     private fun fillBookcase(v: BookcaseWidget, st: WidgetStyle) {
         v.books = Bookcase.books(this, StatsFilter.of(this, st.caseCats), st.caseYear)
     }
 
-    /** 책장에 꽂힌 책의 없는 책등을 뒤에서 받는다(사용자가 켰고 인터넷이 될 때, 홈이 보이는 동안만). 다 받으면 한 번에 다시 그린다 */
+    /** 책장 · 책 탑에 보이는 책의 없는 책등을 뒤에서 받는다(사용자가 켰고 인터넷이 될 때, 홈이 보이는 동안만). 다 받으면 한 번에 다시 그린다 */
     private fun fetchSpines() {
         if (!online || bookcaseViews.isEmpty() || !prefs.spinesOnline) return
         val korean = !HomePrefs.isEnglish(this)
@@ -1069,8 +1069,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     }
 
     /**
-     * 실제 책등을 받을지 묻는 창: 책장에 꽂는 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 책장을 넣을 때, 받기로 한 적이 없으면 묻는다
-     * (`받지 않기` 를 골랐어도 다음에 책장을 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
+     * 실제 책등을 받을지 묻는 창: 책장 · 책 탑에 보이는 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 그 위젯을 넣을 때, 받기로 한 적이 없으면 묻는다
+     * (`받지 않기` 를 골랐어도 다음에 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
      */
     private fun askSpines() {
         Sheet(this).header(getString(R.string.spines_title), getString(R.string.spines_ask))
@@ -1368,7 +1368,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     values = numbers ?: numberValues().also { numbers = it }
                     setOnClickListener { startActivity(ReadingActivity.intent(this@HomeActivity)) }
                 }
-                HomeWidget.BOOKCASE -> BookcaseWidget(this, w, st, wide).apply {
+                HomeWidget.BOOKCASE, HomeWidget.STACK -> BookcaseWidget(this, w, st, wide).apply {
                     bookcaseViews[w] = this
                     fillBookcase(this, st)
                     showPage(bookcasePages[w] ?: 0)
@@ -1849,8 +1849,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             editChanged()
             // 사진이 아직 없으면 바로 고르게
             if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) pickPhoto(w)
-            // 책장을 넣으면 실제 책등을 받을지 묻는다(받기로 했으면 묻지 않는다)
-            if (w.base == HomeWidget.BOOKCASE) {
+            // 책장 · 책 탑을 넣으면 실제 책등을 받을지 묻는다(받기로 했으면 묻지 않는다)
+            if (w.showsSpines) {
                 bookcasePages.remove(w)
                 if (!prefs.spinesOnline) askSpines()
             }
@@ -2005,12 +2005,12 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         else maxOf(1, (1..FAV_MAX_ROWS).lastOrNull { favRows.listHeightPx(it) <= boxH - m.favHead(st) } ?: 1)
 
     /**
-     * 책장에 꽂을 카테고리 고르기: 보기 메뉴([showStatsFilter])와 같은 줄과 규칙, 오른쪽은 고른 기간의 권수.
+     * 책장 · 책 탑에 보일 카테고리 고르기: 보기 메뉴([showStatsFilter])와 같은 줄과 규칙, 오른쪽은 고른 기간의 권수.
      * `확인` 이면 [put], 그리고 `취소`·뒤로 가기도 위젯 메뉴로([back])
      */
-    private fun bookcaseCategories(st: WidgetStyle, back: () -> Unit, put: (Set<Long>) -> Unit) {
+    private fun bookcaseCategories(w: HomeWidget, st: WidgetStyle, back: () -> Unit, put: (Set<Long>) -> Unit) {
         val f = StatsFilter.of(this, st.caseCats)
-        val sheet = Sheet(this).header(getString(R.string.category), getString(R.string.widget_bookcase))
+        val sheet = Sheet(this).header(getString(R.string.category), getString(w.label))
         if (f.categories.isEmpty()) {
             sheet.info(getString(R.string.filter_no_category), getString(R.string.filter_no_category_sub)).done(getString(R.string.cancel), back).onBack(back).show()
             return
@@ -2120,17 +2120,18 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 if (WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) own.item(getString(R.string.photo_frame_title), right = focusName(st.focus)) { openFrame(w) }
             }
             val back = { styleSheet(w, before, beforeFrame, beforeFav) }
-            if (w.base == HomeWidget.BOOKCASE) {
+            if (w.showsSpines) {
+                val stack = w.base == HomeWidget.STACK
                 fun yearName() = getString(if (now().caseYear) R.string.bookcase_this_year else R.string.filter_all)
-                own.item(getString(R.string.bookcase_period), right = yearName(), heading = getString(R.string.bookcase_books), stay = ::yearName) {
+                own.item(getString(R.string.bookcase_period), right = yearName(), heading = getString(if (stack) R.string.stack_books else R.string.bookcase_books), stay = ::yearName) {
                     set(now().copy(caseYear = !now().caseYear))
                 }
                 own.item(getString(R.string.category), right = filterName(StatsFilter.of(this, now().caseCats)) + " ›") {
-                    bookcaseCategories(now(), back) { set(now().copy(caseCats = it)) }
+                    bookcaseCategories(w, now(), back) { set(now().copy(caseCats = it)) }
                 }
                 // 단 수: 자동(위젯 높이로) 또는 지금 높이에 드는 만큼까지. 위젯을 줄여 들지 않게 된 값은 그 줄만 더 보인다
                 fun shelvesName(n: Int) = if (n > 0) getString(R.string.bookcase_shelves_count, n) else getString(R.string.widget_auto)
-                own.item(getString(R.string.bookcase_shelves), right = shelvesName(now().caseShelves) + " ›") {
+                if (!stack) own.item(getString(R.string.bookcase_shelves), right = shelvesName(now().caseShelves) + " ›") {
                     val sheet = Sheet(this).header(getString(R.string.bookcase_shelves), getString(R.string.widget_bookcase))
                     val cur = now().caseShelves
                     for (n in ((0..(bookcaseViews[w]?.maxShelves ?: 1)) + cur).distinct()) {
@@ -2138,6 +2139,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     }
                     sheet.footer(getString(R.string.cancel)) { back() }.onBack(back).show()
                 }
+                // 책등: 실제 책등 사진 ↔ 제목을 쓴 그린 책등
+                fun spineName() = getString(if (now().caseDrawn) R.string.spine_title else R.string.spine_photo)
+                own.item(getString(R.string.spine), right = spineName(), stay = ::spineName) { set(now().copy(caseDrawn = !now().caseDrawn)) }
                 fun depthName() = getString(if (now().caseDepth) R.string.on else R.string.off)
                 own.item(getString(R.string.bookcase_depth), right = depthName(), stay = ::depthName) { set(now().copy(caseDepth = !now().caseDepth)) }
             }

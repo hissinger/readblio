@@ -15,8 +15,8 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /**
- * 책장 위젯([BookcaseWidget])의 실제 책등 그림: YES24 종이책 검색([BookSearch.yes24])에서 찾아 `files/spines/<제목·저자 해시>.jpg` 에 둔다.
- * 사용자가 켰을 때만([HomePrefs.spinesOnline]) 책장에 꽂는 책의 제목·저자를 보내 찾고, 받은 그림은 다시 받지 않는다. 찾지 못한 책은 `<해시>.none` 을 남겨
+ * 책장 · 책 탑 위젯([BookcaseWidget])의 실제 책등 그림: YES24 종이책 검색([BookSearch.yes24])에서 찾아 `files/spines/<제목·저자 해시>.jpg` 에 둔다.
+ * 사용자가 켰을 때만([HomePrefs.spinesOnline]) 그 위젯에 보이는 책의 제목·저자를 보내 찾고, 받은 그림은 다시 받지 않는다. 찾지 못한 책은 `<해시>.none` 을 남겨
  * [MISS_DAYS] 일 뒤에 다시 찾는다(연결 문제는 남기지 않고 다음 연결 때 다시). 그림이 없으면 위젯이 책등을 그린다.
  * 책의 실제 높이·쪽수·두께(뒤의 둘은 그린 책등의 두께)는 `<해시>.mm` 에 `209 484 30` 으로: YES24 상품 정보, 제목에 한글이 없는 외국 책은 Open Library(높이·쪽수만.
  * 외국 책의 책등 그림은 두 곳 다 없다).

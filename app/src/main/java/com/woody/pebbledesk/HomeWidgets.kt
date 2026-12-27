@@ -119,7 +119,14 @@ enum class HomeWidget(val key: String, val label: Int) {
     BOOKCASE3("bookcase3", R.string.widget_bookcase),
     BOOKCASE4("bookcase4", R.string.widget_bookcase),
     BOOKCASE5("bookcase5", R.string.widget_bookcase),
-    BOOKCASE6("bookcase6", R.string.widget_bookcase);
+    BOOKCASE6("bookcase6", R.string.widget_bookcase),
+    /** 읽은 책을 눕혀 쌓은 책 탑([BookcaseWidget] 이 책장과 함께 그린다, 2026-12-27 사용자 결정) */
+    STACK("stack", R.string.widget_stack),
+    STACK2("stack2", R.string.widget_stack),
+    STACK3("stack3", R.string.widget_stack),
+    STACK4("stack4", R.string.widget_stack),
+    STACK5("stack5", R.string.widget_stack),
+    STACK6("stack6", R.string.widget_stack);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -144,6 +151,7 @@ enum class HomeWidget(val key: String, val label: Int) {
             QUOTE to listOf(QUOTE, QUOTE2, QUOTE3, QUOTE4, QUOTE5, QUOTE6),
             NUM to listOf(NUM, NUM2, NUM3, NUM4, NUM5, NUM6),
             BOOKCASE to listOf(BOOKCASE, BOOKCASE2, BOOKCASE3, BOOKCASE4, BOOKCASE5, BOOKCASE6),
+            STACK to listOf(STACK, STACK2, STACK3, STACK4, STACK5, STACK6),
         )
         private val BASE: Map<HomeWidget, HomeWidget> = COPIES.flatMap { (k, l) -> l.map { it to k } }.toMap()
     }
@@ -153,6 +161,9 @@ enum class HomeWidget(val key: String, val label: Int) {
 
     /** 사진 위젯인지([PHOTOS] 중 하나) */
     val isPhoto: Boolean get() = base == PHOTO
+
+    /** 읽은 책의 책등을 보이는 위젯(책장 · 책 탑, [BookcaseWidget] 으로 그린다) */
+    val showsSpines: Boolean get() = base == BOOKCASE || base == STACK
 
     /** 시계 · 상태와 그것을 나눈 위젯([TopBarView] 로 그린다) */
     val isTopBar: Boolean get() = topBarParts != null
@@ -168,10 +179,10 @@ enum class HomeWidget(val key: String, val label: Int) {
     }
 
     /** 제목(위젯 이름)이 있는 위젯: 기본 설정에서 제목 · 제목 아래 구분선을 켜고 끈다 */
-    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL || it == BOOKCASE }
+    val hasTitle: Boolean get() = base.let { it == ALSO || it == FAV || it == STREAK || it == GRASS || it == CAL } || showsSpines
 
-    /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정). 책장은 선반이 선이라 빼고(2026-12-27 시안) */
-    val lineByDefault: Boolean get() = hasTitle && base != BOOKCASE
+    /** 처음에 제목 아래 구분선이 있는 위젯: 제목이 있는 위젯 모두(기본 설정은 모든 위젯이 같게, 2026-12-18 사용자 결정). 책장 · 책 탑은 선반이 선이라 빼고(2026-12-27 시안) */
+    val lineByDefault: Boolean get() = hasTitle && !showsSpines
 
     /** 처음에 제목을 보이는 위젯: 제목이 있는 위젯과 숫자 통계(그 `이름` 이 제목 값을 쓴다) */
     val titleByDefault: Boolean get() = hasTitle || base == NUM
@@ -644,12 +655,14 @@ data class WidgetStyle(
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
-    /** 책장 위젯에 꽂을 책: 올해 읽은 책만([caseYear], 아니면 전체)과 고른 카테고리([caseCats], 비면 `전체` = 통계에서 뺀 카테고리만 빼고. [StatsFilter]) */
+    /** 책장 · 책 탑 위젯의 책: 올해 읽은 책만([caseYear], 아니면 전체)과 고른 카테고리([caseCats], 비면 `전체` = 통계에서 뺀 카테고리만 빼고. [StatsFilter]) */
     val caseYear: Boolean = false, val caseCats: Set<Long> = emptySet(),
-    /** 책장 위젯의 입체 효과(둥근 명암·그림자). 끄면 바깥선만 있는 납작한 책 */
+    /** 책장 · 책 탑 위젯의 입체 효과(둥근 명암·그림자). 끄면 바깥선만 있는 납작한 책 */
     val caseDepth: Boolean = true,
     /** 책장 위젯의 단 수(0 이면 `자동`: 위젯 높이로). 위젯이 낮아 다 들지 않으면 드는 만큼만 그리고 값은 그대로 둔다 */
     val caseShelves: Int = 0,
+    /** 책장 · 책 탑 위젯의 책등: 실제 책등 사진 대신 제목·저자를 쓴 그린 책등으로(사진은 제목이 잘 안 읽히는 책이 있다, 2026-12-27 사용자 결정) */
+    val caseDrawn: Boolean = false,
 ) {
     /** [kind] 위젯의 제목을 보이는지(정하지 않았으면 그 위젯의 처음 값) */
     fun titleOf(kind: HomeWidget) = title ?: kind.titleByDefault
@@ -797,8 +810,9 @@ object WidgetStyles {
                 t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
                 // 내용 색: zk RRGGBB
                 t.startsWith("zk") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(ink = it) }
-                // 책장: zx 입체 효과 끔 · zy 올해 읽은 책만 · zn 단 수 · zm 카테고리 id 들(`.` 로 잇는다)
+                // 책장: zx 입체 효과 끔 · zy 올해 읽은 책만 · zn 단 수 · zd 책등 사진 대신 제목 · zm 카테고리 id 들(`.` 로 잇는다)
                 t == "zx" -> st = st.copy(caseDepth = false)
+                t == "zd" -> st = st.copy(caseDrawn = true)
                 t == "zy" -> st = st.copy(caseYear = true)
                 t.startsWith("zn") -> t.drop(2).toIntOrNull()?.let { st = st.copy(caseShelves = maxOf(0, it)) }
                 t.startsWith("zm") -> st = st.copy(caseCats = t.drop(2).split('.').mapNotNull { it.toLongOrNull() }.toSet())
@@ -861,7 +875,7 @@ object WidgetStyles {
             "e${st.stat}".takeIf { st.stat != 0 },
             st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
             st.ink?.let { "zk" + WidgetStyle.hex(it) },
-            "zx".takeIf { !st.caseDepth }, "zy".takeIf { st.caseYear }, "zn${st.caseShelves}".takeIf { st.caseShelves > 0 }, st.caseCats.takeIf { it.isNotEmpty() }?.let { "zm" + it.sorted().joinToString(".") },
+            "zx".takeIf { !st.caseDepth }, "zy".takeIf { st.caseYear }, "zn${st.caseShelves}".takeIf { st.caseShelves > 0 }, "zd".takeIf { st.caseDrawn }, st.caseCats.takeIf { it.isNotEmpty() }?.let { "zm" + it.sorted().joinToString(".") },
         ).joinToString(",")
     }
 }
@@ -2165,6 +2179,18 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
                     val b = RectF(x, floor - h * tall, x + bw, floor)
                     if (i == 1 || i == 3) canvas.drawRect(b, fill) else canvas.drawRect(b, line)
                     x += bw + w * 0.035f
+                }
+                canvas.drawRect(l, floor, l + w, floor + context.dpf(2.5f), fill)
+            }
+            HomeWidget.STACK -> {
+                // 눕혀 쌓은 책 넷(하나 걸러 검정, 길이와 자리는 조금씩 다르게)
+                val bh = h * 0.17f
+                val floor = t + h * 0.88f
+                var y = floor
+                for ((i, b) in listOf(0.14f to 0.72f, 0.2f to 0.62f, 0.12f to 0.68f, 0.24f to 0.56f).withIndex()) {
+                    val r = RectF(l + w * b.first, y - bh, l + w * (b.first + b.second), y)
+                    if (i % 2 == 1) canvas.drawRect(r, fill) else canvas.drawRect(r, line)
+                    y -= bh + h * 0.03f
                 }
                 canvas.drawRect(l, floor, l + w, floor + context.dpf(2.5f), fill)
             }
