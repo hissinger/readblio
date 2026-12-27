@@ -1053,6 +1053,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         val cases = bookcaseViews.values.filter { it.usesPhotos }
         // `사진` 을 `제목` 으로 바꿨으면 받던 것도 멈춘다
         if (cases.isEmpty()) { Spines.stop(); return }
+        // 앱이 새로 뜨면 인터넷이 된다는 알림이 책장을 그리기보다 먼저 온다: 보이는 책이 정해지면([BookcaseWidget.onLaid]) 다시 불린다
+        if (cases.any { !it.laid }) return
         val korean = !HomePrefs.isEnglish(this)
         val parts = cases.map { it.shownFirst() }
         fun pick(books: List<ShelfBook>) = books.distinctBy { it.id }.filter { it.title.isNotBlank() }
@@ -1366,6 +1368,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     showPage(bookcasePages[w] ?: 0)
                     onPage = { bookcasePages[w] = it }
                     onOpen = { startActivity(YearBooksActivity.intent(this@HomeActivity)) }
+                    onLaid = { fetchSpines() }
                 }
                 // 시계 · 상태와 그것을 나눈 위젯: 모두 누르면 빠른 설정([topWidgetView])
                 HomeWidget.TOP, HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.DAY, HomeWidget.STATUS ->
@@ -1425,8 +1428,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             hero.addView(board, FrameLayout.LayoutParams(MATCH, MATCH))
             customArea = board
         }
-        // 책장을 놓은 뒤(보이는 책이 정해진다) 받는다: 앱이 새로 뜨면 인터넷이 된다는 알림이 책장보다 먼저 온다. 책장을 뺐으면 받던 것을 멈춘다
-        if (area == null || redo.any { it.showsSpines }) hero.post { fetchSpines() }
+        // 책장을 모두 뺐으면 받던 것을 멈춘다(남은 책장이 있으면 다시 만들며 그 책만 받는다)
+        if (bookcaseViews.isEmpty()) Spines.stop()
     }
 
     /** 직접 배치를 처음부터: 홈 자리를 비우고 위젯마다 남긴 것을 지운다 */

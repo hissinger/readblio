@@ -183,6 +183,10 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
 
     /** 쪽을 넘기면(홈이 위젯을 새로 만들어도 보던 쪽을 잇게) */
     var onPage: ((Int) -> Unit)? = null
+    /** 책을 새로 꽂았다: 지금 쪽에 보이는 책([shownFirst])이 정해졌다 */
+    var onLaid: (() -> Unit)? = null
+    /** 꽂을 자리를 정했다(그리기 전에는 보이는 책을 모른다) */
+    val laid get() = laidFor != null
     /** 쪽 표시 밖을 누르면 */
     var onOpen: (() -> Unit)? = null
 
@@ -204,8 +208,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
     /** 지금 쪽의 책 / 나머지 책(책등을 받을 순서) */
     fun shownFirst(): Pair<List<ShelfBook>, List<ShelfBook>> {
         val now = pageRows().flatMap { it.books }.toSet()
-        return if (now.isEmpty()) books.take(FIRST).map { it.book } to books.drop(FIRST).map { it.book }
-        else books.filterIndexed { i, _ -> i in now }.map { it.book } to books.filterIndexed { i, _ -> i !in now }.map { it.book }
+        return books.filterIndexed { i, _ -> i in now }.map { it.book } to books.filterIndexed { i, _ -> i !in now }.map { it.book }
     }
 
     /** 실제 책등을 쓴다(`책등` 이 `사진`). `제목` 이면 인터넷에서 아무것도 받지 않는다 */
@@ -325,6 +328,7 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         val room = w - 2 * px(SIDE_DP)
         if (stack) layStack(room, h - extra) else layCase(room, h, extra)
         laidFor = w to h
+        onLaid?.let { post(it) }
         val p = page.coerceIn(0, pageCount - 1)
         if (p != page) { page = p; onPage?.invoke(p) }
     }
@@ -692,8 +696,6 @@ class BookcaseWidget(context: Context, kind: HomeWidget, style: WidgetStyle, lan
         private const val LEAN_DEG = 8f
         /** 얇은 책등을 옆으로 늘리는 한도(더 늘리면 글자가 납작해진다) */
         private const val MAX_STRETCH = 1.35f
-        /** 배치하기 전에 책등을 먼저 받을 책 수 */
-        private const val FIRST = 40
         /** 표지가 없는 책의 그린 책등 바탕색 */
         private val COLORS = intArrayOf(
             0xFF2F4858.toInt(), 0xFFB5533C.toInt(), 0xFFE4D9C0.toInt(), 0xFF5B7553.toInt(), 0xFF7A4E6D.toInt(), 0xFFD9A441.toInt(),
