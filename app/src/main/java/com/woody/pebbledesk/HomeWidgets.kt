@@ -113,7 +113,7 @@ enum class HomeWidget(val key: String, val label: Int) {
     STATUS4("status4", R.string.widget_status_name),
     STATUS5("status5", R.string.widget_status_name),
     STATUS6("status6", R.string.widget_status_name),
-    /** 완독한 책을 꽂은 책장([BookcaseWidget], 기간·카테고리는 위젯마다 [WidgetStyle.caseYear]·[WidgetStyle.caseCats]. 2026-12-27 사용자 결정) */
+    /** 읽은 책을 꽂은 책장([BookcaseWidget], 기간·카테고리는 위젯마다 [WidgetStyle.caseYear]·[WidgetStyle.caseCats]. 2026-12-27 사용자 결정) */
     BOOKCASE("bookcase", R.string.widget_bookcase),
     BOOKCASE2("bookcase2", R.string.widget_bookcase),
     BOOKCASE3("bookcase3", R.string.widget_bookcase),
@@ -644,10 +644,12 @@ data class WidgetStyle(
     val stat: Int = 0,
     /** 사진(사진 위젯은 그 사진, 다른 위젯은 배경 사진)의 보일 자리: 사진에서 보일 곳 가운데(천분율, 처음은 가운데)와 확대(%, 100 이면 사진을 꽉 채우는 가장 큰 틀) */
     val focus: PhotoFocus = PhotoFocus(),
-    /** 책장 위젯에 꽂을 책: 올해 완독한 책만([caseYear], 아니면 전체)과 고른 카테고리([caseCats], 비면 `전체` = 통계에서 뺀 카테고리만 빼고. [StatsFilter]) */
+    /** 책장 위젯에 꽂을 책: 올해 읽은 책만([caseYear], 아니면 전체)과 고른 카테고리([caseCats], 비면 `전체` = 통계에서 뺀 카테고리만 빼고. [StatsFilter]) */
     val caseYear: Boolean = false, val caseCats: Set<Long> = emptySet(),
     /** 책장 위젯의 입체 효과(둥근 명암·그림자). 끄면 바깥선만 있는 납작한 책 */
     val caseDepth: Boolean = true,
+    /** 책장 위젯의 단 수(0 이면 `자동`: 위젯 높이로). 위젯이 낮아 다 들지 않으면 드는 만큼만 그리고 값은 그대로 둔다 */
+    val caseShelves: Int = 0,
 ) {
     /** [kind] 위젯의 제목을 보이는지(정하지 않았으면 그 위젯의 처음 값) */
     fun titleOf(kind: HomeWidget) = title ?: kind.titleByDefault
@@ -795,9 +797,10 @@ object WidgetStyles {
                 t.startsWith("zh") -> t.drop(2).takeIf { it.isNotEmpty() }?.let { st = st.copy(noteFont = it) }
                 // 내용 색: zk RRGGBB
                 t.startsWith("zk") -> WidgetStyle.parseHex(t.drop(2))?.let { st = st.copy(ink = it) }
-                // 책장: zx 입체 효과 끔 · zy 올해 완독한 책만 · zm 카테고리 id 들(`.` 로 잇는다)
+                // 책장: zx 입체 효과 끔 · zy 올해 읽은 책만 · zn 단 수 · zm 카테고리 id 들(`.` 로 잇는다)
                 t == "zx" -> st = st.copy(caseDepth = false)
                 t == "zy" -> st = st.copy(caseYear = true)
+                t.startsWith("zn") -> t.drop(2).toIntOrNull()?.let { st = st.copy(caseShelves = maxOf(0, it)) }
                 t.startsWith("zm") -> st = st.copy(caseCats = t.drop(2).split('.').mapNotNull { it.toLongOrNull() }.toSet())
                 // 숫자 통계: e 통계 순번
                 t.startsWith("e") -> t.drop(1).toIntOrNull()?.takeIf { it in NumberStat.entries.indices }?.let { st = st.copy(stat = it) }
@@ -858,7 +861,7 @@ object WidgetStyles {
             "e${st.stat}".takeIf { st.stat != 0 },
             st.clockFont?.let { "zf$it" }, st.textFont?.let { "zg$it" }, st.noteFont?.let { "zh$it" },
             st.ink?.let { "zk" + WidgetStyle.hex(it) },
-            "zx".takeIf { !st.caseDepth }, "zy".takeIf { st.caseYear }, st.caseCats.takeIf { it.isNotEmpty() }?.let { "zm" + it.sorted().joinToString(".") },
+            "zx".takeIf { !st.caseDepth }, "zy".takeIf { st.caseYear }, "zn${st.caseShelves}".takeIf { st.caseShelves > 0 }, st.caseCats.takeIf { it.isNotEmpty() }?.let { "zm" + it.sorted().joinToString(".") },
         ).joinToString(",")
     }
 }
