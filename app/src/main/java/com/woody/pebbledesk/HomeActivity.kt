@@ -1047,11 +1047,14 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         v.books = Bookcase.books(this, StatsFilter.of(this, st.caseCats), st.caseYear)
     }
 
-    /** 책장 · 책 탑에 보이는 책의 없는 책등을 뒤에서 받는다(사용자가 켰고 인터넷이 될 때, 홈이 보이는 동안만). 다 받으면 한 번에 다시 그린다 */
+    /** 책장 · 책 탑에 보이는 책의 없는 책등을 뒤에서 받는다(묻지 않고, 인터넷이 될 때, 홈이 보이는 동안만. `책등` 이 `제목` 인 위젯은 받지 않는다). 다 받으면 한 번에 다시 그린다 */
     private fun fetchSpines() {
-        if (!online || bookcaseViews.isEmpty() || !prefs.spinesOnline) return
+        if (!online) return
+        val cases = bookcaseViews.values.filter { it.usesPhotos }
+        // `사진` 을 `제목` 으로 바꿨으면 받던 것도 멈춘다
+        if (cases.isEmpty()) { Spines.stop(); return }
         val korean = !HomePrefs.isEnglish(this)
-        val parts = bookcaseViews.values.map { it.shownFirst() }
+        val parts = cases.map { it.shownFirst() }
         fun pick(books: List<ShelfBook>) = books.distinctBy { it.id }.filter { it.title.isNotBlank() }
         Spines.fetch(this, korean, pick(parts.flatMap { it.first }), pick(parts.flatMap { it.second })) { if (!isDestroyed) fillBookcases() }
     }
@@ -1066,17 +1069,6 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             fetchSpines()
         }
         override fun onLost(network: Network) { online = false }
-    }
-
-    /**
-     * 실제 책등을 받을지 묻는 창: 책장 · 책 탑에 보이는 책의 제목·저자가 YES24·Open Library(외국 책)로 나간다. 그 위젯을 넣을 때, 받기로 한 적이 없으면 묻는다
-     * (`받지 않기` 를 골랐어도 다음에 넣을 때 다시. 위젯 메뉴에는 두지 않는다, 2026-12-27 사용자 결정).
-     */
-    private fun askSpines() {
-        Sheet(this).header(getString(R.string.spines_title), getString(R.string.spines_ask))
-            .footer(getString(R.string.spines_no)) {}
-            .done(getString(R.string.spines_yes)) { prefs.spinesOnline = true; fetchSpines() }
-            .show()
     }
 
     /** 하단 가운데의 `오늘 42분 · 5일째`(바형 화면은 `오늘` 없이). 사용 기록 액세스가 없으면(= 오늘 읽은 시간 꺼짐) 비운다. */
@@ -1374,8 +1366,6 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                     showPage(bookcasePages[w] ?: 0)
                     onPage = { bookcasePages[w] = it }
                     onOpen = { startActivity(YearBooksActivity.intent(this@HomeActivity)) }
-                    // 앱이 새로 뜨면 인터넷이 된다는 알림이 책장보다 먼저 온다: 책장을 놓은 뒤(보이는 책이 정해진다) 받는다
-                    post { fetchSpines() }
                 }
                 // 시계 · 상태와 그것을 나눈 위젯: 모두 누르면 빠른 설정([topWidgetView])
                 HomeWidget.TOP, HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.DAY, HomeWidget.STATUS ->
@@ -1435,6 +1425,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             hero.addView(board, FrameLayout.LayoutParams(MATCH, MATCH))
             customArea = board
         }
+        // 책장을 놓은 뒤(보이는 책이 정해진다) 받는다: 앱이 새로 뜨면 인터넷이 된다는 알림이 책장보다 먼저 온다. 책장을 뺐으면 받던 것을 멈춘다
+        if (area == null || redo.any { it.showsSpines }) hero.post { fetchSpines() }
     }
 
     /** 직접 배치를 처음부터: 홈 자리를 비우고 위젯마다 남긴 것을 지운다 */
@@ -1844,16 +1836,13 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
             e.frames = frames + (w to f)
             // 새로 넣은 위젯은 처음 꾸미기로(전에 뺀 위젯의 꾸미기가 남아 있을 수 있다)
             e.styles = e.styles - w.key
+            // 전에 뺀 책장 · 책 탑이 보던 쪽도 잊는다(첫 쪽부터)
+            bookcasePages.remove(w)
             e.selected = w
             e.handle = null
             editChanged()
             // 사진이 아직 없으면 바로 고르게
             if (w.isPhoto && !WidgetPhoto.exists(this, WidgetPhoto.fileOf(w, wide))) pickPhoto(w)
-            // 책장 · 책 탑을 넣으면 실제 책등을 받을지 묻는다(받기로 했으면 묻지 않는다)
-            if (w.showsSpines) {
-                bookcasePages.remove(w)
-                if (!prefs.spinesOnline) askSpines()
-            }
         }
         // 그림 칸으로 한 줄에 넷(설명 글 없이 단순한 그림과 이름, 2026-12-17 사용자 결정). 누르면 닫고 넣는다
         sheet.note(vbox().apply {

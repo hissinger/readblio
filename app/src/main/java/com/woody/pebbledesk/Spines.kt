@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /**
  * 책장 · 책 탑 위젯([BookcaseWidget])의 실제 책등 그림: YES24 종이책 검색([BookSearch.yes24])에서 찾아 `files/spines/<제목·저자 해시>.jpg` 에 둔다.
- * 사용자가 켰을 때만([HomePrefs.spinesOnline]) 그 위젯에 보이는 책의 제목·저자를 보내 찾고, 받은 그림은 다시 받지 않는다. 찾지 못한 책은 `<해시>.none` 을 남겨
+ * 그 위젯에 보이는 책의 제목·저자를 보내 찾고(묻지 않는다. 위젯의 `책등` 이 `제목` 이면 찾지 않는다, 2026-12-27 사용자 결정), 받은 그림은 다시 받지 않는다. 찾지 못한 책은 `<해시>.none` 을 남겨
  * [MISS_DAYS] 일 뒤에 다시 찾는다(연결 문제는 남기지 않고 다음 연결 때 다시). 그림이 없으면 위젯이 책등을 그린다.
  * 책의 실제 높이·쪽수·두께(뒤의 둘은 그린 책등의 두께)는 `<해시>.mm` 에 `209 484 30` 으로: YES24 상품 정보, 제목에 한글이 없는 외국 책은 Open Library(높이·쪽수만.
  * 외국 책의 책등 그림은 두 곳 다 없다).
@@ -33,6 +33,8 @@ object Spines {
     /** 홈이 보이는 동안만 받는다([stop]) */
     @Volatile private var active = false
     @Volatile private var retryAt = 0L
+    /** 마지막 요청에 든 책([key]): 받는 사이 위젯을 빼거나 `제목` 으로 바꾸면 빠진 책은 묻지 않는다 */
+    @Volatile private var wanted = emptySet<String>()
     /** 받는 중(화면 스레드에서만) */
     internal var running = false
         private set
@@ -104,6 +106,7 @@ object Spines {
      */
     fun fetch(context: Context, korean: Boolean, first: List<ShelfBook>, rest: List<ShelfBook>, onNew: () -> Unit) {
         active = true
+        wanted = (first + rest).mapTo(HashSet(), ::key)
         redraw = onNew
         if (running) { waiting = { fetch(context, korean, first, rest, onNew) }; return }
         if (System.currentTimeMillis() < retryAt) return
@@ -113,7 +116,7 @@ object Spines {
             try {
                 for (part in listOf(first, rest)) {
                     var got = false
-                    val ok = runCatching { part.distinctBy(::key).forEach { if (active && fetchAgain(app, it, korean)) got = true } }.onFailure {
+                    val ok = runCatching { part.distinctBy(::key).forEach { if (active && key(it) in wanted && fetchAgain(app, it, korean)) got = true } }.onFailure {
                         if (!BookSearch.isConnectionError(it)) retryAt = System.currentTimeMillis() + BACKOFF_MS
                     }.isSuccess
                     if (got) main.post { redraw?.invoke() }

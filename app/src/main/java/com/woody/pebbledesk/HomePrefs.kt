@@ -253,11 +253,6 @@ class HomePrefs(context: Context) {
         get() = sp.getBoolean("one_book_big", true)
         set(v) = sp.edit().putBoolean("one_book_big", v).apply()
 
-    /** 책장 · 책 탑 위젯의 실제 책등·책 크기를 인터넷(YES24·Open Library)에서 받는가: 위젯에 보이는 책의 제목·저자가 나가므로 그 위젯을 넣을 때 묻고 `받기` 를 골랐을 때만 */
-    var spinesOnline: Boolean
-        get() = sp.getBoolean("spines_online", false)
-        set(v) = sp.edit().putBoolean("spines_online", v).apply()
-
     /** 홈 배경 사진의 진하기(%): [WALLPAPER_STRENGTHS] 중 하나, 처음 30. 0 이면 사진이 있어도 흰 바탕([Wallpaper]). */
     var wallpaperStrength: Int
         get() = sp.getInt(KEY_WALLPAPER, WALLPAPER_DEFAULT).takeIf { it in WALLPAPER_STRENGTHS } ?: WALLPAPER_DEFAULT

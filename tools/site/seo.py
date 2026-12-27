@@ -5,7 +5,7 @@
     python3 tools/site/seo.py      # site/index.html · site/en/index.html 을 고쳐 쓴다(다시 돌려도 같다)
 
 글은 여기서 고친다(홈페이지에서 직접 고치면 다음에 돌릴 때 되돌아간다). 사실(안드로이드 9+ = minSdk 28,
-인터넷은 표지 검색(한국어 제목은 YES24, 그 밖은 Apple Books·Open Library)·책장 · 책 탑 위젯의 책등 받기(켰을 때만, 제목·저자를 YES24·Open Library 에)·GitHub 새 버전 확인·만화 표지 풀기 도구 받기뿐,
+인터넷은 표지 검색(한국어 제목은 YES24, 그 밖은 Apple Books·Open Library)·책장 · 책 탑 위젯의 책등 받기(위젯을 넣었을 때, 책등을 제목으로 고르면 받지 않음. 제목·저자를 YES24·Open Library 에)·GitHub 새 버전 확인·만화 표지 풀기 도구 받기뿐,
 기록은 기기 안)은 코드와 docs/DEVICES.md 에서 확인한 것. 바뀌면 같이 고친다. 판 번호·날짜는 app/build.gradle.kts 와 그 판의 git 태그에서.
 주소 BASE 는 readblio.com(GitHub Pages readblio/readblio.github.io 의 사용자 지정 도메인, 2026-11-28 부터. readblio.github.io 는 GitHub 가 이리로 넘겨 준다) 기준. 1.8.1 까지의 이름 Pebble Desk 도 함께 적어 옛 이름으로 찾는 사람이 닿게 한다.
 """
@@ -56,7 +56,7 @@ PAGES = {
              "읽은 시간은 안드로이드의 '사용 기록 액세스'로 셉니다."),
             ("기록은 어디에 저장되나요?",
              "기기 안에만 저장되고 다른 곳으로 보내지 않습니다. 인터넷은 표지 검색(한국어 제목은 YES24, 그 밖은 Apple Books·Open Library), "
-             "책장 · 책 탑 위젯의 책등 받기(켰을 때만, 위젯에 보이는 책의 제목과 저자를 YES24와 Open Library에 보냅니다), "
+             "책장 · 책 탑 위젯의 책등 받기(위젯을 넣었을 때 위젯에 보이는 책의 제목과 저자를 YES24와 Open Library에 보냅니다. 책등을 제목으로 고르면 받지 않습니다), "
              "새 버전 확인과 만화 표지 풀기 도구 받기(둘 다 GitHub)에만 씁니다. "
              "앱을 지우면 기록도 함께 지워집니다."),
             ("Pebble Desk 와 같은 앱인가요?",
@@ -84,7 +84,7 @@ PAGES = {
              "Reading time comes from Android’s Usage access."),
             ("Where is my reading history stored?",
              "Only on your device; your history is never sent anywhere. The internet is used only to search covers (Apple Books and Open Library, or YES24 for Korean titles), "
-             "to look up book spines for the Bookcase and Book stack widgets (only if you turn it on; sends the titles and authors shown there to YES24 and Open Library), "
+             "to look up book spines for the Bookcase and Book stack widgets (when you add them, not if spines are set to titles; sends the titles and authors shown there to YES24 and Open Library), "
              "to check for new versions and to download the comic cover unpacking tool (both from GitHub). "
              "Uninstalling the app deletes the history too."),
             ("Is this Pebble Desk?",

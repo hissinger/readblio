@@ -135,6 +135,29 @@ class SpinesTest {
         }
     }
 
+    @Test fun `받는 사이 빠진 책은 묻지 않는다`() {
+        val real = Spines.fetchBook
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val go = java.util.concurrent.CountDownLatch(1)
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        Spines.fetchBook = { _, b, _ -> asked += b.title; entered.countDown(); go.await(5, java.util.concurrent.TimeUnit.SECONDS); false }
+        try {
+            val app = org.robolectric.RuntimeEnvironment.getApplication()
+            val (one, two, three) = listOf("하나", "둘", "셋").map { ShelfBook(it, it, "", null, 0) }
+            Spines.fetch(app, true, listOf(one, two), listOf(three)) {}
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // `둘` 만 있던 책장을 `제목` 으로 바꿨다
+            Spines.fetch(app, true, listOf(one), listOf(three)) {}
+            go.countDown()
+            waitFor { !Spines.running }
+            assertTrue("셋" in asked)
+            assertFalse("둘" in asked)
+        } finally {
+            go.countDown()
+            finishFetch(real)
+        }
+    }
+
     @Test fun `시간 초과는 한 번만 다시 받고, 또 나면 멈춘다`() {
         val real = Spines.fetchBook
         val asked = java.util.Collections.synchronizedList(ArrayList<String>())
