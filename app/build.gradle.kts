@@ -14,8 +14,8 @@ android {
         applicationId = "com.woody.pebbledesk"
         minSdk = 28
         targetSdk = 34
-        versionCode = 61
-        versionName = "1.9.13"
+        versionCode = 62
+        versionName = "1.9.14"
     }
 
     buildTypes {
