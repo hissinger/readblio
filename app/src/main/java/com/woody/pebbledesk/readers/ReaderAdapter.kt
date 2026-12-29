@@ -42,6 +42,8 @@ interface ReaderAdapter {
      * 창 뿌리에서 훑어 닿지 않는 요소(Compose 화면 안의 웹 화면)를 알림으로 붙잡아 두는 앱만 쓴다. 바탕: 아무것도 안 함(요소를 얻지 않는다)
      */
     fun onContent(ctx: AppContext, source: () -> AccessibilityNodeInfo?) {}
+    /** [onContent] 에 바뀐 요소의 번호 [key]([nodeKey], 모르면 null)까지: 요소를 못 얻어도(기기가 느림) 전에 본 어느 요소인지 아는 앱만. 바탕: [onContent] 그대로 */
+    fun onContent(ctx: AppContext, key: () -> Long?, source: () -> AccessibilityNodeInfo?) = onContent(ctx, source)
     /** 읽는 화면이 잠잠해졌다(그때 그 앱 화면이 읽는 화면일 때만) */
     fun onViewer(ctx: AppContext) {}
     /** 홈으로 돌아왔다 */

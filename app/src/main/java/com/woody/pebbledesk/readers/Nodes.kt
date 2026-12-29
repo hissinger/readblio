@@ -1,7 +1,9 @@
 package com.woody.pebbledesk.readers
 
 import android.graphics.Rect
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityRecord
 import java.time.LocalDate
 
 /**
@@ -54,6 +56,18 @@ fun usableThumb(r: Rect) =
     r.width() >= MIN_THUMB_PX && r.height() >= MIN_THUMB_PX && r.height() >= r.width() * MIN_COVER_RATIO
 
 internal fun AccessibilityNodeInfo.bounds() = Rect().also { getBoundsInScreen(it) }
+
+/**
+ * 요소의 번호(그 앱의 창들에서 요소마다 다르고, 요소가 살아 있는 동안 그대로)와 알림이 든 그 번호: 알림의 요소를 얻지 못해도(그 앱이 바빠 답이 늦음)
+ * 전에 본 어느 요소의 알림인지 안다. 공개 API 가 아니라 읽지 못하는 기기에서는 null
+ */
+internal fun nodeKey(node: AccessibilityNodeInfo): Long? = runCatching { NODE_ID?.getLong(node) }.getOrNull()?.takeIf { it != NO_NODE }
+internal fun nodeKey(event: AccessibilityEvent): Long? = runCatching { EVENT_NODE_ID?.invoke(event) as? Long }.getOrNull()?.takeIf { it != NO_NODE }
+
+private val NODE_ID by lazy { runCatching { AccessibilityNodeInfo::class.java.getDeclaredField("mSourceNodeId").apply { isAccessible = true } }.getOrNull() }
+private val EVENT_NODE_ID by lazy { runCatching { AccessibilityRecord::class.java.getMethod("getSourceNodeId") }.getOrNull() }
+/** 번호가 정해지지 않은 요소(`AccessibilityNodeInfo.UNDEFINED_NODE_ID`) */
+private const val NO_NODE = 0x7fffffff7fffffffL
 
 internal fun AccessibilityNodeInfo.isWebView() = className?.endsWith("WebView") == true
 

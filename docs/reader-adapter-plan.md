@@ -135,6 +135,7 @@ abstract class ReaderApp(val pkg: String /* , 요소 이름 등 지금 ReaderSpe
     open val fileEntry: FileViewer? get() = null
     /** 책 파일 읽기가 필요(시작하기·안내·읽는 화면에서 꺼져 있으면 홈에서 묻기). 시작하기의 정렬은 `fileOrder`(KOReader·Perfect Viewer 0, 나머지 1) */
     open val needsBookFiles: Boolean get() = false
+    open val needsInternet: Boolean get() = false      // 인터넷 없이 연 책을 모르는 앱(Hoopla): 홈에서 열기 전에 알린다
     open val fileOrder: Int get() = 1
     /** 홈에서 이 책을 연다(아래 `홈에서 열기`) */
     open fun open(ctx: HomeContext, book: ShelfBook): OpenResult = OpenResult.Launch
@@ -279,6 +280,7 @@ interface ReaderAdapter {
      * (Compose 안의 웹 화면, 이씨오 범용뷰어 3.0)를 알림으로 붙잡아 두는 앱만 쓴다. 바탕: 아무것도 안 함(요소를 얻지 않는다). 2026-11-07 더함
      */
     fun onContent(ctx: AppContext, source: () -> AccessibilityNodeInfo?) {}
+    fun onContent(ctx: AppContext, key: () -> Long?, source: () -> AccessibilityNodeInfo?) = onContent(ctx, source)   // 요소 번호까지(Hoopla)
     /** 읽는 화면이 잠잠해졌다(지금 readViewer. 그때 그 앱 화면이 읽는 화면일 때만 부른다) */
     fun onViewer(ctx: AppContext) {}
     /** 홈으로 돌아왔다(지금 syncFileApps: KOReader·Readest) */

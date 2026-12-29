@@ -114,14 +114,17 @@ data class DeviceStatus(
 
         private val BT_PROFILES = listOf("A2DP" to BluetoothProfile.A2DP, "HFP" to BluetoothProfile.HEADSET, "HID" to 4)
 
+        /** 와이파이가 켜져 있는가(연결되지 않았어도) */
+        fun wifiOn(context: Context): Boolean = runCatching {
+            (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
+        }.getOrDefault(false)
+
         /**
          * 기기 정보에 보이는 와이파이·블루투스 지금 값: 와이파이 켜짐·연결, 블루투스 켜짐, [BT_PROFILES] 연결 상태.
          * 상태 줄이 기기에서 맞게 보이는지 사진으로 보려고 둔다(크레마 팬톤에서 연결 없는 와이파이가 보인다는 댓글, 2026-10-28).
          */
         fun radios(context: Context) = Radios(
-            wifiOn = runCatching {
-                (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled
-            }.getOrDefault(false),
+            wifiOn = wifiOn(context),
             wifiLinked = wifiConnected(context),
             btOn = bluetoothOn(),
             profiles = profileStates(context),
