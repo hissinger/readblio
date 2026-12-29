@@ -410,6 +410,7 @@ ANDROID_SERIAL=emulator-5554 tools/emu/watch-cycle.sh <결과 폴더> [<비교�
   - Hoopla 어긋나게 열기(손으로): 첫 줄 ▶ 를 눌러 0.5초 뒤 닫고 다른 줄의 상세 → `Read` → 상세의 책. 상세를 본 채 `adb shell svc wifi disable`·`svc data disable` → `Downloads` 에서 다른 책의 ▶ → 책 모름(보던 상세의 책이면 틀림), 그림책은 메뉴 제목의 책. 끝나면 다시 켠다.
   - Hoopla 인터넷 안내 창(손으로): 와이파이·데이터를 끄고 홈의 Hoopla 책을 누름 → 창, `그냥 열기` → Hoopla. `svc wifi enable` 1~2초 뒤 누름 → 창 없이 열림. 켜고 0.5초 뒤(켜자마자면 아직 꺼짐으로 잡혀 기다리지 않고 창이 뜬다) 눌러 기다리는 동안 다른 책을 길게 누름 → 메뉴만 남고 앱도 창도 뜨지 않음.
   - Hoopla 더 어긋나게(손으로, 2026-12-29 부하가 높은 에뮬: 틀린 책 없음): 읽다가 최근 앱·홈으로 나갔다 돌아옴 → 그 책 그대로. 빌린 책 셋의 ▶ 를 쉬지 않고 번갈아 → 맞는 책이거나 책 모름. `Read` 를 누른 순간 인터넷 끊기 → 책 모름. 읽는 중 앱을 덮어 설치 → 서비스가 끊긴 때부터 책 모름(모든 앱 공통. Hoopla 는 읽는 화면에 제목이 없어 책을 다시 열어야 이어진다).
+  - `weread`(WeRead, `CremaPebble_A11_Play_WeRead` 에 위챗으로 로그인하고 책장에 『红楼梦（人民文学版）』 하나): 첫 화면 둘째 표지 → 나옴 → 책장 첫 칸 → 홈. 편 책 기록은 책 모름 다음에 그 책이다. 본문의 점선 밑줄·`14个想法` 을 누르면 다른 독자의 글이 뜨므로 메뉴는 밑줄 없는 줄 사이를 누른다(쪽마다 달라 목차·`进度`·서평은 손으로 본다).
   - `naver-webtoon`(국내판, `CremaPebble_A13`, 로그인 없이): 최근 본 이어보기(그 칸의 작품) → 『화산귀환』 상세의 회차 하나 → 나와서 다시. 화는 누른 회차, 검색에서 받은 표지.
   - `webtoon`(글로벌판, 같은 에뮬): Recent 의 `Continue` → 상세의 탭 줄을 끌어 내렸다 다시 민 채로 화 열기 → 다시. Recent 첫 칸의 작품 다음 『Tower of God』 이고 상세에서 자른 표지.
   - `readest`: `CremaPebble_A11_Play_Readest`. `kindle`(서재 칸 두 권 번갈아·메뉴 진행률)·문리더 유료판(`MN_PKG=com.flyersoft.moonreaderp`): `CremaPebble_A11`(킨들 로그인, 홈은 `cmd package set-home-activity` 로 이 앱).

@@ -157,7 +157,8 @@ private class BookcubeReader(app: ReaderApp) : ScreenReader(app) {
      */
     override fun afterOpened(ctx: AppContext, book: ShelfBook) {
         val pref = COVER_PREF + book.id
-        if (ctx.prefs.contains(pref) || !searched.add(book.id)) return
+        // 찾는 것이 표지뿐이라 사용자가 고른 표지면 찾지 않는다
+        if (!ctx.recorder.lookup.canAutoCover(book.id) || ctx.prefs.contains(pref) || !searched.add(book.id)) return
         val title = book.seenTitle.ifBlank { book.title }
         val author = book.author
         ctx.inBackground({

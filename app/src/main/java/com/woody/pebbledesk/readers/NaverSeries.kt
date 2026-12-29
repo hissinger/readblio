@@ -246,15 +246,18 @@ private class NaverSeriesReader(private val series: NaverSeriesApp) : DetailRead
      */
     override fun afterOpened(ctx: AppContext, book: ShelfBook) {
         val pref = COVER_PREF + book.id
+        // 사용자가 고른 표지면 모르는 작가만 찾는다
+        val needCover = ctx.recorder.lookup.canAutoCover(book.id)
+        val author = book.author
+        if (!needCover && author.isNotBlank()) return
         if (ctx.prefs.contains(pref) || !searched.add(book.id)) return
         val title = book.seenTitle.ifBlank { book.title }
-        val author = book.author
         // 책은 읽는 화면에서 들어오므로 지금 화면이 작품 종류(같은 제목의 웹소설·만화를 가른다)
         val kind = series.kindOf(ctx.screen)
         ctx.inBackground({
             val found = series.cover(String(BookSearch.download(series.searchUrl(title))), title, author, kind)
             // 그림이 아닌 응답(오류 쪽 등)으로 표지를 덮지 않게 크기를 읽을 수 있는 것만
-            found?.let { (url, who) -> BookSearch.download(url).takeIf(::isImage) to who }
+            found?.let { (url, who) -> (if (needCover) BookSearch.download(url).takeIf(::isImage) else null) to who }
         }) { result ->
             if (result.isFailure) { searched.remove(book.id); return@inBackground }
             result.getOrNull()?.let { (bytes, who) ->
