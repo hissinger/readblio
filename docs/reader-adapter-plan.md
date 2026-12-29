@@ -136,6 +136,7 @@ abstract class ReaderApp(val pkg: String /* , 요소 이름 등 지금 ReaderSpe
     /** 책 파일 읽기가 필요(시작하기·안내·읽는 화면에서 꺼져 있으면 홈에서 묻기). 시작하기의 정렬은 `fileOrder`(KOReader·Perfect Viewer 0, 나머지 1) */
     open val needsBookFiles: Boolean get() = false
     open val needsInternet: Boolean get() = false      // 인터넷 없이 연 책을 모르는 앱(Hoopla): 홈에서 열기 전에 알린다
+    open val notViewers: Set<String> get() = emptySet() // 이름만 읽는 화면 같은 액티비티(WEBTOON 의 댓글·영상): 읽은 시간에서 뺀다
     open val fileOrder: Int get() = 1
     /** 홈에서 이 책을 연다(아래 `홈에서 열기`) */
     open fun open(ctx: HomeContext, book: ShelfBook): OpenResult = OpenResult.Launch

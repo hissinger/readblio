@@ -84,6 +84,12 @@ open class ReaderApp(
      */
     open fun isViewer(context: Context, cls: String): Boolean = cls in viewers
 
+    /**
+     * 이름은 읽는 화면 규칙([com.woody.pebbledesk.ReadingLog.isReaderScreen])에 맞지만 책을 읽는 화면이 아닌 액티비티(WEBTOON 의 댓글·영상).
+     * 읽은 시간에 넣지 않는다. 기본: 없음
+     */
+    open val notViewers: Set<String> get() = emptySet()
+
     /** 서재에 보이는 책 칸들. 기본: 제목 요소마다 그것이 든 칸을 찾아 읽는다. */
     open fun shelfCells(root: AccessibilityNodeInfo): List<Cell> =
         titles.flatMap { root.byId(pkg, it) }.mapNotNull { title -> cellOf(title)?.let(::readCell) }

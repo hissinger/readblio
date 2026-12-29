@@ -17,6 +17,8 @@ import com.woody.pebbledesk.readers.Komikku
 import com.woody.pebbledesk.readers.KOReader
 import com.woody.pebbledesk.readers.KOReaderFdroid
 import com.woody.pebbledesk.readers.Hoopla
+import com.woody.pebbledesk.readers.NaverWebtoon
+import com.woody.pebbledesk.readers.Webtoon
 import com.woody.pebbledesk.readers.IReader
 import com.woody.pebbledesk.readers.Kindle
 import com.woody.pebbledesk.readers.Kobo
@@ -278,6 +280,11 @@ internal object ReaderGuide {
             listOf(R.string.guide_t_kakao_page_open),
             cover = yes(R.string.guide_n_kakao_page_cover), title = YES, author = yes(R.string.guide_n_kakao_page_author),
             progress = yes(R.string.guide_n_kakao_page_chapter), due = NO, note = R.string.guide_note_kakao_page,
+        )),
+        App(listOf(R.string.guide_naver_webtoon), listOf(NaverWebtoon, Webtoon), Info(
+            listOf(R.string.guide_t_naver_webtoon_open),
+            cover = yes(R.string.guide_n_naver_webtoon_cover), title = YES, author = yes(R.string.guide_n_naver_webtoon_author),
+            progress = yes(R.string.guide_n_naver_webtoon_chapter), due = NO, note = R.string.guide_note_naver_webtoon,
         )),
         App(listOf(R.string.guide_perfect_viewer), listOf(PerfectViewer), Info(
             listOf(R.string.guide_t_perfect_viewer_storage),

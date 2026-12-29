@@ -58,8 +58,8 @@ interface ReaderAdapter {
     fun stillSpots(ctx: AppContext, spots: List<CoverSpot>): List<CoverSpot> = spots
 }
 
-/** 누름 알림: 누른 요소(누르자마자 화면이 넘어가면 null)와 알림의 글자 */
-class Click(val source: AccessibilityNodeInfo?, val text: List<CharSequence>)
+/** 누름 알림: 누른 요소(누르자마자 화면이 넘어가면 null)와 알림의 글자, 요소를 못 얻어도 남는 요소 번호 [key]([nodeKey], 모르면 null) */
+class Click(val source: AccessibilityNodeInfo?, val text: List<CharSequence>, val key: Long? = null)
 
 /**
  * 잘라 올 표지 자리. [key] 가 없으면 제목 자리(찍은 뒤 그 제목의 책에, 없으면 정리한 제목으로 잘라 둔다),
