@@ -43,6 +43,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 윌라 `kr.co.influential.youngkangapp`(인플루엔셜, 오디오북·전자책·오디오 웹소설·클래스 구독. 로그인 필요) | `kr.co.influential.youngkangapp.scene.activity.epub.ui.ViewerMainActivity`(전자책. 오디오북·웹소설은 `PlayerActivity`) | ? | 그냥 열면 홈 탭(E-ink 모드는 읽고 있는 책) | ? | 앱 전용 저장소(받은 책) |
 | ComicDrive `com.zuarinware.comicdrive`(Zuarinware, 만화 뷰어: 기기·SD 카드·클라우드·NAS·OPDS 의 CBZ·CBR·CB7·PDF·EPUB 등. 무료, 일부 기능 유료) | `com.zuarinware.comicdrive.MainActivity`(Compose 화면 하나, 읽는 화면도 그 안) | ? (파일 열기를 받는다, 미확인) | 그냥 열면 홈(계속 읽기·최근 추가됨) | X | 사용자가 둔 곳(공유 저장소·클라우드) |
 | Readwise Books `com.bookwise`(Readwise, 책 앱: 산 책·올린 EPUB. 로그인 필요) | `com.bookwise.MainActivity`(React Native 화면 하나, 읽는 화면도 그 안) | 링크 `bookwise://read-book/…` 가 코드에 있으나 책 번호를 화면에서 알 수 없다 | 그냥 열면 보던 화면이나 Home | X | 앱 전용 저장소 |
+| Hoopla `com.hoopladigital.android`(미국·캐나다 도서관 대출, 도서관 카드 로그인) | `.MainActivity`(Compose), 읽는 화면 `.book.BookReaderActivity` | 책 상세 링크 `https://www.hoopladigital.com/title/<번호>` 로 상세까지(홈의 빌린 책 칸에서 번호를 본 책만) | 그냥 열면 보던 화면이나 Home | X | 앱 전용 저장소 |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -115,6 +116,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | 윌라(전자책 EPUB·PDF 만) | 내서재·검색 칸·책 화면 | 내서재·검색 칸·책 화면·아래 막대 | 책 화면 | 메뉴·아래 막대 | X |
 | ComicDrive | 홈 계속 읽기 카드·만화 상세·시리즈 화면 | 만화 상세·시리즈 화면·홈 계속 읽기 카드·메뉴 | 만화 상세 | 메뉴(시리즈는 권 이름, 시리즈가 없으면 쪽) | X |
 | Readwise Books | 책 상세·Home·Library(% 딱지째) | 읽는 화면(메뉴가 닫혀 있을 때) | 책 상세·Home 의 읽기 기록 | 읽는 화면·서재 칸의 딱지 | X |
+| Hoopla | 책 상세 | 책 상세, My Hoopla·Home 의 누른 칸 | 책 상세·Home | 읽는 화면 아래 `Page 1 of 197` | My Hoopla 의 Borrows |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -251,6 +253,17 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **반납일**: 없다.
 - **홈에서 열기**: 앱을 연다(보던 책이 떠 있으면 그 책).
 - **Readwise Reader**(`com.readermobile`, 저장한 글·RSS·PDF)는 다른 앱이고 지원하지 않는다.
+
+### Hoopla `com.hoopladigital.android`
+
+- **권한**: 공통.
+- **할 것**: 없다. 앱 안내의 `알아 둘 것` 에는 가급적 ▶ 말고 책 상세의 `Read` 로 열라고 적었다(2026-12-29 사용자 결정, 상세로 열면 늘 안다). 책 상세의 `Read` 로 열어도, My Hoopla·Home 의 표지 ▶ 로 바로 열어도 안다. Home 에서 제목(만화는 권호까지)이 화면 밖으로 잘린 칸을 ▶ 로 열면, 그 칸을 전에 온전히 본 적이 있을 때만 안다. 고정 쪽 전자책은 열 때 뜨는 메뉴에 제목이 있어 어떻게 열어도 안다.
+- **표지**: 책 상세에서 잘라 온다. My Hoopla·Home 의 빌린 책 표지는 ▶ 가 크게 덮여 있어 자르지 않는다.
+- **저자**: 책 상세·Home 의 빌린 책 칸. My Hoopla 의 줄은 저자 자리에 권호가 올 수도 있어(표시가 없다) Home·상세에서 같은 줄을 본 뒤에만 쓴다.
+- **진행률**: 읽는 화면 아래 왼쪽 `Page 1 of 197`(메뉴 없이도 보인다). 만화는 그림의 설명 `Comic page 1 of 285`(메뉴 없이도)·메뉴의 `1/285`. 고정 쪽 전자책(그림책)은 메뉴의 `1 of 34`(열 때 메뉴가 떠 있다. 닫으면 안 보인다).
+- **만화**: 권호를 제목에 붙인다(`Secret Wars: 1-9`. 상세의 부제 `Issues 1-9`, My Hoopla 줄의 저자 자리 `1-9`). 저자는 Hoopla 가 보여 주지 않는다. 권호 없이 저자가 있는 만화(『Dog Man』·일본 만화)는 제목 그대로와 저자.
+- **홈에서 열기**: Hoopla 홈의 빌린 책 칸을 본 적이 있으면 그 책의 상세를 연다. 모르면 앱만. 제목이 `…` 로 잘린 칸(긴 제목)은 책도 번호도 쓰지 않는다.
+- **반납일**: My Hoopla › Borrows 의 `Returns in 4 days`. 책 상세의 `Returns Jan 2` 는 읽지 않는다.
 
 ### LibreraX `com.librerax`
 
@@ -1261,3 +1274,40 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
     - **원인: PDF**(같은 날, 1.8.0 의 기록 사진): 사용자의 책은 모두 와이파이 전송으로 넣은 로컬 폴더에 있고, EPUB 은 홈에서 열리는데 PDF 만 서재가 열렸다. 기록은 PDF(`SPIEGEL_2026_46`)를 폈을 때 `path none`, 홈에서 `open no path`. PDF 는 LibreraX 메뉴에 파일 이름이 보여 그 이름으로 넣는데, 최근 책 항목의 제목은 파일 안의 제목(LibreraX 의 책 제목은 파일 정보의 제목이 먼저)이라 제목으로 맞는 줄이 없었다. 에뮬(`CremaPebble_A11_Play`, GitHub 판 1.2.90)에서 파일 정보의 제목이 다른 PDF(`SPIEGEL_TEST_46.pdf`, 제목 `DER SPIEGEL Testausgabe`)로 같은 기록(`path none`·`cover none`)을 재현했다. 고침: 제목이 맞는 줄이 없으면 경로의 파일 이름(확장자 뺌)이 그 책의 제목인 줄(`LibreraX.recentFor`·`fileTitle`). 고친 뒤 `path content com.android.providers.downloads.documents`·`cover 1/1`, 다른 책을 띄워 둔 채 홈에서 누르자 그 PDF 가 열렸다.
     - 같이 본 것: 홈에서 연 책의 쪽이 읽던 쪽(2)이 아니라 1 로 열렸다(1.2.87 에서는 읽던 곳). 1.2.90 은 책을 불러오는 동안 메뉴에 쪽 막대가 없어 열 때 읽는 화면 → 서재 → 읽는 화면으로 다시 잠깐 바뀐다. 같은 제목의 책이 다른 앱(Librera·KOReader)으로 이미 있으면 그 책에 붙어 홈에서 그 앱으로 연다(공통 규칙).
   - 남은 것: 스크롤 방식·2단 보기·상태 줄 위/끔(**미확인**), 실기기.
+
+### Hoopla `com.hoopladigital.android` (2026-12-15, 에뮬레이터 `CremaPebble_A11_Play`(안드로이드 11), 사용자가 받은 APK 5.1.1 (1132), minSdk 29·targetSdk 36, **지원**(2026-12-29, 사용자가 빌려준 계정으로 확인))
+
+- **요청**: 사용자 댓글(영어, Hoopla 를 바란다). 미국·캐나다 공공도서관 카드로 전자책·오디오북·만화·영화·음악을 빌리는 앱(Midwest Tape). 화면은 기기 언어를 따라 영어·스페인어·프랑스어·말레이어·타밀어·중국어(한국어는 없어 영어로 나온다).
+- **받기**: 한국 Play 스토어에서는 `거주 국가에서 사용할 수 없는 항목` 이라 받지 못했다. 사용자가 받은 APK 의 서명은 Midwest Tapes(Toledo, Ohio) 인증서(SHA-256 `488a5fa7…154a`)로 정식 판이 맞다.
+- **처음에 막힌 것**(2026-12-15): 책을 빌려 열려면 참여 도서관 카드로 로그인해야 한다(체험 없음). 계정이 없어 읽는 화면·My Hoopla 의 빌린 책·진행률은 실행해 보지 못했다. 앱 안의 시험 읽는 화면 `book.test.TestBookReaderActivity`(exported, `https://www.hoopladigital.com/test/media/reflowable`·`/fixedlayout`)는 따로 받는 media key 가 있어야 열린다(`That link is not a test reader link, or it is missing its media key.`). 사용자에게 계정을 잠깐 빌려 달라고 답했다(2026-12-15).
+- **구조**(jadx): 앱은 Compose 액티비티 하나 `MainActivity`(바로 열기 링크도 여기). 읽는 화면만 따로 `com.hoopladigital.android.book.BookReaderActivity`(exported 아님, 콘텐츠 번호 extra `EXTRA_CONTENT_ID`), 영상은 `video.VideoPlayerActivity`. 클래스 이름이 `READER` 규칙에 걸리는지는 미확인.
+  - 전자책(흐르는 글)은 웹 화면 `book.ebook.reflowable.ReflowableWebView`, 고정 쪽은 `book.ebook.fixedlayout.FixedLayoutViewPager`, 만화는 `book.comic.ComicViewPager`.
+  - 레이아웃의 요소: 흐르는 글 `reader_chapter_title`·`reader_book_location`·`reader_chapter_location`·`previous`/`next`(`Previous Chapter`/`Next Chapter`)·`chapter_title`, 고정 쪽 `compat_toolbar`·`secondary_title`·`pagination`·`seek_bar`, 만화 `marker`·`pagination`·`seek_bar`. 책 제목·%가 어디에 들어가는지는 **미확인**.
+  - 읽는 화면은 정식 판에서 늘 화면 캡처를 막는다(`BookReaderActivity.onCreate` 의 `setFlags(8192, 8192)`). `MainActivity` 도 어떤 상태 값이 켜지면 `FLAG_SECURE` 를 건다(읽는 화면이 떠 있는 동안으로 보임, 미확인. 둘러보기·상세는 캡처됐다). 표지는 읽는 화면에서 자를 수 없다.
+  - 음량 키를 읽는 화면이 직접 받는다(쪽 넘기기로 보임).
+  - 내보낸 `playback.HooplaMediaLibraryService`(MediaBrowserService)·`playback.CoverArtProvider` 는 오디오·음악 재생용이라 LibreraX 처럼 최근 책을 받는 길이 아니다.
+- **둘러보기**(로그인 없이 `Explore Hoopla`, 한국에서도 됨): Compose 요소에 이름이 `resource-id` 로 드러난다.
+  - 첫 화면 `explore`·`sign_up`·`login`. 홈 탭 `home`·`kind-5`(eBooks)·`kind-8`(Audiobooks)·`kind-10`(Comics) 등, 아래 메뉴 `home`·`myhoopla`·`search`·`settings`.
+  - 서재·목록 칸 `thumbnail` 에는 제목 글자·설명이 없다 → 칸으로는 책을 모르고 상세나 읽는 화면 제목에 기대야 한다.
+  - 책 상세: 종류 글자 `eBook`, 표지 그림(설명 = 제목), 제목 `title_detail_title`, 부제(이름 없는 글자, `A Novel`), 저자 `artist_link_button`, 평점 `rating_label`, `title_details_chip_pages`(`504 pages`)·`_year`·`_language`·`_publisher`, 뒤로 `back`. 로그인하면 `action_button` 이 빌리기·읽기로 바뀔 것(미확인). `DetailReader` 방식이 맞아 보인다.
+- **바로 열기**: `https://www.hoopladigital.com/title/<번호>`·`/ebook/`·`/comic/`·`/my`, `hoopladigital://open`, `https://hoopla.app.link`(Branch). `/title/<번호>` 는 전자책·만화·그림책 모두 책 상세를 연다(앱이 꺼져 있어도, 2026-12-29 에뮬). 읽는 화면을 바로 여는 링크는 찾지 못했다. `MainActivity` 가 `singleTask` 라 링크든 앱 실행이든 런처에서 열면 떠 있던 읽는 화면이 닫힌다. 책을 열 때 Hoopla 가 밖으로 보내는 방송은 Braze(마케팅) 것뿐이다(그림책으로 확인).
+- **만화 표기**(2026-12-29, 만화 탭·Manga 목록): 제목 아래는 `Issues 1-9`·`Issue 1`·`Issues 21-26` 이나 저자(`Dav Pilkey`·`Hajime Isayama`, 권수는 제목에 `Vol. 1`). 상세도 같고 저자는 `artist_link_button`, 제목 앞에 종류 글자 `Comic`·`eBook`. 칸의 긴 제목은 100자쯤에서 `…` 로 잘린다. 앱 코드(jadx)도 같다: 만화는 권호가 있으면 권호, 비어 있으면 저자를 보인다(My Hoopla 줄·홈 칸·상세 모두).
+- **로그인한 뒤**(2026-12-29, `CremaPebble_A13`(안드로이드 13), APKMirror 의 5.1.1 (1132) `.apkm`. 서명은 위와 같고 안드로이드 12L(minSdk 32) 이상용이라 11 에뮬에는 깔리지 않는다):
+  - My Hoopla › Borrows: `myhoopla_borrowed_row_0`(`title`·`subtitle` 저자·`action_text` `Returns in 4 days`·`cover_art` 위 `progress_bar` 단추 설명 `Read`), 아래 `Recently Returned` 는 `myhoopla_returned_row_`. Home `Recently Borrowed` 는 `thumbnail` 안의 `card_play_button_<번호>`.
+  - 책 상세: `action_button` 글자가 `Read`, 반납은 `Returns Jan 2`. 읽기를 누르면 책을 받아 `Downloaded` 로 바뀐다.
+  - 읽는 화면(흐르는 글): 아래 `reader_book_location` `Page 1 of 197`·`reader_chapter_location` `Last page in chapter`, 가운데를 누르면 메뉴(`back_button`·`search_button`·`navigation_button`·`settings_button`·`bookmark_button`, 아래 `chapter_title`·`book_progress`·`book_location`). **책 제목은 메뉴·목차(`ebook_navigation_container`)·창 제목(`Hoopla`) 어디에도 없다.**
+  - Compose 화면을 누르면 누름 알림(`TYPE_VIEW_CLICKED`)이 오지 않는다.
+  - **▶ 로 누른 칸**: ▶ 를 누르면 불러오는 화면의 닫기 단추(이름 없는 Button, 설명 `Close`)가 `TYPE_WINDOW_CONTENT_CHANGED` 를 보내고, 이어 **누른 칸 하나만**(`thumbnail`·`myhoopla_borrowed_row_N`, 제목·권호까지 든 채) 같은 알림을 보낸다. 누른 표지가 불러오는 화면으로 커지는 전환 때문이다. ▶ 가 셋인 Home·My Hoopla 에서 세 권을 두 번씩 눌러 12번 모두 맞았다. 그때 창 뿌리를 읽으면 아직 앞 화면이고, 바쁜 에뮬에서는 칸의 알림이 1초 넘게 늦었으므로 화면·시간이 아니라 순서로 가른다. 누른 칸만 보내는 까닭은 앱 코드에 있다: 누른 책의 번호를 적어 두고 번호가 같은 칸에만 전환을 건다.
+  - **요소 번호**: 앱이 바빠 답이 늦으면 알림의 요소를 읽지 못하지만(null), 알림에는 요소 번호(`AccessibilityRecord.getSourceNodeId`)가 들어 있고 화면을 훑을 때 얻는 칸의 번호(`AccessibilityNodeInfo.mSourceNodeId`)와 같다. 그래서 앞서 본 칸으로 책을 안다(`nodeKey`). 공개 API 가 아니라 리플렉션으로 읽고, 못 읽으면 요소를 얻을 때만 안다. 부하가 큰 에뮬에서는 닫기 단추의 알림까지 읽지 못한 때가 있어(2026-12-29), 칸의 화면에서 처음 보는 번호의 알림을 못 읽은 것도 시작으로 보되 더 엄하게 가른다: 읽기 단추가 있는 칸만, 다른 칸의 알림이 섞이지 않고, 상세를 거치지 않고 15초 안에 열렸을 때만. 알림의 요소를 하나도 못 읽게 한 진단 빌드로 Home·My Hoopla 에서 여섯 번 눌러 모두 맞았다.
+  - **책을 정하는 데 쓰지 않는 것**: 쪽수(만화도 전자책도. 상세와 읽는 화면의 쪽수가 다른 책이 있고 글자 크기로도 바뀐다. 2026-12-29 사용자 결정), 본문 웹 화면의 문서 제목(출판사가 붙인 이름 `cover`·`bicycleraceepub`), My Hoopla 의 순서. 앱의 데이터 창구·방송·미디어 세션·창 제목에는 책이 드러나지 않는다.
+  - 만화(한 권 빌려 확인, 『Secret Wars』 Issues 1-9): 처음 열면 사용법 창(`comic_tutorial_bg`). 쪽 그림 `comic_image` 의 설명이 `Comic page 1 of 285. Double tap …`(메뉴 없이도), 메뉴에 `close`·`seek_bar`·`pagination` `1/285`. 제목은 없다. My Hoopla 줄은 `subtitle` 이 저자가 아니라 권호 `1-9`, Home 칸은 이름 없는 글자 `Issues 1-9`.
+  - 고정 쪽 전자책(한 권 빌려 확인, 『Summer Games Picture Book』): 열면 메뉴가 떠 있고 제목이 `secondary_title`(넓은 화면은 `compat_toolbar` 안의 이름 없는 글자), 쪽이 `pagination` `1 of 34`(가로는 두 쪽씩 `1 of 18`). 이 두 요소는 고정 쪽 읽는 화면(`fixed_layout_reader`)에만 있다. 가운데를 눌러 메뉴를 닫으면 웹 화면뿐이라 제목도 쪽도 없다.
+  - **읽는 화면이 뜨기 직전의 목록**: 느린 에뮬에서는 불러오는 화면이 걷히고 읽는 화면이 뜨기까지 0.03~0.5초 동안 뒤의 목록이 다시 보인다(2026-12-29, 신호 기록). 이것을 열기를 그만둔 것으로 보면 누른 책을 잊어 책 모름이 된다. 그래서 목록으로 돌아온 뒤 2초 안에 읽는 화면이 열리면 그 전에 알아 둔 누른 칸을 그대로 쓰고(돌아온 뒤에 처음 온 칸의 알림은 쓰지 않는다), 지났거나 다시 불러오는 화면이 보이거나 상세로 들어가면 잊는다.
+  - **인터넷이 없을 때**(2026-12-29): 앱 전체가 받은 책 목록 `Downloads`(`offline_container`) 하나로 바뀐다. 줄은 이름이 없고(안에 `title`·`subtitle`·`action_text`·`cover_art` 위 `progress_bar`), 만화도 권호 없이 저자만 보인다. 줄을 눌러도 상세가 없고, ▶ 를 눌러도 **누른 줄이 알림을 보내지 않는다**. 그래서 여기서 연 책은 책 모름이다(고정 쪽 전자책만 메뉴의 제목으로 안다). 끊기기 전에 본 상세나 누른 칸은 잊는다(`Hoopla.offline`). 홈에서 누를 때 인터넷이 없으면 먼저 알린다(`needsInternet`). 누른 순간 그 줄의 ▶ 만 화면에서 사라지지만 그동안 앱이 멈춰 요소를 제때 읽을 수 없고, 화면 캡처는 바로 찍으면 아직 그대로, 0.08초 뒤면 이미 캡처가 막힌 읽는 화면이라 쓰지 못한다. 흐르는 글의 본문은 읽히므로 전에 읽은 장이면 글로 맞출 수 있지만 하지 않기로 했다(2026-12-29 사용자 결정). 인터넷이 있을 때 상세의 `Read` 로 연 뒤 읽는 도중 끊긴 것은 그 책 그대로이고 진행률도 읽는다(에뮬에서 확인).
+  - **일부러 어긋나게 연 것**(2026-12-29 에뮬): 맞음 = ▶ 연타, 취소 뒤 다른 ▶, 여는 중·읽는 중 화면 끄기, 여는 중 홈으로 나가기, Hoopla 강제 종료 뒤 첫 ▶(네 번 중 세 번), 검색에서 제목이 같은 다른 책의 상세를 본 뒤 만화 상세, 프랑스어. 글자 150% 는 다섯 번 중 두 번(빗나간 세 번은 모두 누른 칸의 알림이 오지 않은 것이다). 책 모름 = ▶ 둘을 동시에, 여는 중 화면 돌리기. 취소하자마자 다른 책의 상세에서 `Read` 는 앞의 책으로 적힐 수 있어 고쳤다(칸이 있는 화면에서 상세로 들어가면 누른 칸을 잊는다). 바쁜 에뮬에서는 닫기 단추의 알림만 오고 누른 칸의 알림이 끝까지 오지 않은 때가 있다(책 모름).
+  - 읽는 화면은 `MainActivity` 에서만 열린다(앱 코드): 만화 끝에서 다음 권으로 바로 넘어가는 길은 없고, 홈 화면 위젯은 오디오북·음악뿐이다. ▶ 는 My Hoopla 와 홈의 `Recently Borrowed` 에서 보았고 Comics·검색 결과의 빌린 책에는 없다(상세를 거친다).
+  - 계정 없이 볼 자료(화면 구조·신호 기록·5.1.1 APK)는 저장소 밖 `design-review/hoopla-5.1.1`(git 제외)에 있다.
+  - 빌리면 저절로 받는다(`Downloaded`). 받아 두지 않은 책을 열면 표지와 닫기 단추(설명 `Close`)뿐인 불러오는 화면이 받는 동안 떠 있고, 다 받고도 읽는 화면이 뜨기까지 빈 화면이 몇 초~10초 넘게 이어지기도 한다(에뮬에서 400kbps 로). 그동안 글자가 하나도 없으므로 글자가 보일 때까지 연 책을 기억해 둔다. ▶ 단추는 받는 동안에도 그대로다.
+  - My Hoopla 의 줄은 최근에 읽은 순서로 보이고 새로 빌린 책은 맨 아래다(읽고 돌아온 직후에는 아직 바뀌지 않을 때가 있어 연 책을 순서로 정하지 않는다). Home 의 칸은 화면 끝에 걸리면 제목 없이 ▶ 만 보이거나 만화의 권호 줄만 빠지므로, 온전히 보일 때 번호(`card_play_button_<번호>`)마다 제목·저자를 적어 둔다.
+  - 그림책은 표지가 정사각이라 공통 규칙(세로로 긴 것만)에 걸려 버려졌다. Hoopla 만 `usableCover` 를 덮어 상세의 표지를 자른다.
+- **남은 것**: 읽어 주는 그림책(Read-Along), 권호 없는 만화를 빌려 열기, 실기기(모두 **미확인**). 영어 말고 다른 언어의 글자는 앱 자원에서 꺼냈다(스페인어는 에뮬에서 My Hoopla 의 ▶ 와 상세의 `Leer` 로, 프랑스어는 My Hoopla 의 ▶ 로 확인, 나머지는 **미확인**).

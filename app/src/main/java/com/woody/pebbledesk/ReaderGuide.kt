@@ -16,6 +16,7 @@ import com.woody.pebbledesk.readers.Kahon
 import com.woody.pebbledesk.readers.Komikku
 import com.woody.pebbledesk.readers.KOReader
 import com.woody.pebbledesk.readers.KOReaderFdroid
+import com.woody.pebbledesk.readers.Hoopla
 import com.woody.pebbledesk.readers.IReader
 import com.woody.pebbledesk.readers.Kindle
 import com.woody.pebbledesk.readers.Kobo
@@ -298,6 +299,12 @@ internal object ReaderGuide {
             emptyList(),
             cover = yes(R.string.guide_n_readwise_books_cover), title = YES, author = yes(R.string.guide_n_readwise_books_author),
             progress = yes(R.string.guide_n_readwise_books_progress), due = NO,
+        )),
+        App(listOf(R.string.guide_hoopla), listOf(Hoopla), Info(
+            emptyList(),
+            cover = yes(R.string.guide_n_hoopla_cover), title = yes(R.string.guide_n_hoopla_title), author = yes(R.string.guide_n_hoopla_author), progress = YES,
+            due = yes(R.string.guide_n_hoopla_due),
+            note = R.string.guide_note_hoopla,
         )),
     )
 }

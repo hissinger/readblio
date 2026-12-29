@@ -75,6 +75,8 @@ open class ReaderApp(
      * 깔려 있으면 시작하기에 책 파일 읽기 쪽을 더하고([ReaderApps.fileApps]), 꺼진 채 그 앱의 읽는 화면이 뜨면 홈에서 묻는다. 앱을 더할 때 여기서 정한다.
      */
     val needsBookFiles: Boolean = false,
+    /** 인터넷 없이 연 책은 어떤 책인지 모른다: 홈에서 그 앱의 책을 누를 때 인터넷이 없으면 먼저 알린다 */
+    val needsInternet: Boolean = false,
 ) {
     /**
      * [cls](액티비티 전체 이름, 서재 안에 뜨는 읽는 화면은 `<서재 액티비티>#<이름>`)가 읽는 화면인가. 오늘 읽은 시간도 이것으로 센다([ReaderApps.isViewer]).
@@ -114,6 +116,9 @@ open class ReaderApp(
      * 기본: 그 제목의 (마지막) 칸이 그 자리다
      */
     open fun coverStill(now: List<Cell>, title: String, rect: Rect): Boolean = now.associate { it.title to it.thumb }[title] == rect
+
+    /** 화면에 보이는 만큼의 표지 자리 [r] 가 자를 만한가. 기본: 세로로 긴 표지 모양([usableThumb]). 표지 전체가 보이는 것을 아는 앱은 정사각 표지도 자를 수 있다 */
+    open fun usableCover(r: Rect): Boolean = usableThumb(r)
 
     /** 메뉴를 띄웠을 때 읽는 화면에 제목이 보이는가(보이면 표지만 눌러 연 책도 알 수 있다) */
     open val tellsTitle: Boolean get() = viewerTitle != null

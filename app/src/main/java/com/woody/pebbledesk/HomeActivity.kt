@@ -28,6 +28,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.text.style.TypefaceSpan
@@ -358,6 +359,8 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         focused = hasFocus
+        // 기다리는 동안 메뉴를 열었으면 그 위로 앱이나 안내 창이 뜨지 않게
+        if (!hasFocus) cancelOffline()
         ReaderWatchService.refreshScreenArt()
     }
 
@@ -366,6 +369,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         resumed = false
         if (focused) { focused = false; ReaderWatchService.refreshScreenArt() }
         handler.removeCallbacks(stalledLater)
+        cancelOffline()
         Update.onChange = null
     }
 
@@ -1114,13 +1118,54 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
     private var findingFile: String? = null
 
     /**
-     * 그 책의 앱을 연다(파일로만 여는 이북 앱은 그 책의 파일). 앱을 아직 안 정했거나 지워졌으면 고르러 간다.
-     * 파일로만 여는 앱의 책인데 그 파일을 모르거나 없으면 뒤에서 다시 찾아 열고([AppStore.findBookFile]), 그래도 없으면(지워짐·옮겨짐)
-     * 그 앱에서 한 번 열어 달라고 알린다.
+     * 그 책의 앱을 연다([startBook]). 앱을 아직 안 정했거나 지워졌으면 고르러 간다. 인터넷 없이 열면 어떤 책인지 모르는 앱인데
+     * 인터넷이 없으면 먼저 알린다([offlineNotice])
      */
     private fun openBook(book: ShelfBook) {
         val app = book.app?.let(::findApp)
         if (app == null) return startActivity(AppListActivity.intent(this, AppListActivity.Mode.PICK_READER, book.id))
+        cancelOffline()
+        if (warnsOffline(app)) {
+            // 화면을 켠 직후면 와이파이가 다시 붙는 중일 수 있다: 켜져 있으면 조금 기다려 본다
+            offlineOpen = Triple(book, app, SystemClock.uptimeMillis() + if (DeviceStatus.wifiOn(this)) OFFLINE_WAIT_MS else 0)
+            return offlineLater.run()
+        }
+        startBook(book, app)
+    }
+
+    /** 인터넷이 없어 [offlineLater] 가 기다리는 책·앱과 기다릴 때까지의 때 */
+    private var offlineOpen: Triple<ShelfBook, AppEntry, Long>? = null
+    private val offlineLater: Runnable = object : Runnable {
+        override fun run() {
+            val (book, app, until) = offlineOpen ?: return
+            if (Update.online(this@HomeActivity)) { offlineOpen = null; startBook(book, app) }
+            else if (SystemClock.uptimeMillis() < until) handler.postDelayed(this, OFFLINE_CHECK_MS)
+            else { offlineOpen = null; offlineNotice(book, app) }
+        }
+    }
+
+    private fun cancelOffline() { handler.removeCallbacks(offlineLater); offlineOpen = null }
+
+    /** 인터넷 없이 열면 어떤 책인지 모르는 이북 앱([com.woody.pebbledesk.readers.ReaderApp.needsInternet])인데 인터넷이 없다. 자동 추가가 꺼져 있으면 어차피 모르므로 알리지 않는다 */
+    private fun warnsOffline(app: AppEntry): Boolean = ReaderApps.forPackage(this, app.pkg)?.needsInternet == true &&
+        app.pkg !in prefs.offlineNoticeSkip && ReaderWatchService.isEnabled(this) && !Update.online(this)
+
+    /** 인터넷 없이 열면 이 책에 기록되지 않는다고 알리고 고르게 한다. `다시 보지 않기` 도 누른 책은 연다 */
+    private fun offlineNotice(book: ShelfBook, app: AppEntry) {
+        Sheet(this).header(keepWords(getString(R.string.offline_notice_title, app.label)), keepWords(getString(R.string.offline_notice_desc, app.label))).centered()
+            .item(getString(R.string.open_wifi_settings), bold = true) {
+                runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+            }
+            .item(getString(R.string.open_anyway)) { startBook(book, app) }
+            .item(getString(R.string.dont_show_again)) { prefs.offlineNoticeSkip = prefs.offlineNoticeSkip + app.pkg; startBook(book, app) }
+            .show()
+    }
+
+    /**
+     * [book] 을 [app] 으로 연다(파일로만 여는 이북 앱은 그 책의 파일). 그 파일을 모르거나 없으면 뒤에서 다시 찾아 열고([AppStore.findBookFile]),
+     * 그래도 없으면(지워짐·옮겨짐) 그 앱에서 한 번 열어 달라고 알린다
+     */
+    private fun startBook(book: ShelfBook, app: AppEntry) {
         if (AppStore.openBook(this, book, app) || findingFile == book.id) return
         findingFile = book.id
         Bg.run({ AppStore.findBookFile(this, book, app) }) { result ->
@@ -3049,6 +3094,9 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         /** 기억해 두는 함께 읽는 책 쪽 높이 수(넘으면 비운다) */
         /** 켜져 있는데 안 붙은 서비스를 '멈춤'으로 보기까지 기다리는 때(앱이 막 뜨면 붙는 데 1~2초 걸린다) */
         private const val STALLED_WAIT_MS = 5_000L
+        /** 와이파이가 켜져 있는데 인터넷이 없을 때 다시 붙기를 기다리는 때와 그동안 보는 사이([offlineLater]) */
+        private const val OFFLINE_WAIT_MS = 2_000L
+        private const val OFFLINE_CHECK_MS = 250L
         /**
          * 맨 앞 책 표지 폭 상한(리더 화면 / 바형). 하한은 가장 긴 글자가 다 드는 높이([mainNeedHeight], 페블 글자 100% 에서 약 151dp)이고,
          * [COVER_MIN_DP] 는 책 한 권일 때 표지가 너무 작아지지 않게 막는 값. (1.7.10 까지 160~230dp, 여러 권이면 136dp 부터)
