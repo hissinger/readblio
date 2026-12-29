@@ -929,7 +929,7 @@ object BookShelf {
     @Throws(IOException::class)
     @Synchronized fun replace(context: Context, id: String, book: BookResult, coverBytes: ByteArray) {
         if (list(context).none { it.id == id } && history(context).none { it.book.id == id }) return
-        withCover(context, id, coverBytes) { edit(context, id) { it.copy(title = book.title, author = book.author) } }
+        withCover(context, id, coverBytes, auto = false) { edit(context, id) { it.copy(title = book.title, author = book.author) } }
     }
 
     /**
@@ -940,22 +940,30 @@ object BookShelf {
     @Synchronized fun replaceCover(context: Context, id: String, coverBytes: ByteArray) {
         if (list(context).none { it.id == id } && history(context).none { it.book.id == id }) return
         // 제목을 고친 것이 아니라 seenTitle 은 그대로
-        withCover(context, id, coverBytes) { edit(context, id, keepSeen = true) { it } }
+        withCover(context, id, coverBytes, auto = false) { edit(context, id, keepSeen = true) { it } }
     }
 
     /**
      * 표지 파일 [bytes] 와 책 정보 저장([save])을 함께: 저장이 실패하면 표지를 예전 것으로 되돌린다(없었으면 지운다. 표지가 있는 것으로 보여
      * 다시 잘라 오지 않거나, 바뀐 표지가 다시 그려지지 않은 채 남지 않게).
+     * [auto]: 앱이 넣는 표지(표시 [autoMark] 를 남긴다). 사용자가 고른 표지면 표시를 지워 자동으로 바뀌지 않게 한다.
      */
-    private fun withCover(context: Context, id: String, bytes: ByteArray, save: () -> Unit) {
+    private fun withCover(context: Context, id: String, bytes: ByteArray, auto: Boolean, save: () -> Unit) {
         val cover = coverFile(context, id)
+        val mark = autoMark(context, id)
+        val wasAuto = mark.exists()
+        // 사용자가 고른 표지는 쓰기 전에 지운다(중간에 꺼져도 지켜지는 쪽으로)
+        if (!auto) mark.delete()
         val backup = File(cover.parentFile, "${cover.name}.bak").also { it.delete() }
         if (cover.exists()) cover.copyTo(backup, overwrite = true)
         try {
             saveCover(context, id, bytes)
             save()
+            // 표시를 못 남기면 바뀌지 않는 표지로 남는다
+            if (auto) runCatching { mark.createNewFile() }
         } catch (e: Exception) {
             if (backup.exists()) backup.copyTo(cover, overwrite = true) else cover.delete()
+            if (wasAuto) runCatching { mark.createNewFile() }
             clearCaches()
             throw e
         } finally {
@@ -1007,12 +1015,18 @@ object BookShelf {
         return runCatching { BookSearch.scaledCover(file.readBytes(), widthPx, gray) }.getOrNull()
     }
 
-    /** 표지만 바꾼다(이북 앱 화면에서 잘라 온 표지). 바뀐 표지가 다시 그려지도록 updatedAt 도 새로. */
+    /** 앱이 자동으로 넣은 표지라는 표시(빈 파일 `books/<id>_auto`, 표지를 지우면 함께 지워진다). 없으면 사용자가 고른 표지, 책 파일에서 꺼낸 표지([fileCover]), 표시가 없던 예전 판의 것 */
+    private fun autoMark(context: Context, id: String) = File(dir(context), "${id}_auto")
+
+    /** 책 [id] 의 표지를 앱이 자동으로 넣거나 바꿔도 되는가: 비어 있거나 앱이 넣은 표지. 사용자가 고른 표지([replace]·[replaceCover])는 안 된다 */
+    fun canAutoCover(context: Context, id: String) = !hasCover(context, id) || autoMark(context, id).exists()
+
+    /** 앱이 자동으로 표지를 넣거나 바꾼다([canAutoCover] 일 때만). 바뀐 표지가 다시 그려지도록 updatedAt 도 새로. */
     @Synchronized fun setCover(context: Context, id: String, bytes: ByteArray) {
         val books = list(context)
-        if (books.none { it.id == id }) return
+        if (books.none { it.id == id } || !canAutoCover(context, id)) return
         val now = System.currentTimeMillis()
-        withCover(context, id, bytes) { write(context, books.map { if (it.id == id) it.copy(updatedAt = now) else it }) }
+        withCover(context, id, bytes, auto = true) { write(context, books.map { if (it.id == id) it.copy(updatedAt = now) else it }) }
     }
 
     /**

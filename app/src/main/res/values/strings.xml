@@ -743,6 +743,12 @@
     <string name="guide_n_readwise_books_cover">책을 읽고 서재로 나오면 들어옵니다. 표지에 붙은 % 표시가 함께 들어올 수 있습니다</string>
     <string name="guide_n_readwise_books_author">책 상세나 Home 의 읽기 기록에 보이면 들어옵니다</string>
     <string name="guide_n_readwise_books_progress">읽는 화면 아래 표시를 Percent 로 두면 읽는 동안에도 바뀝니다</string>
+    <string name="guide_weread">WeRead(微信读书)</string>
+    <string name="guide_t_weread_open">책은 책장(书架)에서 눌러 여세요. 첫 화면(发现)에서 열었으면 메뉴의 \'目录\'(목차)를 한 번 열어야 들어옵니다.</string>
+    <string name="guide_t_weread_progress">읽는 중 진행률은 메뉴에서 \'进度\'(진행률)를 눌러야 들어옵니다.</string>
+    <string name="guide_n_weread_title">첫 화면에서 연 책은 \'目录\'(목차)를 열면 들어옵니다</string>
+    <string name="guide_n_weread_author">인터넷에 연결되어 있지 않으면 책 맨 앞의 책 정보 쪽이 보일 때 들어옵니다</string>
+    <string name="guide_added_weread_progress">메뉴에서 \'进度\'를 누르면 들어옵니다</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>
