@@ -117,6 +117,11 @@ class HomePrefs(context: Context) {
         get() = sp.getStringSet("file_notice_skip", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("file_notice_skip", v).apply()
 
+    /** 인터넷 없이 책을 여는 안내 창에서 `다시 보지 않기` 를 누른 이북 앱(패키지) */
+    var offlineNoticeSkip: Set<String>
+        get() = sp.getStringSet("offline_notice_skip", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("offline_notice_skip", v).apply()
+
     /**
      * 자동 추가 '꺼져 있습니다'·'멈춰 있습니다' 창에서 `다시 보지 않기` 를 눌렀을 때, 그 창을 띄운 때 서비스가 마지막으로 붙은 때([ReaderWatchService.lifeLog] 의 연결 때,
      * 붙은 적이 없으면 0). 지금 연결 때가 이 값과 같으면(그 뒤로 한 번도 붙지 않았으면) 창을 띄우지 않는다. 서비스가 다시 붙으면 연결 때가 바뀌어

@@ -97,8 +97,8 @@ class WatchCore(private val host: WatchHost, private val clock: WatchClock, priv
     private var holderEntry: Entry? = null
     private val holderLater = Runnable { holderEntry?.let { e -> holderEntry = null; guard(e) { checkHolder(e); readScreen(e, force = false) } } }
 
-    /** 이북 앱의 접근성 알림. 다른 앱은 무시한다. [click] 은 누름 알림일 때만, [source] 는 부르면 알림의 요소(쓰는 앱만 부른다) */
-    fun onEvent(pkg: String, type: Int, cls: String?, click: Click?, source: () -> AccessibilityNodeInfo? = { null }) {
+    /** 이북 앱의 접근성 알림. 다른 앱은 무시한다. [click] 은 누름 알림일 때만, [source] 는 부르면 알림의 요소, [key] 는 그 번호(쓰는 앱만 부른다) */
+    fun onEvent(pkg: String, type: Int, cls: String?, click: Click?, key: () -> Long? = { null }, source: () -> AccessibilityNodeInfo? = { null }) {
         val e = entry(pkg) ?: return
         WatchLog.event(context, pkg)
         guard(e) {
@@ -119,7 +119,7 @@ class WatchCore(private val host: WatchHost, private val clock: WatchClock, priv
                     if (!e.app.readsContent) return@guard
                     // 앱이 없던 것으로 보는 읽는 화면 알림(쉬지 않고 바뀌는 본문)은 잠잠해지기를 미루지 않게 아무것도 하지 않는다
                     if (e.app.ignoresViewerContent(cls) && e.screen?.let { e.app.isViewer(context, it) } == true) return@guard
-                    e.adapter.onContent(e, source)
+                    e.adapter.onContent(e, key, source)
                     checkHolder(e)
                     readScreen(e, force = false)
                 }
@@ -288,7 +288,7 @@ class WatchCore(private val host: WatchHost, private val clock: WatchClock, priv
                     still.mapNotNull { spot ->
                         // 화면 밖 자리(웹 화면·Compose 요소가 화면 밖 좌표를 주기도 한다)는 건너뛴다(그 화면의 다른 표지는 그대로)
                         val r = Rect(spot.rect)
-                        if (!r.intersect(0, 0, shot.width, shot.height) || !usableThumb(r)) return@mapNotNull null
+                        if (!r.intersect(0, 0, shot.width, shot.height) || !app.usableCover(r)) return@mapNotNull null
                         val raw = Bitmap.createBitmap(shot, r.left, r.top, r.width(), r.height())
                         // 이북 앱의 기본 그림(이지뷰어의 파일 종류 아이콘: 그림을 아직 만들지 않은 파일·받기 전의 원격 파일). 칸 바탕이 남은 그림으로 본다.
                         if (app.placeholderCover(appContext, raw)) return@mapNotNull null

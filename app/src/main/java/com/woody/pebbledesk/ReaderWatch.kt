@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.woody.pebbledesk.readers.AppWindows
 import com.woody.pebbledesk.readers.Click
 import com.woody.pebbledesk.readers.ReaderApps
+import com.woody.pebbledesk.readers.nodeKey
 
 /**
  * 읽고 있는 책 자동 추가(접근성 서비스). 이북 앱([ReaderApps], 앱마다 화면 이름·요소 이름과 판단은 `readers/` 의 앱 파일)의 **서재 화면**에 보이는 제목·저자·진행률·반납일과
@@ -55,7 +56,7 @@ class ReaderWatchService : AccessibilityService(), WatchHost {
         val pkg = e.packageName?.toString() ?: return
         val click = if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) Click(e.source, e.text) else null
         // 알림의 요소는 그것을 쓰는 앱만 얻는다(얻을 때마다 그 앱에 묻는다)
-        core.onEvent(pkg, e.eventType, e.className?.toString(), click) { e.source }
+        core.onEvent(pkg, e.eventType, e.className?.toString(), click, { nodeKey(e) }) { e.source }
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) e.className?.toString()?.let { cls ->
             if (isActivity(pkg, cls)) lastActivity[pkg] = cls
         }
