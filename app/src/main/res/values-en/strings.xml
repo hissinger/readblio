@@ -717,6 +717,12 @@
     <string name="guide_n_kakao_page_author">Added when opened from Library or a series page</string>
     <string name="guide_n_kakao_page_chapter">The episode shown in the menu (3화) instead of %. Updated when you open the menu</string>
     <string name="guide_note_kakao_page">One series is one book (episodes don\'t become separate books). Tapping the book on Home opens the Recent screen in Library.</string>
+    <string name="guide_naver_webtoon">WEBTOON</string>
+    <string name="guide_t_naver_webtoon_open">Open series from Recent (최근 본 in the Korean app) in My or a series page. Series opened directly another way, like from a notification, don\'t come in.</string>
+    <string name="guide_n_naver_webtoon_cover">· Korea: not added for 베스트도전 or 도전만화\n· Global: added when the cover shows on the series page. If it doesn\'t show, drag the Episodes tab row down</string>
+    <string name="guide_n_naver_webtoon_author">Added when opened from a series page</string>
+    <string name="guide_n_naver_webtoon_chapter">The episode you\'re reading instead of %. Updated when you open the menu</string>
+    <string name="guide_note_naver_webtoon">One series is one book (episodes don\'t become separate books).\nTime in Preview (살짝 보기 in the Korean app) on the series page isn\'t counted as reading time.\nTapping the book on Home opens\n· Korea: its series page (최근 본 in MY for 베스트도전 and 도전만화)\n· Global: My</string>
     <string name="guide_perfect_viewer">Perfect Viewer</string>
     <string name="guide_t_perfect_viewer_storage">Allow the storage (all files) access Perfect Viewer asks for on first start. Without it, Perfect Viewer\'s reading history can\'t be read and books won\'t come in.</string>
     <string name="guide_n_perfect_viewer_title">Added as the file name (without the extension)</string>

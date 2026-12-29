@@ -785,7 +785,7 @@ class SettingsActivity : EinkActivity() {
         info.note?.let { note ->
             blocks += PagedBlocks.Block(listOf(vbox().apply {
                 addView(sectionView(getString(R.string.guide_notes)))
-                addView(guidePara(getString(note), Ui.GRAY))
+                for (line in getString(note).split('\n')) addView(if (line.startsWith(POINT)) bullet(line.removePrefix(POINT), Ui.GRAY) else guidePara(line, Ui.GRAY))
             }))
         }
         guide.setBlocks(blocks)
@@ -797,12 +797,12 @@ class SettingsActivity : EinkActivity() {
         setPadding(dp(Ui.MARGIN), dp(4), dp(Ui.MARGIN), dp(6))
     }
 
-    /** 앱에서 할 것 한 줄: 왼쪽 `·`, 오른쪽 여러 줄 글 */
-    private fun bullet(value: String) = hbox().apply {
+    /** 앱에서 할 것 한 줄·알아 둘 것의 `· ` 줄: 왼쪽 `·`, 오른쪽 여러 줄 글 */
+    private fun bullet(value: String, color: Int = Ui.BLACK) = hbox().apply {
         gravity = Gravity.TOP
         setPadding(dp(Ui.MARGIN), dp(4), dp(Ui.MARGIN), dp(4))
         addView(text("·", 17f, Ui.bold), lp(dp(18), WRAP))
-        addView(text(value, 17f, lines = GUIDE_LINES).apply { setLineSpacing(0f, 1.2f) }, lp(0, WRAP, 1f))
+        addView(text(value, 17f, color = color, lines = GUIDE_LINES).apply { setLineSpacing(0f, 1.2f) }, lp(0, WRAP, 1f))
     }
 
     /** 책 정보 한 줄: 왼쪽 굵은 이름(폭 고정, 글자 크기를 따라 넓힌다), 오른쪽 `들어옵니다`(안 들어오면 흐리게)와 그 아래 작은 회색 조건·이유 */
@@ -813,7 +813,16 @@ class SettingsActivity : EinkActivity() {
         addView(vbox().apply {
             addView(text(getString(field.main), 18f, color = if (field.added) Ui.BLACK else Ui.LIGHT_GRAY, lines = FIELD_LINES))
             field.note?.let { note ->
-                addView(text(getString(note), 15f, color = Ui.GRAY, lines = FIELD_LINES).apply { setPadding(0, dp(3), 0, 0) })
+                fun small(value: String) = text(value, 15f, color = Ui.GRAY, lines = FIELD_LINES)
+                for (line in getString(note).split('\n')) addView(
+                    if (!line.startsWith(POINT)) small(line).apply { setPadding(0, dp(3), 0, 0) }
+                    else hbox().apply {
+                        gravity = Gravity.TOP
+                        setPadding(0, dp(3), 0, 0)
+                        addView(text("·", 15f, Ui.bold), lp(dp(12), WRAP))
+                        addView(small(line.removePrefix(POINT)), lp(0, WRAP, 1f))
+                    }
+                )
             }
         }, lp(0, WRAP, 1f))
     }
@@ -983,6 +992,8 @@ class SettingsActivity : EinkActivity() {
         /** 안내 단락·할 것 한 줄, 책 정보의 글·조건이 넘을 수 없는 줄 수(글자 150% 영어도 들어가게) */
         private const val GUIDE_LINES = 10
         private const val FIELD_LINES = 5
+        /** 안내 글에서 점을 찍어 들여 그릴 줄을 여는 글자 */
+        private const val POINT = "· "
         private const val GOAL_MIN = 1L
         private const val GOAL_MAX = 300L
         /** 글자 · 간격 미리 보기 줄 수 */

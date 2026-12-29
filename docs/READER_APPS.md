@@ -44,6 +44,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | ComicDrive `com.zuarinware.comicdrive`(Zuarinware, 만화 뷰어: 기기·SD 카드·클라우드·NAS·OPDS 의 CBZ·CBR·CB7·PDF·EPUB 등. 무료, 일부 기능 유료) | `com.zuarinware.comicdrive.MainActivity`(Compose 화면 하나, 읽는 화면도 그 안) | ? (파일 열기를 받는다, 미확인) | 그냥 열면 홈(계속 읽기·최근 추가됨) | X | 사용자가 둔 곳(공유 저장소·클라우드) |
 | Readwise Books `com.bookwise`(Readwise, 책 앱: 산 책·올린 EPUB. 로그인 필요) | `com.bookwise.MainActivity`(React Native 화면 하나, 읽는 화면도 그 안) | 링크 `bookwise://read-book/…` 가 코드에 있으나 책 번호를 화면에서 알 수 없다 | 그냥 열면 보던 화면이나 Home | X | 앱 전용 저장소 |
 | Hoopla `com.hoopladigital.android`(미국·캐나다 도서관 대출, 도서관 카드 로그인) | `.MainActivity`(Compose), 읽는 화면 `.book.BookReaderActivity` | 책 상세 링크 `https://www.hoopladigital.com/title/<번호>` 로 상세까지(홈의 빌린 책 칸에서 번호를 본 책만) | 그냥 열면 보던 화면이나 Home | X | 앱 전용 저장소 |
+| 네이버 웹툰 `com.nhn.android.webtoon`(국내판)·WEBTOON `com.naver.linewebtoon`(글로벌판, 한국 Play 스토어에 없다). 둘 다 로그인 없이 볼 수 있다 | 국내판 `com.naver.webtoon.viewer.ViewerActivity`, 글로벌판 `com.naver.linewebtoon.episode.viewer.WebtoonViewerActivity`·`…CanvasViewerActivity`·`…brandedepisode.BrandedEpisodeViewerActivity` | 작품 상세까지: `webtoonkr://contentList?version=3&titleId=<번호>&league=WEBTOON`(베스트도전 `BEST_CHALLENGE`), `linewebtoon://episodeList/webtoon?titleNo=<번호>`(CANVAS 는 `/challenge`) | O `webtoonkr://my/recentWebtoon`(MY › 최근 본), `linewebtoon://main/my` | X | 앱 전용 저장소(임시저장) |
 | YES24 `com.yes24.ebook.einkstore`(my YES, 시스템 앱. USB 디버깅 중에는 쓸 수 없음) | O | X (스토어 상세만) | O | X | `Android/data` |
 
 - 사용 기록에는 **앱·화면 이름과 시각만** 남는다. 어떤 책인지는 알 수 없다.
@@ -117,6 +118,7 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 | ComicDrive | 홈 계속 읽기 카드·만화 상세·시리즈 화면 | 만화 상세·시리즈 화면·홈 계속 읽기 카드·메뉴 | 만화 상세 | 메뉴(시리즈는 권 이름, 시리즈가 없으면 쪽) | X |
 | Readwise Books | 책 상세·Home·Library(% 딱지째) | 읽는 화면(메뉴가 닫혀 있을 때) | 책 상세·Home 의 읽기 기록 | 읽는 화면·서재 칸의 딱지 | X |
 | Hoopla | 책 상세 | 책 상세, My Hoopla·Home 의 누른 칸 | 책 상세·Home | 읽는 화면 아래 `Page 1 of 197` | My Hoopla 의 Borrows |
+| 네이버 웹툰(WEBTOON) | 국내판은 네이버 웹툰 검색(베스트도전·도전만화는 X), 글로벌판은 작품 화면 | 작품 화면·최근 본 | 작품 화면(국내판은 검색도) | 메뉴(화) | X |
 
 #### 아이리더 기본 리더 `com.zhangyue.iReader.Eink`
 
@@ -253,6 +255,18 @@ Readblio 가 이북 앱에서 무엇을 알아내고 무엇을 할 수 있는지
 - **반납일**: 없다.
 - **홈에서 열기**: 앱을 연다(보던 책이 떠 있으면 그 책).
 - **Readwise Reader**(`com.readermobile`, 저장한 글·RSS·PDF)는 다른 앱이고 지원하지 않는다.
+
+### 네이버 웹툰 `com.nhn.android.webtoon`·글로벌판 WEBTOON `com.naver.linewebtoon`
+
+- **권한**: 공통.
+- **할 것**: MY › 최근 본(Recent)이나 작품 화면에서 연다. 읽는 화면의 메뉴에는 화 이름뿐이라, 알림처럼 다른 길로 바로 열면 책 모름.
+- **책 한 권**: 작품 하나. 다음 화로 넘어가도, 댓글 등을 보고 돌아와도 같은 작품.
+- **표지**: 국내판은 공개 검색의 원본(480×623), 글로벌판은 작품 화면 머리에서 잘라 온다(CANVAS 는 정사각. 읽던 작품은 화면이 회차 목록까지 저절로 밀려 열려, 위 탭 줄(Episodes)을 끌어 내려 표지가 보여야 한다). 베스트도전·도전만화는 가로로 긴 작은 그림뿐이라 넣지 않는다.
+- **제목·저자**: 작품 화면·최근 본의 제목, 작품 화면의 작가. 최근 본에는 작가가 없어 국내판은 검색으로 채운다(베스트도전은 작가가 `노마****` 로 가려져 쓰지 않는다).
+- **진행률**: % 대신 메뉴에 보이는 화 이름(`1화`, `[Season 1] Ep. 0`).
+- **반납일**: 없다.
+- **읽은 시간**: 읽는 화면만. 작품 화면의 살짝 보기(Preview), 글로벌판의 댓글·영상 화면은 세지 않는다.
+- **홈에서 열기**: 국내판은 그 작품 화면(검색에서 번호를 찾지 못했으면 MY › 최근 본), 글로벌판은 My.
 
 ### Hoopla `com.hoopladigital.android`
 
@@ -1311,3 +1325,14 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
   - My Hoopla 의 줄은 최근에 읽은 순서로 보이고 새로 빌린 책은 맨 아래다(읽고 돌아온 직후에는 아직 바뀌지 않을 때가 있어 연 책을 순서로 정하지 않는다). Home 의 칸은 화면 끝에 걸리면 제목 없이 ▶ 만 보이거나 만화의 권호 줄만 빠지므로, 온전히 보일 때 번호(`card_play_button_<번호>`)마다 제목·저자를 적어 둔다.
   - 그림책은 표지가 정사각이라 공통 규칙(세로로 긴 것만)에 걸려 버려졌다. Hoopla 만 `usableCover` 를 덮어 상세의 표지를 자른다.
 - **남은 것**: 읽어 주는 그림책(Read-Along), 권호 없는 만화를 빌려 열기, 실기기(모두 **미확인**). 영어 말고 다른 언어의 글자는 앱 자원에서 꺼냈다(스페인어는 에뮬에서 My Hoopla 의 ▶ 와 상세의 `Leer` 로, 프랑스어는 My Hoopla 의 ▶ 로 확인, 나머지는 **미확인**).
+
+### 네이버 웹툰 `com.nhn.android.webtoon` 2.50.0·WEBTOON `com.naver.linewebtoon` 26.122.1 (2026-12-30, 에뮬레이터, 로그인 없이)
+
+- 국내판은 Play 스토어(`CremaPebble_A11_Play`), 글로벌판은 한국 Play 에 없어 사용자가 받은 APK(서명이 국내판·`m.webtoons.com` 의 assetlinks 와 같다)를 `CremaPebble_A13` 에 깔았다. 두 앱은 서로 다른 앱이다(요소 이름·화면 이름이 모두 다르다).
+- 국내판 제목은 글자 사이마다 폭 없는 공백(U+200B)이 있다(상세·베스트도전). 최근 본에는 없다. 상세의 위 막대 `text_episodelist_appbar_title` 은 밀어도 남는다. 베스트도전 상세는 Compose 라 이름이 없다.
+- 글로벌판 상세는 아래로 밀면 머리(`title_text`·`author_name`·`poster_thumbnail`)가 요소에서 사라진다. 화를 읽고 돌아와도 밀린 그대로라 창 번호로 기억한다. CANVAS 작가 글자 뒤에는 ` icon` 이 붙는다(작가 표시 그림).
+- 읽는 화면은 둘 다 화면 캡처를 막고, 메뉴는 열 때 몇 초 떠 있다 사라진다.
+- 최근 본의 `이어보기` 는 누르자마자 읽는 화면이 떠 누름 알림의 요소를 얻지 못했다(에뮬, 책 모름이 되었다). 알림에 남은 요소 번호(`nodeKey`, Hoopla 와 같은 방법)로 앞서 본 단추의 칸을 찾는다(`Click.key`). 요소를 얻어도 서재가 멈추기 전이면 칸을 몰라 같은 방법으로 찾고, 누른 것이 다른 요소면 번호가 겹쳐도 찾지 않는다.
+- 글로벌판은 읽던 작품의 상세를 열면 머리가 보이기 전에 회차 목록까지 밀려 있다. 요소로는 잠깐 있어 처음 보는 창은 내용이 바뀔 때마다 읽고, 끝내 못 읽으면 앞서 본 상세의 작품이 아니라 책 모름으로 둔다. 위 탭 줄을 끌어 내리면 머리(표지)가 펴진다.
+- 국내판 공개 검색 `https://comic.naver.com/api/search/all?keyword=<제목>`(robots.txt 가 막지 않는다): `searchWebtoonResult`·`searchBestChallengeResult`·`searchChallengeResult` 의 `searchViewList[]` 에 `titleId`·`titleName`·`webtoonLevelCode`·`displayAuthor`·`thumbnailUrl`. 글로벌판 웹 검색은 robots.txt 가 막아 쓰지 않는다.
+- **미확인**: 실기기, 로그인한 계정, 유료 화, 컷툰, 임시저장·Downloads 에서 열기, 도전만화.

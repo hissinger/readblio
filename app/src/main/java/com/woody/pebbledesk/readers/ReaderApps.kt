@@ -9,7 +9,7 @@ import android.content.Context
  */
 object ReaderApps {
     val ALL = listOf(
-        KyoboLibrary, KyoboEbook, KyoboEbookMobile, Millie, MillieMobile, Aladin, Bookers2, Bookers, Ridi, RidiOneStore, RidiPaper, Yes24Library, Yes24LibraryMobile, Yes24Ebook, MyYes, MoonReader, MoonReaderPro, MoonReaderGalaxy, EasyView, EasyViewFree, CherieViewer, Kindle, Libby, NeoReader, KOReader, KOReaderFdroid, Readest, BookFusion, Woojoo, Mihon, Kahon, Komikku, PlayBooks, Kobo, Futon, Kotatsu, KotatsuRedo, Librera, LibreraPro, LibreraX, IReader, Wattpad, EcoViewer, Bookcube, PocketBook, NaverSeries, NaverSeriesOneStore, KakaoPage, KakaoPageOneStore, PerfectViewer, Welaaa, ComicDrive, ReadwiseBooks, Hoopla,
+        KyoboLibrary, KyoboEbook, KyoboEbookMobile, Millie, MillieMobile, Aladin, Bookers2, Bookers, Ridi, RidiOneStore, RidiPaper, Yes24Library, Yes24LibraryMobile, Yes24Ebook, MyYes, MoonReader, MoonReaderPro, MoonReaderGalaxy, EasyView, EasyViewFree, CherieViewer, Kindle, Libby, NeoReader, KOReader, KOReaderFdroid, Readest, BookFusion, Woojoo, Mihon, Kahon, Komikku, PlayBooks, Kobo, Futon, Kotatsu, KotatsuRedo, Librera, LibreraPro, LibreraX, IReader, Wattpad, EcoViewer, Bookcube, PocketBook, NaverSeries, NaverSeriesOneStore, KakaoPage, KakaoPageOneStore, PerfectViewer, Welaaa, ComicDrive, ReadwiseBooks, Hoopla, NaverWebtoon, Webtoon,
     )
 
     /** 패키지마다 앱 파일들(판에 따라 다른 앱이면 여럿) */
@@ -29,6 +29,12 @@ object ReaderApps {
 
     /** [pkg] 앱의 [cls](액티비티 전체 이름)가 읽는 화면인가([ReaderApp.isViewer]. 판마다 앱 파일이 다르면 어느 판의 읽는 화면이든: 화면 이름이 겹치지 않는다) */
     fun isViewer(context: Context, pkg: String, cls: String) = byPackage[pkg]?.any { it.isViewer(context, cls) } == true
+
+    /** 이름만 읽는 화면 같은 액티비티들([ReaderApp.notViewers]) */
+    private val notViewers = ALL.flatMap { it.notViewers }.toSet()
+
+    /** [cls] 가 이름만 읽는 화면 같은 액티비티인가([notViewers]) */
+    fun notViewer(cls: String) = cls in notViewers
 
     /** 표시(열림·닫힘)로 읽은 시간을 자르는 액티비티들([ReaderApp.markedScreens]: Libby·Readest 의 서재 액티비티, KOReader 의 읽는 화면) */
     private val hosts = ALL.flatMap { it.markedScreens }.toSet()

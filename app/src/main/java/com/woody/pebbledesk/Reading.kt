@@ -70,7 +70,8 @@ object ReadingLog {
     )
 
     /** [pkg] 앱의 [cls](액티비티 전체 이름)가 이북 앱의 읽는 화면인가 */
-    fun isReaderScreen(context: Context, pkg: String, cls: String) = ReaderApps.isViewer(context, pkg, cls) || READER.matches(cls.substringAfterLast('.'))
+    fun isReaderScreen(context: Context, pkg: String, cls: String) = ReaderApps.isViewer(context, pkg, cls) ||
+        (READER.matches(cls.substringAfterLast('.')) && !ReaderApps.notViewer(cls))
 
     /**
      * 읽은 날로 셀 하루 최소 시간(연속일·목표 없는 날의 링·올해 읽은 책에 넣을지·회차). 이북 앱을 잠깐 열어 확인한 것은 읽은 것으로 보지 않는다.
