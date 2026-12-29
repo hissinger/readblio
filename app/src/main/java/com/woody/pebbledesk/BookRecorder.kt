@@ -31,7 +31,7 @@ interface BookRecorder {
     /** 표지가 없을 때만 붙인다. 저장 실패는 삼킨다(못 넣은 책은 다음에 다시) */
     fun cover(bookId: String, jpeg: ByteArray)
     /**
-     * 이북 앱 데이터의 표지 그림으로 바꾼다: 화면에서 자른 표지가 이미 붙어 있어도(그 표지에 앱이 그린 글자·표시가 든 경우). 저장 실패는 삼킨다.
+     * 이북 앱 데이터의 표지 그림으로 바꾼다: 화면에서 자른 표지가 이미 붙어 있어도(그 표지에 앱이 그린 글자·표시가 든 경우). 사용자가 고른 표지는 바꾸지 않는다([BookLookup.canAutoCover]). 저장 실패는 삼킨다.
      * 기본: [cover] 와 같다(표지가 없을 때만)
      */
     fun replaceCover(bookId: String, jpeg: ByteArray) = cover(bookId, jpeg)
@@ -102,6 +102,8 @@ interface BookLookup {
     fun idsByFileName(name: String): Set<String>
     fun filePath(id: String): String?
     fun hasCover(id: String): Boolean
+    /** 표지가 비어 있거나 앱이 넣은 것이라 자동으로 바꿔도 된다([BookShelf.canAutoCover]). 아니면 원본 표지를 찾거나 받지 않는다 */
+    fun canAutoCover(id: String): Boolean = !hasCover(id)
 }
 
 /** [BookShelf]·[ReadingLog] 에 적는 기록기. 잘라 둔 표지는 이 인스턴스(서비스 연결 한 번)에 둔다 */
@@ -196,6 +198,7 @@ class ShelfRecorder(private val context: Context) : BookRecorder, BookLookup {
     override fun idsByFileName(name: String) = BookShelf.idsByFileName(context, name)
     override fun filePath(id: String) = BookShelf.filePath(context, id)
     override fun hasCover(id: String) = BookShelf.hasCover(context, id)
+    override fun canAutoCover(id: String) = BookShelf.canAutoCover(context, id)
 
     companion object {
         /**

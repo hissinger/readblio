@@ -38,6 +38,7 @@ import com.woody.pebbledesk.readers.MoonReaderPro
 import com.woody.pebbledesk.readers.MyYes
 import com.woody.pebbledesk.readers.KakaoPage
 import com.woody.pebbledesk.readers.KakaoPageOneStore
+import com.woody.pebbledesk.readers.WeRead
 import com.woody.pebbledesk.readers.Welaaa
 import com.woody.pebbledesk.readers.ComicDrive
 import com.woody.pebbledesk.readers.NaverSeries
@@ -305,6 +306,11 @@ internal object ReaderGuide {
             cover = yes(R.string.guide_n_hoopla_cover), title = yes(R.string.guide_n_hoopla_title), author = yes(R.string.guide_n_hoopla_author), progress = YES,
             due = yes(R.string.guide_n_hoopla_due),
             note = R.string.guide_note_hoopla,
+        )),
+        App(listOf(R.string.guide_weread), listOf(WeRead), Info(
+            listOf(R.string.guide_t_weread_open, R.string.guide_t_weread_progress),
+            cover = YES, title = yes(R.string.guide_n_weread_title), author = yes(R.string.guide_n_weread_author),
+            progress = Field(R.string.guide_added_weread_progress), due = NO,
         )),
     )
 }

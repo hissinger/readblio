@@ -749,6 +749,12 @@
     <string name="guide_n_hoopla_author">권호(Issues)로 나뉜 만화는 들어오지 않습니다</string>
     <string name="guide_n_hoopla_due">My Hoopla 의 Borrows 에 그 책이 보이면 들어옵니다</string>
     <string name="guide_note_hoopla">책은 가급적 표지의 ▶ 로 열지 말고, 책 상세의 Read 로 여세요. ▶ 로 열면 어떤 책인지 알 수 없을 때가 있습니다. 인터넷이 없으면 어떤 책인지 알 수 없습니다. 인터넷에 연결한 채로 책을 연 뒤 끊으세요.</string>
+    <string name="guide_weread">WeRead(微信读书)</string>
+    <string name="guide_t_weread_open">책은 책장(书架)에서 눌러 여세요. 첫 화면(发现)에서 열었으면 메뉴의 \'目录\'(목차)를 한 번 열어야 들어옵니다.</string>
+    <string name="guide_t_weread_progress">읽는 중 진행률은 메뉴에서 \'进度\'(진행률)를 눌러야 들어옵니다.</string>
+    <string name="guide_n_weread_title">첫 화면에서 연 책은 \'目录\'(목차)를 열면 들어옵니다</string>
+    <string name="guide_n_weread_author">인터넷에 연결되어 있지 않으면 책 맨 앞의 책 정보 쪽이 보일 때 들어옵니다</string>
+    <string name="guide_added_weread_progress">메뉴에서 \'进度\'를 누르면 들어옵니다</string>
     <string name="guide_note_wattpad">이야기 하나를 책 한 권으로 봅니다(화마다 따로 책을 만들지 않습니다).</string>
     <string name="guide_note_librera">Play 스토어 무료판은 라이브러리에서 연 책과 메뉴를 띄운 책만 들어옵니다.</string>
     <string name="book_files">책 파일 읽기</string>

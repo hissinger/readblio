@@ -121,6 +121,38 @@ class BookRecorderTest {
         assertArrayEquals(before, coverBytes(a.id))
     }
 
+    @Test fun `앱이 자른 표지는 원본으로 바뀌고, 사용자가 고른 표지는 자동으로 바뀌지 않는다`() {
+        val crop = jpeg(android.graphics.Color.RED)
+        val original = jpeg(android.graphics.Color.BLUE)
+        val mine = jpeg(android.graphics.Color.GREEN)
+        rec.pendingCover(normTitle("새 책"), crop)
+        val id = rec.opened(pkg, Seen("새 책"), null, Target.ByTitle).id
+        assertArrayEquals(crop, coverBytes(id))
+        // 자른 표지는 비어 있을 때만, 원본은 자른 표지도 바꾼다
+        rec.cover(id, original)
+        assertArrayEquals(crop, coverBytes(id))
+        assertTrue(rec.lookup.canAutoCover(id))
+        rec.replaceCover(id, original)
+        assertArrayEquals(original, coverBytes(id))
+        // 기기에서 고른 표지
+        BookShelf.replaceCover(app, id, mine)
+        assertFalse(rec.lookup.canAutoCover(id))
+        rec.replaceCover(id, original)
+        assertArrayEquals(mine, coverBytes(id))
+        // 인터넷에서 찾은 표지
+        BookShelf.replace(app, id, BookResult("y", "새 책", "", "", ""), crop)
+        rec.replaceCover(id, original)
+        assertArrayEquals(crop, coverBytes(id))
+    }
+
+    @Test fun `표시 없는 예전 판의 표지는 바꾸지 않는다`() {
+        val old = jpeg(android.graphics.Color.RED)
+        java.io.File(Storage.of(app).filesDir, "books").mkdirs()
+        java.io.File(Storage.of(app).filesDir, "books/b-1.jpg").writeBytes(old)
+        rec.replaceCover("b-1", jpeg(android.graphics.Color.BLUE))
+        assertArrayEquals(old, coverBytes("b-1"))
+    }
+
     @Test fun `안의 순서는 found 다음 편 책 기록 다음 logged`() {
         val seen = mutableListOf<String>()
         rec.opened(pkg, Seen("싯다르타"), null, Target.ByTitle, steps = object : OpenSteps {

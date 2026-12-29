@@ -745,6 +745,12 @@
     <string name="guide_n_hoopla_author">Not added for comics listed by issue number</string>
     <string name="guide_n_hoopla_due">Added when the book is visible in Borrows on My Hoopla</string>
     <string name="guide_note_hoopla">Open books with Read on the details page rather than ▶ on the cover whenever you can. With ▶, the book can’t always be identified. Without an internet connection, the book can’t be identified. Open it while connected, then disconnect.</string>
+    <string name="guide_weread">WeRead (微信读书)</string>
+    <string name="guide_t_weread_open">Open books from your shelf (书架). Books opened from the first screen (发现) come in only after you open \'目录\' (contents) in the menu once.</string>
+    <string name="guide_t_weread_progress">Progress while reading comes in only when you tap \'进度\' (progress) in the menu.</string>
+    <string name="guide_n_weread_title">For books opened from the first screen, added when you open \'目录\' (contents)</string>
+    <string name="guide_n_weread_author">Without internet, added when the book info page at the front of the book is shown</string>
+    <string name="guide_added_weread_progress">Added when you tap \'进度\' in the menu</string>
     <string name="guide_note_wattpad">Each story counts as one book (parts don\'t become separate books).</string>
     <string name="guide_note_librera">The free version from the Play Store adds only books opened from the Library or with the menu open.</string>
     <string name="book_files">Read book files</string>
