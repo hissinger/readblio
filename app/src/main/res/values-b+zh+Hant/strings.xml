@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 중국어 번체(대만 용어: 設定·檔案·資料夾·程式. 간체를 글자만 바꾸지 않는다). 글의 차례는 values/strings.xml 과 같다 -->
 <resources>
-    <string name="language">語言 · Language</string>
+    <string name="language">語言</string>
     <string name="language_system">系統（%s）</string>
     <string name="favorites">常用應用程式</string>
     <string name="all_apps">所有應用程式</string>

@@ -155,6 +155,7 @@ for slug, page in PAGES.items():
     page["file"] = f"site/{page['path']}index.html"
     page["url"] = BASE + page["path"]
     page["img"] = "" if slug == "ko" else slug + "-"
+X_DEFAULT = PAGES["en"]["url"]  # 네 언어에 없는 사용자에게는 영어 페이지(맨 위 주소는 한국어)
 
 # 기기 이름(화면에는 보이지 않는다: llms.txt, keywords 는 used 만). (한글, 영어, 상태)
 # 상태: used = 실제로 쓰고 있는 기기(docs/DEVICES.md·ISSUES.md), android = 그 밖의 안드로이드 기기, no = 안드로이드 앱을 깔 수 없는 기기.
@@ -242,9 +243,8 @@ FAQ_CSS = """  /* 자주 묻는 질문 */
 
 LANG_CSS = """  /* 언어 고르기 */
   nav .lang { position: relative; color: var(--sub); }
-  nav .lang summary { list-style: none; cursor: pointer; white-space: nowrap; }
+  nav .lang summary { display: flex; list-style: none; cursor: pointer; }
   nav .lang summary::-webkit-details-marker { display: none; }
-  nav .lang summary::after { content: " ▾"; font-size: 12px; }
   nav .lang summary:hover, nav .lang[open] summary, nav .lang [aria-current] { color: var(--ink); }
   nav .lang div { position: absolute; right: -12px; top: calc(100% + 10px); padding: 6px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
   nav .lang div a { display: block; padding: 7px 20px; white-space: nowrap; }
@@ -257,14 +257,18 @@ def up(p):
     return "../" if p["path"] else ""
 
 
+GLOBE = ('<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">'
+         '<circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2.6 7.2h14.8M2.6 12.8h14.8"/></svg>')
+
+
 def lang_menu(p):
-    """위 줄의 언어 고르기(누르면 펼친다, 바깥을 누르면 닫는다). 브라우저 언어로 자동으로 넘기지는 않는다"""
+    """위 줄의 언어 고르기(지구 아이콘, 누르면 펼친다, 바깥을 누르면 닫는다). 브라우저 언어로 자동으로 넘기지는 않는다"""
     here = ' aria-current="page"'
     items = "\n".join(
         f'        <a href="{up(p) + q["path"] or "./"}" hreflang="{q["lang"]}" lang="{q["lang"]}"{here if q is p else ""}>{q["name"]}</a>'
         for q in PAGES.values())
     return f'''    <details class="lang">
-      <summary aria-label="{p["name"]} · Language">{p["name"]}</summary>
+      <summary aria-label="{p["name"]} · Language" title="{p["name"]} · Language">{GLOBE}</summary>
       <div>
 {items}
       </div>
@@ -307,7 +311,7 @@ def head(lang, p):
 <meta name="keywords" content="{esc(keywords(lang))}">
 <link rel="canonical" href="{p["url"]}">
 {alternates}
-<link rel="alternate" hreflang="x-default" href="{PAGES["en"]["url"]}">
+<link rel="alternate" hreflang="x-default" href="{X_DEFAULT}">
 <meta name="theme-color" content="#fbfbf9">
 <link rel="icon" href="{icon}icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="{icon}icon-192.png" sizes="192x192" type="image/png">
@@ -366,7 +370,7 @@ for lang, p in PAGES.items():
 
 open("site/robots.txt", "w").write(f"User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n")
 alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{q["lang"]}" href="{q["url"]}"/>\n' for q in PAGES.values()) + \
-    f'    <xhtml:link rel="alternate" hreflang="x-default" href="{PAGES["en"]["url"]}"/>\n'
+    f'    <xhtml:link rel="alternate" hreflang="x-default" href="{X_DEFAULT}"/>\n'
 urls = "".join(f"  <url>\n    <loc>{q['url']}</loc>\n    <lastmod>{RELEASED}</lastmod>\n{alts}  </url>\n" for q in PAGES.values())
 open("site/sitemap.xml", "w").write(
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'

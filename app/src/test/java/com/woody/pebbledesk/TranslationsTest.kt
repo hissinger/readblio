@@ -33,8 +33,8 @@ class TranslationsTest {
             assertEquals("$language 기본에 없는 글", emptySet<String>(), texts.keys - base.keys)
             for ((name, items) in texts) for (t in items) {
                 assertEquals("$language $name 의 자리", slots(base.getValue(name).first()), slots(t))
-                // 한글은 한국어 화면에 뜨는 이북 앱 글자를 그대로 적은 안내(guide_)와 언어 이름에만
-                if (!name.startsWith("guide_") && name != "language") assertTrue("$language $name 에 한글: $t", t.none { it in '가'..'힣' })
+                // 한글은 한국어 화면에 뜨는 이북 앱 글자를 그대로 적은 안내(guide_)에만
+                if (!name.startsWith("guide_")) assertTrue("$language $name 에 한글: $t", t.none { it in '가'..'힣' })
             }
         }
     }
