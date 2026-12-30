@@ -6,7 +6,7 @@ Formerly Pebble Desk (up to 1.8.1).
 
 [한국어](README.ko.md)
 
-<p align="center"><img src="docs/screenshots/hero-en.png" width="720" alt="Readblio home screen on a Crema Pebble and a BOOX Palma: the book being read, three more books under Also reading, favorite apps, and Today 38 min · day 15"></p>
+<p align="center"><img src="docs/screenshots/hero-en.png" width="720" alt="Readblio home screen on a Crema Pebble and a BOOX Palma: the book being read, three more books under Also reading, favorite apps, and Today 38 min · day 23"></p>
 
 ## Features
 
