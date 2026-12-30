@@ -142,13 +142,9 @@ class SettingsActivity : EinkActivity() {
         }
         // 언어는 첫 화면에 둔다(다른 언어 화면에서도 바로 찾게). 언어 이름은 바꾸지 않는다(어느 언어에서도 알아볼 수 있게).
         // 기기 언어 따르기는 지금 보이는 언어를 괄호로(`시스템(한국어)`). 바꾸면 이 화면부터 다시 만든다(onResume).
-        val choices = listOf(AppLanguage.SYSTEM, AppLanguage.KOREAN, AppLanguage.ENGLISH)
-        fun languageName(l: AppLanguage): String = when (l) {
-            AppLanguage.SYSTEM ->
-                getString(R.string.language_system, languageName(if (l.isEnglish(HomePrefs.systemLanguage())) AppLanguage.ENGLISH else AppLanguage.KOREAN))
-            AppLanguage.KOREAN -> "한국어"
-            AppLanguage.ENGLISH -> "English"
-        }
+        val choices = AppLanguage.entries
+        fun languageName(l: AppLanguage): String =
+            if (l == AppLanguage.SYSTEM) getString(R.string.language_system, l.resolve(HomeDate.deviceLocale()).label) else l.label
         row(getString(R.string.language), languageName(prefs.language), next = true) {
             choose(getString(R.string.language), choices.map(::languageName), choices.indexOf(prefs.language)) {
                 if (choices[it] != prefs.language) {
@@ -268,12 +264,11 @@ class SettingsActivity : EinkActivity() {
             }
         }
         // 날짜: 오늘 날짜를 형식마다 그대로 보여 고른다
-        val english = HomePrefs.isEnglish(this)
-        val styles = DateStyle.choices(english)
+        val styles = DateStyle.choices(AppLanguage.shown(this))
         val today = Date()
         val dateStyle = prefs.dateStyle.takeIf { it in styles } ?: DateStyle.APP
-        row(getString(R.string.date_format), HomeDate.format(dateStyle, english, today), next = true) {
-            choose(getString(R.string.date_format), styles.map { HomeDate.format(it, english, today) }, styles.indexOf(dateStyle)) {
+        row(getString(R.string.date_format), HomeDate.format(dateStyle, this, today), next = true) {
+            choose(getString(R.string.date_format), styles.map { HomeDate.format(it, this, today) }, styles.indexOf(dateStyle)) {
                 prefs.dateStyle = styles[it]; renderDisplay()
             }
         }

@@ -22,16 +22,24 @@ object BlankCover {
     private const val SMALL_PX = 200
 
     /**
-     * 한글 명조. 크레마는 한글을 자체 고딕 글꼴로 먼저 그려 Typeface.SERIF 로는 명조가 나오지 않으므로
-     * 시스템의 Noto Serif CJK 에서 한국어 글꼴(ttc 1번)을 직접 연다. 없으면 기본 serif.
+     * 명조. 크레마는 한글을 자체 고딕 글꼴로 먼저 그려 Typeface.SERIF 로는 명조가 나오지 않으므로
+     * 시스템의 Noto Serif CJK 를 직접 연다(ttc 1번 한국어, 2번 간체, 3번 번체. 한자 모양만 다르고 한글은 모두 있다). 없으면 기본 serif.
      */
-    private val serif: Typeface by lazy {
-        runCatching { Typeface.Builder(File("/system/fonts/NotoSerifCJK-Regular.ttc")).setTtcIndex(1).build() }.getOrNull()
+    private fun serif(ttcIndex: Int): Typeface =
+        runCatching { Typeface.Builder(File("/system/fonts/NotoSerifCJK-Regular.ttc")).setTtcIndex(ttcIndex).build() }.getOrNull()
             ?: Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-    }
+    private val koreanSerif by lazy { serif(1) }
+    private val simplifiedSerif by lazy { serif(2) }
+    private val traditionalSerif by lazy { serif(3) }
     private val sans = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
-    fun draw(title: String, author: String, app: String?, widthPx: Int): Bitmap {
+    /** [language] 는 앱 언어: 한자를 중국어 화면이면 그 언어의 모양으로, 그 밖은 한국 모양으로 그린다. */
+    fun draw(title: String, author: String, app: String?, widthPx: Int, language: AppLanguage): Bitmap {
+        val (serif, han) = when (language) {
+            AppLanguage.CHINESE_SIMPLIFIED -> simplifiedSerif to language.locale
+            AppLanguage.CHINESE_TRADITIONAL -> traditionalSerif to language.locale
+            else -> koreanSerif to Locale.KOREAN
+        }
         val w = widthPx.coerceAtLeast(1)
         val h = w * 3 / 2
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -51,14 +59,14 @@ object BlankCover {
         val sub = title.substringAfter(':', "").trim()
         val cx = w / 2f
         if (small) {
-            val (p, lines) = fit(main, w * 0.74f, 3, w * 0.16f, w * 0.11f, serif, TITLE)
+            val (p, lines) = fit(main, w * 0.74f, 3, w * 0.16f, w * 0.11f, serif, TITLE, han)
             drawLines(c, lines, p, cx, h * 0.45f - lines.size * p.textSize * 1.3f / 2, 1.3f)
             return out
         }
-        val (p, lines) = fit(main, w - 110 * s, 4, 56 * s, 30 * s, serif, TITLE)
+        val (p, lines) = fit(main, w - 110 * s, 4, 56 * s, 30 * s, serif, TITLE, han)
         var y = drawLines(c, lines, p, cx, h * 0.40f - lines.size * p.textSize * 1.3f / 2, 1.3f)
         if (sub.isNotEmpty()) {
-            val (sp, subLines) = fit(sub, w - 120 * s, 2, 22 * s, 18 * s, serif, SUB)
+            val (sp, subLines) = fit(sub, w - 120 * s, 2, 22 * s, 18 * s, serif, SUB, han)
             y = drawLines(c, subLines, sp, cx, y + 6 * s, 1.35f)
         }
         y += 24 * s
@@ -66,22 +74,22 @@ object BlankCover {
         c.drawLine(cx - 30 * s, y, cx + 30 * s, y, line)
         y += 26 * s
         if (author.isNotBlank()) {
-            val ap = paint(serif, 24 * s, INK)
+            val ap = paint(serif, 24 * s, INK, han)
             drawLines(c, listOf(ellipsize(author.trim(), ap, w - 110 * s)), ap, cx, y, 1f)
         }
         if (!app.isNullOrBlank()) {
-            val pp = paint(sans, 17 * s, APP)
+            val pp = paint(sans, 17 * s, APP, han)
             drawLines(c, listOf(ellipsize(app, pp, w - 110 * s)), pp, cx, h - 58 * s, 1f)
         }
         return out
     }
 
-    private fun paint(face: Typeface, size: Float, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private fun paint(face: Typeface, size: Float, color: Int, han: Locale) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = face
         textSize = size
         this.color = color
         textAlign = Paint.Align.CENTER
-        textLocale = Locale.KOREAN // 한자 모양이 한국 글꼴로 나오게
+        textLocale = han // 대체 글꼴로 그리는 한자(앱 이름 등)의 모양
     }
 
     /** 위 끝이 [top] 인 줄들을 가운데 맞춰 그리고 다음 줄의 위치를 돌려준다. */
@@ -95,8 +103,8 @@ object BlankCover {
     }
 
     /** [maxLines] 줄에 들어가는 가장 큰 글자 크기. 가장 작게 해도 넘치면 마지막 줄을 '…' 로 줄인다. */
-    private fun fit(text: String, maxW: Float, maxLines: Int, start: Float, min: Float, face: Typeface, color: Int): Pair<Paint, List<String>> {
-        val p = paint(face, start, color)
+    private fun fit(text: String, maxW: Float, maxLines: Int, start: Float, min: Float, face: Typeface, color: Int, han: Locale): Pair<Paint, List<String>> {
+        val p = paint(face, start, color, han)
         val step = (start - min) / 5
         while (p.textSize > min) {
             val lines = wrap(text, p, maxW)

@@ -10,8 +10,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.Locale
 
-/** 앱 언어(기기 언어 따르기·한국어·영어)의 처음 값과 가르기, 릴리스 설명의 언어 부분 */
+/** 앱 언어([AppLanguage])의 처음 값과 가르기, 릴리스 설명의 언어 부분 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LanguageTest {
@@ -51,12 +52,22 @@ class LanguageTest {
         assertEquals(AppLanguage.SYSTEM, HomePrefs.language(sp))
     }
 
-    @Test fun `기기 언어 따르기는 한국어 기기만 한국어, 그 밖의 언어는 영어`() {
-        assertFalse(AppLanguage.SYSTEM.isEnglish("ko"))
-        assertTrue(AppLanguage.SYSTEM.isEnglish("en"))
-        assertTrue(AppLanguage.SYSTEM.isEnglish("ja"))
-        assertFalse(AppLanguage.KOREAN.isEnglish("en"))
-        assertTrue(AppLanguage.ENGLISH.isEnglish("ko"))
+    @Test fun `기기 언어 따르기는 앱 글이 있는 언어면 그 언어, 그 밖은 영어`() {
+        fun system(tag: String) = AppLanguage.SYSTEM.resolve(Locale.forLanguageTag(tag))
+        assertEquals(AppLanguage.KOREAN, system("ko-KR"))
+        assertEquals(AppLanguage.ENGLISH, system("en-US"))
+        assertEquals(AppLanguage.ENGLISH, system("ja-JP"))
+        for (t in listOf("zh", "zh-CN", "zh-SG", "zh-Hans-CN", "zh-Hans-HK")) assertEquals(t, AppLanguage.CHINESE_SIMPLIFIED, system(t))
+        for (t in listOf("zh-TW", "zh-HK", "zh-MO", "zh-Hant-TW", "zh-Hant-HK", "zh-Hant-US")) assertEquals(t, AppLanguage.CHINESE_TRADITIONAL, system(t))
+    }
+
+    @Test fun `고른 언어는 기기 언어와 상관없다`() {
+        for (l in AppLanguage.entries - AppLanguage.SYSTEM) {
+            assertEquals(l, l.resolve(Locale.GERMANY))
+            // 화면에 적용한 언어에서 되찾아도 같고, 설정 값으로도 되찾는다
+            assertEquals(l, AppLanguage.from(l.locale))
+            assertEquals(l, AppLanguage.of(l.key))
+        }
     }
 
     private val notes = """

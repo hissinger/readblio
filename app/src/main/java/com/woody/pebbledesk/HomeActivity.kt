@@ -1059,7 +1059,7 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
         if (cases.isEmpty()) { Spines.stop(); return }
         // 앱이 새로 뜨면 인터넷이 된다는 알림이 책장을 그리기보다 먼저 온다: 보이는 책이 정해지면([BookcaseWidget.onLaid]) 다시 불린다
         if (cases.any { !it.laid }) return
-        val korean = !HomePrefs.isEnglish(this)
+        val korean = HomePrefs.appLanguage(this) == AppLanguage.KOREAN
         val parts = cases.map { it.shownFirst() }
         fun pick(books: List<ShelfBook>) = books.distinctBy { it.id }.filter { it.title.isNotBlank() }
         Spines.fetch(this, korean, pick(parts.flatMap { it.first }), pick(parts.flatMap { it.second })) { if (!isDestroyed) fillBookcases() }
@@ -2275,13 +2275,12 @@ class HomeActivity : EinkActivity(), WallpaperUnder {
                 }
                 if (w.base == HomeWidget.DATE) {
                     // 날짜 형식: 설정 › 화면 › 날짜와 같은 값(홈의 모든 날짜가 함께 바뀐다)
-                    val english = HomePrefs.isEnglish(this)
-                    val styles = DateStyle.choices(english)
+                    val styles = DateStyle.choices(AppLanguage.shown(this))
                     val today = java.util.Date()
                     val current = prefs.dateStyle.takeIf { it in styles } ?: DateStyle.APP
-                    own.item(getString(R.string.widget_date_format), right = HomeDate.format(current, english, today) + " ›") {
+                    own.item(getString(R.string.widget_date_format), right = HomeDate.format(current, this, today) + " ›") {
                         val pick = Sheet(this).header(getString(R.string.widget_date_format))
-                        for (st in styles) pick.item(HomeDate.format(st, english, today), bold = st == current, right = if (st == current) "✓" else null) {
+                        for (st in styles) pick.item(HomeDate.format(st, this, today), bold = st == current, right = if (st == current) "✓" else null) {
                             prefs.dateStyle = st
                             for (bar in listOf(topBar) + topWidgets.values) bar.dateStyle = st
                             back()

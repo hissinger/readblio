@@ -189,15 +189,13 @@ class TopBarView(context: Context) : View(context), BoldText {
         "light" to context.getDrawable(R.drawable.ic_light)!!,
         "bolt" to context.getDrawable(R.drawable.ic_bolt)!!,
     )
-    /** 시계·날짜를 영어로. 언어를 바꾸면 화면을 새로 만들므로 만들 때 적용된 언어로 한 번 정한다. */
-    private val english = context.resources.configuration.locales[0].language == Locale.ENGLISH.language
-    private val time24 = SimpleDateFormat("HH:mm", Locale.KOREA)
-    private val time12 = SimpleDateFormat("h:mm", Locale.KOREA)
-    private val ampmKo = SimpleDateFormat("a", Locale.KOREA)
-    private val ampmEn = SimpleDateFormat("a", Locale.US)
+    private val language = AppLanguage.shown(context)
+    private val time24 = SimpleDateFormat("HH:mm", Locale.US)
+    private val time12 = SimpleDateFormat("h:mm", Locale.US)
+    private val ampmFormat = SimpleDateFormat("a", language.locale)
     private val timeFormat get() = if (use24Hour) time24 else time12
     /** 날짜 형식기([dateStyle] 를 바꾸면 다시 만든다) */
-    private var dateFormat: SimpleDateFormat = HomeDate.formatter(DateStyle.APP, english)
+    private var dateFormat: SimpleDateFormat = HomeDate.formatter(DateStyle.APP, context)
 
     /**
      * 상단 날짜 형식(설정 › 화면 › 날짜). 기기 지역 형식은 그사이 안드로이드 언어를 바꿨을 수 있어 정할 때마다 형식기를 다시 만들고,
@@ -206,14 +204,14 @@ class TopBarView(context: Context) : View(context), BoldText {
     var dateStyle: DateStyle = DateStyle.APP
         set(v) {
             field = v
-            val f = HomeDate.formatter(v, english)
+            val f = HomeDate.formatter(v, context)
             val changed = f.format(now) != dateFormat.format(now)
             dateFormat = f
             // 날짜 글자를 그리는 것(시계 · 상태 · 날짜)만
             if (changed && (parts == PARTS_BOTH || parts == PARTS_DATE)) invalidate()
         }
 
-    /** 24시간(18:24) / 12시간. 12시간이면 작은 오전·오후를 한국어는 시각 앞(오후 6:24), 영어는 뒤(6:24 PM)에 붙인다. */
+    /** 24시간(18:24) / 12시간. 12시간이면 작은 오전·오후를 한국어·중국어는 시각 앞(오후 6:24), 영어는 뒤(6:24 PM)에 붙인다([AppLanguage.ampmFirst]). */
     var use24Hour = true
         set(v) {
             if (v == field) return
@@ -390,16 +388,16 @@ class TopBarView(context: Context) : View(context), BoldText {
             it.draw(canvas)
         }
 
-        // 시계(12시간이면 작은 오전·오후: 한국어는 앞, 영어는 뒤). 묶음 폭을 재고 정렬대로 놓는다
+        // 시계(12시간이면 작은 오전·오후: 한국어·중국어는 앞, 영어는 뒤). 묶음 폭을 재고 정렬대로 놓는다
         val time = timeFormat.format(now)
         val gap = context.dpf(6)
         val timeW = clockPaint.measureText(time)
-        val ampm = if (use24Hour) null else if (english) ampmEn.format(now) else ampmKo.format(now)
+        val ampm = if (use24Hour) null else ampmFormat.format(now)
         val ampmW = ampm?.let { statusPaint.measureText(it) + gap } ?: 0f
         var cx = WidgetStyle.startX(align, timeW + ampmW, left, right)
-        if (ampm != null && !english) { canvas.drawText(ampm, cx, clockBase, statusPaint); cx += ampmW }
+        if (ampm != null && language.ampmFirst) { canvas.drawText(ampm, cx, clockBase, statusPaint); cx += ampmW }
         canvas.drawText(time, cx, clockBase, clockPaint)
-        if (ampm != null && english) canvas.drawText(ampm, cx + timeW + gap, clockBase, statusPaint)
+        if (ampm != null && !language.ampmFirst) canvas.drawText(ampm, cx + timeW + gap, clockBase, statusPaint)
 
         if (!statusShown) return
         drawStatus(canvas, left, right, clockBase + (if (widget) lineGap else drawLineGap) + statusCap)
@@ -414,7 +412,7 @@ class TopBarView(context: Context) : View(context), BoldText {
 
     /** 일력: 위 요일(검정) · 월(회색), 아래 큰 날. 두 줄 묶음을 높이 가운데에, 줄마다 정렬대로 */
     private fun drawDay(canvas: Canvas, left: Float, right: Float) {
-        val (weekday, month, day) = dayText(english, now)
+        val (weekday, month, day) = dayText(context, now)
         val topCap = capHeight(dayTopPaint)
         val numCap = capHeight(dayNumPaint)
         val top = (height - (topCap + dayGap + numCap)) / 2f
@@ -536,12 +534,12 @@ class TopBarView(context: Context) : View(context), BoldText {
         private const val DAY_NUM_SP = 70f
         private const val DAY_GAP_DP = 15f
 
-        /** 일력의 요일 · 월 · 날(한국어 `일요일` `12월` `20`, 영어 `Sun` `Dec` `20`). 위젯 추가 창 그림([WidgetThumb])도 */
-        fun dayText(english: Boolean, date: Date): Triple<String, String, String> {
-            val locale = if (english) Locale.US else Locale.KOREA
+        /** 일력의 요일 · 월 · 날(한국어 `일요일` `12월` `20`, 영어 `Sun` `Dec` `20`, 중국어 `星期日` `12月` `20`). 위젯 추가 창 그림([WidgetThumb])도 */
+        fun dayText(context: Context, date: Date): Triple<String, String, String> {
+            val locale = AppLanguage.shown(context).locale
             return Triple(
-                SimpleDateFormat(if (english) "EEE" else "EEEE", locale).format(date),
-                SimpleDateFormat(if (english) "MMM" else "M월", locale).format(date),
+                SimpleDateFormat(context.getString(R.string.day_week_fmt), locale).format(date),
+                SimpleDateFormat(context.getString(R.string.month_fmt), locale).format(date),
                 SimpleDateFormat("d", Locale.US).format(date),
             )
         }

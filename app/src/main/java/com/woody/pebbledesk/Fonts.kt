@@ -41,11 +41,11 @@ object Fonts {
     fun list(context: Context): List<Entry> {
         val files = dir(context).listFiles { f -> f.isFile && f.extension in EXTS }.orEmpty().sortedBy { it.lastModified() }
         // 앱 언어도 열쇠에(언어를 바꾸면 그 언어의 이름으로)
-        val korean = !HomePrefs.isEnglish(context)
-        val key = files.joinToString("|", prefix = "$korean|") { it.name + "@" + it.lastModified() }
+        val language = HomePrefs.appLanguage(context)
+        val key = files.joinToString("|", prefix = "$language|") { it.name + "@" + it.lastModified() }
         cache?.takeIf { it.first == key }?.let { return it.second }
         val entries = files.flatMap { f ->
-            runCatching { FontNames.read(f, korean) }.getOrDefault(emptyList()).mapIndexed { i, n ->
+            runCatching { FontNames.read(f, language) }.getOrDefault(emptyList()).mapIndexed { i, n ->
                 Entry("${f.name}#$i", n.ifBlank { f.nameWithoutExtension }, f)
             }
         }
@@ -95,7 +95,7 @@ object Fonts {
                 }
             }
             val ext = FontNames.kind(tmp) ?: return Added(0, 0, listOf(name))
-            val names = runCatching { FontNames.read(tmp, true) }.getOrNull()
+            val names = runCatching { FontNames.read(tmp, AppLanguage.KOREAN) }.getOrNull()
             if (names.isNullOrEmpty()) return Added(0, 0, listOf(name))
             // 안드로이드가 실제로 그릴 수 있는지(첫 글꼴로 본다)
             if (runCatching { Typeface.Builder(tmp).setTtcIndex(0).build() }.getOrNull() == null) return Added(0, 0, listOf(name))
@@ -178,8 +178,17 @@ object FontNames {
         }
     }
 
-    /** 글꼴마다 이름. [korean] 이면 한국어 이름을 먼저 */
-    fun read(file: File, korean: Boolean): List<String> = RandomAccessFile(file, "r").use { f ->
+    /** 앱 언어의 윈도 언어 번호(`name` 표): 중국어는 간체(중국·싱가포르)와 번체(대만·홍콩·마카오)가 다르다 */
+    private val WINDOWS_LANGUAGES = mapOf(
+        AppLanguage.KOREAN to setOf(0x0412),
+        AppLanguage.CHINESE_SIMPLIFIED to setOf(0x0804, 0x1004),
+        AppLanguage.CHINESE_TRADITIONAL to setOf(0x0404, 0x0C04, 0x1404),
+    )
+    /** 이름 뒤에 붙이지 않는 보통 굵기의 이름(영어 Regular·Normal 은 따로) */
+    private val REGULAR_NAMES = setOf("보통", "일반체", "常规", "標準", "标准")
+
+    /** 글꼴마다 이름. 앱 언어([language])의 이름을 먼저, 없으면 영어, 한국어 차례 */
+    fun read(file: File, language: AppLanguage): List<String> = RandomAccessFile(file, "r").use { f ->
         val offsets = when (kind(file)) {
             null -> return emptyList()
             "ttc" -> {
@@ -189,10 +198,10 @@ object FontNames {
             }
             else -> listOf(0L)
         }
-        offsets.map { name(f, it, korean) }
+        offsets.map { name(f, it, language) }
     }
 
-    private fun name(f: RandomAccessFile, base: Long, korean: Boolean): String {
+    private fun name(f: RandomAccessFile, base: Long, language: AppLanguage): String {
         f.seek(base + 4)
         val tables = f.readUnsignedShort()
         var nameAt = -1L
@@ -230,8 +239,9 @@ object FontNames {
             val en = platform == 3 && lang == 0x0409 || platform == 1 && lang == 0
             val win = if (platform == 1) 0 else 1
             val score = when {
-                ko -> (if (korean) 5 else 1) + win
+                platform == 3 && lang in WINDOWS_LANGUAGES[language].orEmpty() || ko && language == AppLanguage.KOREAN -> 5 + win
                 en -> 3 + win
+                ko -> 1 + win
                 else -> 0
             }
             if ((best[id]?.first ?: -1) >= score) continue
@@ -241,7 +251,7 @@ object FontNames {
         }
         val family = best[16]?.second ?: best[1]?.second ?: return ""
         val sub = best[17]?.second ?: best[2]?.second
-        return if (sub == null || sub.equals("Regular", true) || sub.equals("Normal", true) || sub == "보통" || sub == "일반체") family else "$family $sub"
+        return if (sub == null || sub.equals("Regular", true) || sub.equals("Normal", true) || sub in REGULAR_NAMES) family else "$family $sub"
     }
 }
 

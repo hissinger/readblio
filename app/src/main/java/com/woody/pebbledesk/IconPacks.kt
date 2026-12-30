@@ -41,7 +41,7 @@ object IconPacks {
         }
             .distinctBy { it.activityInfo.packageName }
             .map { Pack(it.activityInfo.packageName, it.activityInfo.applicationInfo.loadLabel(pm).toString()) }
-            .sortedWith(compareBy(AppStore.collator) { it.label })
+            .sortedWith(compareBy(AppStore.collator(context)) { it.label })
     }
 
     /**

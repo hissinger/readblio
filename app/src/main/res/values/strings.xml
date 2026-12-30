@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Readblio</string>
-    <!-- 설정의 언어 항목: 어느 언어에서도 찾을 수 있게 두 언어로 쓴다 -->
-    <string name="language" translatable="false">언어 · Language</string>
-    <!-- 언어 설정의 기기 언어 따르기. %s 는 지금 보이는 언어(한국어 / English) -->
+    <string name="app_name" translatable="false">Readblio</string>
+    <!-- 설정의 언어 항목: 어느 언어에서도 찾을 수 있게 그 언어와 Language 두 말로 쓴다 -->
+    <string name="language">언어 · Language</string>
+    <!-- 언어 설정의 기기 언어 따르기. %s 는 지금 보이는 언어의 이름(AppLanguage.label) -->
     <string name="language_system">시스템(%s)</string>
     <string name="favorites">자주 쓰는 앱</string>
     <string name="all_apps">모든 앱</string>
@@ -347,6 +347,9 @@
     <string name="dur_h">%1$d시간</string>
     <string name="dur_hm">%1$d시간 %2$d분</string>
     <string name="month_fmt">M월</string>
+    <!-- 홈 상단 날짜(앱 언어 형식) · 일력의 요일. 일력의 월은 month_fmt -->
+    <string name="home_date_fmt">M월 d일 EEEE</string>
+    <string name="day_week_fmt">EEEE</string>
     <string name="date_short_fmt">M월 d일</string>
     <string name="week_starts">한 주 시작</string>
     <string name="reading_settings">독서</string>

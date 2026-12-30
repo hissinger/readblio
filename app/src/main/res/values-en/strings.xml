@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="language">언어 · Language</string>
     <string name="language_system">System (%s)</string>
     <string name="favorites">Favorites</string>
     <string name="all_apps">All apps</string>
@@ -344,6 +345,8 @@
     <string name="dur_h">%1$dh</string>
     <string name="dur_hm">%1$dh %2$dm</string>
     <string name="month_fmt">MMM</string>
+    <string name="home_date_fmt">EEE, MMM d</string>
+    <string name="day_week_fmt">EEE</string>
     <string name="date_short_fmt">MMM d</string>
     <string name="week_starts">Week starts on</string>
     <string name="reading_settings">Reading</string>

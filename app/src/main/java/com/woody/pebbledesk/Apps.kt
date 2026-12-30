@@ -38,8 +38,13 @@ data class AppEntry(val component: ComponentName, val label: String) {
 private const val MATCH_ALL_BOOT_STATES = PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE
 
 object AppStore {
-    /** 이름 순서: 영문 → 한글 (ICU 기본 순서는 라틴 문자가 한글보다 앞) */
-    val collator: Collator by lazy { Collator.getInstance(Locale.ROOT) }
+    /** 이름 순서: 영문 → 한글 (ICU 기본 순서는 라틴 문자가 한글보다 앞). 중국어 화면이면 한자를 그 언어 순서로(간체 병음, 번체 획수) */
+    fun collator(context: Context): Collator = Collator.getInstance(
+        when (val l = AppLanguage.shown(context)) {
+            AppLanguage.CHINESE_SIMPLIFIED, AppLanguage.CHINESE_TRADITIONAL -> l.locale
+            else -> Locale.ROOT
+        },
+    )
 
     /** 이북 앱(읽고 있는 앱 고르기에서 먼저 보여 줄 앱) */
     val EBOOK_PACKAGES = ReaderApps.packages
@@ -93,6 +98,7 @@ object AppStore {
 
     private fun queryApps(context: Context): List<AppEntry> {
         val pm = context.packageManager
+        val collator = collator(context)
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val found = pm.queryIntentActivities(intent, MATCH_ALL_BOOT_STATES)
         val frozen = if (Device.hasBooxLauncher(context)) frozenActivities(pm, intent) else emptyList()

@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 /** 런처 설정과 앱 목록 상태(자주 쓰는 앱·숨긴 앱) */
 class HomePrefs(context: Context) {
@@ -94,7 +95,7 @@ class HomePrefs(context: Context) {
         get() = percent(sp, KEY_ROW_SCALE, ROW_SCALES)
         set(v) = sp.edit().putInt(KEY_ROW_SCALE, v).apply()
 
-    /** 앱 언어(시계·날짜 포함): 기기 언어를 따르기([AppLanguage.SYSTEM]) · 한국어 · 영어. 처음 값은 [language] */
+    /** 앱 언어(시계·날짜 포함): 기기 언어를 따르기([AppLanguage.SYSTEM]) 또는 앱 글이 있는 언어. 처음 값은 [language] */
     var language: AppLanguage
         get() = language(sp)
         set(v) = sp.edit().putString(KEY_LANGUAGE, v.key).apply()
@@ -511,11 +512,8 @@ class HomePrefs(context: Context) {
             return overridesMap
         }
 
-        /** 화면을 만들기 전에(attachBaseContext) 언어를 정하려고 쓴다. 기기 언어를 따르면 지금 기기 언어로 가른다. */
-        fun isEnglish(context: Context) = language(prefs(context)).isEnglish(systemLanguage())
-
-        /** 기기(시스템) 언어. 앱이 화면마다 덮어쓴 언어가 아니라 기기 설정의 것 */
-        fun systemLanguage(): String = android.content.res.Resources.getSystem().configuration.locales[0].language
+        /** 지금 보이는 앱 언어([AppLanguage.SYSTEM] 이 아니다). 화면을 만들기 전에(attachBaseContext)도 쓴다. 기기 언어를 따르면 지금 기기 언어로 가른다. */
+        fun appLanguage(context: Context): AppLanguage = language(prefs(context)).resolve(HomeDate.deviceLocale())
 
         /**
          * 앱 언어. 처음 읽을 때 한 번 정해 저장한다: 1.5.8 까지 영어로 바꿔 둔 사람은 영어, 그 밖에 이미 쓰던 사람(설정 파일에 무엇이든 있다)은
@@ -550,18 +548,35 @@ data class TitlePair(val pkg: String, val shelf: String, val read: String) {
     }
 }
 
-/** 앱 언어 설정. 앱 글은 한국어·영어 두 가지라, 기기 언어를 따르면 한국어 기기만 한국어이고 그 밖의 언어는 모두 영어다. */
-enum class AppLanguage(val key: String) {
-    SYSTEM("system"), KOREAN("ko"), ENGLISH("en");
+/**
+ * 앱 언어 설정. 언어마다 다른 것은 여기와 문자열 파일(`values`·`values-<언어>`)에만 둔다. 언어를 더하면: 문자열 파일, 여기 한 줄, [from] 의 기기 언어 가르기.
+ * [locale] 은 화면 글자·날짜의 언어, [label] 은 언어 고르기에 보이는 이름(어느 언어 화면에서도 그 언어로), [ampmFirst] 는 12시간 시계의 오전·오후를 시각 앞에 두는가.
+ */
+enum class AppLanguage(val key: String, val locale: Locale, val label: String, val ampmFirst: Boolean) {
+    /** 기기 언어를 따르기. 보이는 언어는 [resolve] 로 정한다 */
+    SYSTEM("system", Locale.ROOT, "", false),
+    KOREAN("ko", Locale.KOREAN, "한국어", true),
+    ENGLISH("en", Locale.ENGLISH, "English", false),
+    CHINESE_SIMPLIFIED("zh-Hans", Locale.forLanguageTag("zh-Hans-CN"), "简体中文", true),
+    CHINESE_TRADITIONAL("zh-Hant", Locale.forLanguageTag("zh-Hant-TW"), "繁體中文", true);
 
-    /** 기기 언어가 [systemLanguage](예: `ko`, `en`, `ja`)일 때 영어로 보이는가 */
-    fun isEnglish(systemLanguage: String) = when (this) {
-        SYSTEM -> systemLanguage != "ko"
-        KOREAN -> false
-        ENGLISH -> true
-    }
+    /** 이 설정에서 보이는 언어([device] 는 기기 언어) */
+    fun resolve(device: Locale): AppLanguage = if (this == SYSTEM) from(device) else this
 
     companion object {
+        /** 문자(Hans·Hant)를 적지 않은 중국어 기기 언어에서 번체를 쓰는 지역 */
+        private val TRADITIONAL_REGIONS = setOf("TW", "HK", "MO")
+
         fun of(key: String?) = entries.firstOrNull { it.key == key }
+
+        /** [locale] 로 보일 언어. 앱 글이 없는 언어는 모두 영어 */
+        fun from(locale: Locale): AppLanguage = when (locale.language) {
+            "ko" -> KOREAN
+            "zh" -> if (locale.script == "Hant" || locale.script.isEmpty() && locale.country in TRADITIONAL_REGIONS) CHINESE_TRADITIONAL else CHINESE_SIMPLIFIED
+            else -> ENGLISH
+        }
+
+        /** 화면·뷰가 지금 그려지는 언어. 언어를 바꾸면 화면을 새로 만들므로 만들 때 한 번 정해도 된다 */
+        fun shown(context: Context): AppLanguage = from(context.resources.configuration.locales[0])
     }
 }
