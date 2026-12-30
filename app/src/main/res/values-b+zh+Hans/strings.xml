@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 중국어 간체. 글의 차례는 values/strings.xml 과 같다 -->
 <resources>
-    <string name="language">语言 · Language</string>
+    <string name="language">语言</string>
     <string name="language_system">系统（%s）</string>
     <string name="favorites">常用应用</string>
     <string name="all_apps">所有应用</string>
