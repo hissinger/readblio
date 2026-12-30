@@ -1,15 +1,15 @@
 #!/bin/bash
 # 홈페이지 화면 캡처: 홈 · 독서 기록 · 올해 읽은 책을 찍어 <폴더>/<이름>-home.png … 로 둔다.
 #   ANDROID_SERIAL=emulator-5554 tools/site/shoot.sh <mock 폴더> <출력 폴더> <이름>
-# SITE_LANG=en 이면 영어 페이지용(load.sh·mock.py 도 같은 값을 본다).
+# SITE_LANG=en·zh-cn·zh-tw 면 그 언어 페이지용(load.sh·mock.py 도 같은 값을 본다).
 set -e
 here=$(dirname "$0")
 bash "$here/load.sh" "$1" >/dev/null
 mkdir -p "$2"
 size=$(adb shell wm size </dev/null | grep -o '[0-9]*x[0-9]*' | tail -1)
 case $size in
-  1072x1456) reading="470 1402"; year="900 120" ;;
-  824x1648) reading="370 1606"; year="700 100" ;;
+  1072x1456) reading="470 1402"; year="960 1402" ;;
+  824x1648) reading="370 1606"; year="740 1606" ;;
   *) echo "모르는 화면 $size" >&2; exit 1 ;;
 esac
 cap() { adb exec-out screencap -p > "$2/$3-$1.png"; }

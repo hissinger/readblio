@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""홈페이지 공유 미리보기 그림(site/img/og-ko.png·og-en.png, 1200×630), README 그림(첫 그림 docs/screenshots/hero-ko.png·hero-en.png(흑백),
+"""홈페이지 공유 미리보기 그림(site/img/og-<언어>.png, 1200×630), README 그림(첫 그림 docs/screenshots/hero-ko.png·hero-en.png(흑백),
 지원 앱 아이콘 docs/screenshots/app-icons/(site/img/apps/ 를 96px 로))과 아이콘(site/img/icon-*.png, site/favicon.ico)을 만든다.
 
-    python3 tools/site/og.py <Readblio 아이콘 512px PNG>
+    python3 tools/site/og.py <Readblio 아이콘 512px PNG>     # SITE_LANGS="zh-cn zh-tw" 면 공유 그림·README 첫 그림은 그 언어만(아이콘은 늘 다시 만든다)
 
 기기 그림은 페이지와 같다: 기기 틀(frame-*.webp) 화면 자리에 캡처를 곱하기로 얹는다(자리는 site/index.html 의 .shot 과 같다).
 아이콘은 에뮬에서 IconDump 로 com.woody.pebbledesk 를 그린 것.
@@ -16,13 +16,27 @@ IMG = "site/img"
 BG = (251, 251, 249)
 INK = (17, 17, 17)
 SUB = (107, 107, 104)
-SANS = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
+GOTHIC = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
+HEITI, HEITI_LIGHT = "/System/Library/Fonts/STHeiti Medium.ttc", "/System/Library/Fonts/STHeiti Light.ttc"  # 0 번체, 1 간체
+# 언어마다 글꼴: (굵은 글자, 보통 글자)
+LATIN = ((GOTHIC, 6), (GOTHIC, 2))
+FONTS = {"ko": LATIN, "en": LATIN, "zh-cn": ((HEITI, 1), (HEITI_LIGHT, 1)), "zh-tw": ((HEITI, 0), (HEITI_LIGHT, 0))}
 # 기기: 틀, 화면 자리(틀 대비 left·top·width·height), 화면 모서리(화면 폭 대비)
 DEVICES = {"pebble": ("frame-pebble", (0.1020, 0.0854, 0.7912, 0.7594), 0), "bar": ("frame-palma", (0.1037, 0.0717, 0.7949, 0.8433), 0.046)}
 TEXT = {
     "ko": ("이북리더기를 위한 런처", ["지금 읽는 책을", "홈 화면에."], ""),
     "en": ("A launcher for Android E Ink readers", ["The book you’re", "reading, on your", "home screen."], "en-"),
+    "zh-cn": ("Android 电子墨水屏阅读器启动器", ["正在读的书，", "就在主屏幕。"], "zh-cn-"),
+    "zh-tw": ("Android 電子紙閱讀器啟動器", ["正在讀的書，", "就在主畫面。"], "zh-tw-"),
 }
+
+
+README_LANGS = ("ko", "en")  # README 두 벌의 첫 그림
+LANGS = os.environ.get("SITE_LANGS", "").split() or list(TEXT)
+
+
+def font(face, size):
+    return ImageFont.truetype(face[0], size, index=face[1])
 
 
 def device(name, prefix, height):
@@ -41,16 +55,17 @@ def device(name, prefix, height):
 
 def og(lang):
     kicker, lines, prefix = TEXT[lang]
+    bold, regular = FONTS[lang]
     im = Image.new("RGB", (1200, 630), BG)
     d = ImageDraw.Draw(im)
     x = 72
-    d.text((x, 92), "Readblio", font=ImageFont.truetype(SANS, 30, index=6), fill=INK)
-    d.text((x, 146), kicker, font=ImageFont.truetype(SANS, 22, index=2), fill=SUB)
-    big = ImageFont.truetype(SANS, 60 if lang == "ko" else 48, index=6)
+    d.text((x, 92), "Readblio", font=font(LATIN[0], 30), fill=INK)
+    d.text((x, 146), kicker, font=font(regular, 22), fill=SUB)
+    big = font(bold, 48 if lang == "en" else 60)
     y = 230
     for line in lines:
         d.text((x, y), line, font=big, fill=INK)
-        y += 78 if lang == "ko" else 62
+        y += 62 if lang == "en" else 78
     # 오른쪽: 기기 두 대(글자 칸 왼쪽 약 430px 을 비운다)
     peb, bar = device("pebble", prefix, 500), device("bar", prefix, 500)
     right = 1200 - 48
@@ -95,8 +110,9 @@ icon = Image.open(sys.argv[1]).convert("RGBA")
 for px in (32, 180, 192, 512):
     icon.resize((px, px), Image.LANCZOS).save(f"{IMG}/icon-{px}.png", optimize=True)
 icon.save("site/favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
-for lang in TEXT:
+for lang in LANGS:
     og(lang)
-    hero(lang)
+    if lang in README_LANGS:
+        hero(lang)
 app_icons()
 print("ok")

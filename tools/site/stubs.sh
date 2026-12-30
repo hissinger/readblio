@@ -56,5 +56,6 @@ com.yes24.library.eink|com.yes24.library.MainActivity|전자도서관|yes24-libr
 com.amazon.kindle|com.amazon.kindle.UpgradePage|Kindle|kindle
 com.flyersoft.moonreader|com.flyersoft.moonreader.ActivityMain|Moon+ Reader|moonreader
 org.koreader.launcher|org.koreader.launcher.MainActivity|KOReader|koreader
+com.tencent.weread.eink|com.tencent.weread.LauncherActivity|微信读书|weread
 com.overdrive.mobile.android.libby|com.overdrive.mobile.android.nautilus.ui.Activity_Main|Libby|libby
 APPS
