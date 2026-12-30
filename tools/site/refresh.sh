@@ -6,7 +6,7 @@
 # 사용 기록이 mock 의 오늘 읽은 시간을 덮는다(CremaPebble_A11_Millie -read-only 등).
 # 저장소 맨 위에서, site/ 에 홈페이지 저장소(readblio/readblio.github.io)를 받아 두고. 에뮬은 페블(1072×1456)·바형(824×1648, Tango).
 # 순서: 디버그 빌드 설치 → 없는 이북 앱은 빈 앱(stubs.sh) → 표지(covers.py, 저장소 밖 <작업 폴더>) → mock.py → 언어마다 × 페블·바형 캡처(shoot.sh)
-#       → site/img/*.webp(images.py) → 공유 그림·README 첫 그림(og.py) → README 홈 그림 → 깐 빈 앱 지우기.
+#       → site/img/*.webp(images.py) → 공유 그림·README 첫 그림(og.py) → README 화면 그림 네 장 → 깐 빈 앱 지우기.
 # 언어는 한국어·영어·중국어 간체·번체 모두. 일부만이면 SITE_LANGS="zh-cn zh-tw"(README 그림은 든 언어만 바뀐다).
 # 에뮬의 Readblio 데이터는 mock 으로 바뀐다. PY 는 Pillow 가 있는 python(기본 python3).
 set -e
@@ -55,6 +55,12 @@ cp site/img/icon-512.png "$W/icon-512.png"
 rm -rf "$W/app-icons"; cp -R docs/screenshots/app-icons "$W/app-icons"
 SITE_LANGS=$langs $PY tools/site/og.py "$W/icon-512.png"
 rm -rf docs/screenshots/app-icons; cp -R "$W/app-icons" docs/screenshots/app-icons
-# README 화면 그림의 홈(다른 화면 그림처럼 폭 536px 흑백)
-case " $langs " in *" ko "*) $PY -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('L'); im.resize((536, round(im.height * 536 / im.width)), Image.LANCZOS).save(sys.argv[2], optimize=True)" "$W/shots-ko/pebble-home.png" docs/screenshots/home.png ;; esac
+# README 화면 그림(폭 536px 흑백): 홈·독서 기록·그래프·올해 읽은 책. 한국어를 찍었을 때만
+case " $langs " in *" ko "*) $PY - "$W/shots-ko" docs/screenshots <<'EOF' ;; esac
+import sys
+from PIL import Image
+for shot, name in (("home", "home"), ("reading", "reading"), ("graph", "reading-graph"), ("year", "year")):
+    im = Image.open(f"{sys.argv[1]}/pebble-{shot}.png").convert("L")
+    im.resize((536, round(im.height * 536 / im.width)), Image.LANCZOS).save(f"{sys.argv[2]}/{name}.png", optimize=True)
+EOF
 echo "다 됐습니다: site/ 와 docs/screenshots/ 의 바뀐 것을 확인하세요(git status)"
