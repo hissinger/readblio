@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-<p align="center"><img src="docs/screenshots/hero-ko.png" width="720" alt="크레마 페블과 BOOX 팔마의 홈 화면: 읽고 있는 책 데미안, 함께 읽는 책 세 권, 자주 쓰는 앱, 오늘 38분 · 14일째"></p>
+<p align="center"><img src="docs/screenshots/hero-ko.png" width="720" alt="크레마 페블과 BOOX 팔마의 홈 화면: 읽고 있는 책 데미안, 함께 읽는 책 세 권, 자주 쓰는 앱, 오늘 38분 · 19일째"></p>
 
 ## 기능
 
