@@ -126,7 +126,7 @@ class UpdateSheets(private val activity: Activity) {
         private const val PROGRESS_DP = 8
 
         /**
-         * 릴리스 설명에서 앱 언어의 부분만: 한국어 아래 `## English` 제목 줄이 있으면 영어는 그 아래, 한국어는 그 위만(CLAUDE.md 릴리스 절).
+         * 릴리스 설명에서 앱 언어의 부분만: 한국어 아래 `## English` 제목 줄이 있으면 한국어는 그 위, 그 밖의 언어는 그 아래(영어)만(CLAUDE.md 릴리스 절).
          * 그 줄이 없으면(1.5.8 까지의 한국어만 쓴 설명) 언어와 상관없이 전체.
          */
         internal fun notesFor(markdown: String, english: Boolean): String {
@@ -139,7 +139,7 @@ class UpdateSheets(private val activity: Activity) {
         private val ENGLISH_HEADING = Regex("#{1,6}\\s*English", RegexOption.IGNORE_CASE)
 
         private fun releaseNotes(context: Context, markdown: String): CharSequence? =
-            releaseNotes(notesFor(markdown, context.resources.configuration.locales[0].language == java.util.Locale.ENGLISH.language))
+            releaseNotes(notesFor(markdown, AppLanguage.shown(context) != AppLanguage.KOREAN))
 
         /**
          * 릴리스 설명(마크다운)을 창에 넣을 글로: 절 제목(`## 새로 생긴 것`)은 굵은 검정, 항목(`- `)은 `· ` 로 시작하는 회색,

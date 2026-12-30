@@ -20,7 +20,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Display
-import java.util.Locale
 
 /**
  * 잠금 화면 표지(설정 › 잠금 화면 › 책 표지): 홈 맨 앞 책의 표지를 사용자가 고른 그림 파일 하나에 덮어쓴다(KOReader 의 Cover image 플러그인과 같은 방식).
@@ -82,7 +81,7 @@ object LockCover {
         val size = screenSize(context)
         val info = prefs.lockCoverInfo
         // 제목·진행률을 그리면 그 글자(앱 언어로)가 바뀌어도 다시 쓴다
-        val text = if (info) "@${book.title}@${book.author}@${book.progress}@${book.chapter}@${HomePrefs.isEnglish(context)}" else ""
+        val text = if (info) "@${book.title}@${book.author}@${book.progress}@${book.chapter}@${HomePrefs.appLanguage(context).key}" else ""
         val stamp = "${book.id}@${book.updatedAt}@${BookShelf.coverStamp(context, book.id)}@${size.x}x${size.y}$text"
         if (stamp == prefs.lockCoverWritten) return null
         val png = prefs.lockCoverName.orEmpty().endsWith(".png", ignoreCase = true)
@@ -122,7 +121,7 @@ object LockCover {
 
     /** 앱 언어(설정의 언어)로 글자를 꺼낼 Context: 이 쓰기는 화면 밖(Application)에서도 불린다 */
     private fun localized(context: Context): Context = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
-        setLocale(if (HomePrefs.isEnglish(context)) Locale.ENGLISH else Locale.KOREAN)
+        setLocale(HomePrefs.appLanguage(context).locale)
     })
 
     /**

@@ -116,7 +116,7 @@ class BookSearchActivity : EinkActivity() {
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
         val id = ++searchId
         status.setText(R.string.searching)
-        val korean = !HomePrefs.isEnglish(this)
+        val korean = HomePrefs.appLanguage(this) == AppLanguage.KOREAN
         Bg.run({ BookSearch.search(query, korean) }) { result ->
             if (id != searchId || isFinishing || isDestroyed) return@run
             result.onSuccess { books ->

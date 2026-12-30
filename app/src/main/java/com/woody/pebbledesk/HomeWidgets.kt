@@ -1598,9 +1598,9 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
 
     private val locale: Locale get() = context.resources.configuration.locales[0]
 
-    /** 달력 제목: 한국어 `12월`, 그 밖은 `December` */
+    /** 달력 제목: 한국어 `12월`, 영어 `December` */
     private fun monthName(d: LocalDate): String =
-        if (locale.language == "ko") "${d.monthValue}월" else d.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+        d.format(java.time.format.DateTimeFormatter.ofPattern(context.getString(R.string.recap_month_fmt), locale))
 
     /** 달력을 그린 날: 시간 바뀜(시계 맞추기에도 온다)에 날이 그대로면 다시 그리지 않는다(전자잉크는 바뀐 것만) */
     private var drawnDay: LocalDate? = null
@@ -1630,7 +1630,7 @@ class StatWidget(context: Context, kind: HomeWidget, style: WidgetStyle, land: B
         val rows = ((today.withDayOfMonth(today.lengthOfMonth()).toEpochDay() - start.toEpochDay()) / 7 + 1).toInt()
         val colW = (r - l) / 7
         if (colW <= 0) return
-        // 요일 이름: 한국어는 `일`, 그 밖은 `Mon`(칸에 들지 않으면 `M`)
+        // 요일 이름: 한국어는 `일`, 영어는 `Mon`(칸에 들지 않으면 `M`), 중국어는 `周一`(들지 않으면 `一`)
         weekText.textSize = minOf(context.spf(11f), colW * 0.5f)
         val days = (0 until 7).map { start.plusDays(it.toLong()).dayOfWeek }
         val short = days.map { it.getDisplayName(TextStyle.SHORT, locale) }
@@ -2069,7 +2069,6 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
     private val clock = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textAlign = Paint.Align.RIGHT; typeface = Ui.regular }
     /** 일력의 회색 월 */
     private val monthGray = if (enabled) Ui.GRAY else Ui.DIVIDER
-    private val english = context.resources.configuration.locales[0].language == Locale.ENGLISH.language
     private fun capOf(p: Paint) = Rect().also { p.getTextBounds("0", 0, 1, it) }.height()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -2214,14 +2213,14 @@ class WidgetThumb(context: Context, private val kind: HomeWidget, private val en
             }
             HomeWidget.DATE -> {
                 // 오늘 날짜 한 줄(그림 칸 폭에 맞춰)
-                val s = HomeDate.formatter(DateStyle.APP, english).format(Date())
+                val s = HomeDate.formatter(DateStyle.APP, context).format(Date())
                 clock.textSize = h * 0.3f
                 clock.textSize = minOf(clock.textSize, clock.textSize * width * 0.86f / clock.measureText(s))
                 canvas.drawText(s, width / 2f + clock.measureText(s) / 2, height / 2f + capOf(clock) / 2, clock)
             }
             HomeWidget.DAY -> {
                 // 일력: 위 요일(굵게) · 월(회색), 아래 큰 날
-                val (week, month, day) = TopBarView.dayText(english, Date())
+                val (week, month, day) = TopBarView.dayText(context, Date())
                 val bold = Paint(clock).apply { typeface = Typeface.create(Ui.regular, Typeface.BOLD) }
                 bold.textSize = h * 0.2f
                 val gray = Paint(bold).apply { color = monthGray }

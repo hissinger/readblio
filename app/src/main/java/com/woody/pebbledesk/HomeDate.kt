@@ -1,5 +1,6 @@
 package com.woody.pebbledesk
 
+import android.content.Context
 import android.content.res.Resources
 import android.text.format.DateFormat
 import java.text.SimpleDateFormat
@@ -8,10 +9,10 @@ import java.util.Locale
 
 /**
  * 홈 상단 날짜 형식(설정 › 화면 › 날짜, 이슈 #15 의 요청). 요일과 달 이름은 앱 언어로 쓰고, [DEVICE] 만 안드로이드의 언어·지역을 따른다.
- * [DAY_MONTH] 는 영어만(한국어로는 어색해 고르기에 넣지 않고, 한국어 화면이면 [APP] 처럼 그린다).
+ * [DAY_MONTH] 는 영어만(다른 언어로는 어색해 고르기에 넣지 않고, 다른 언어 화면이면 [APP] 처럼 그린다).
  */
 enum class DateStyle(val key: String) {
-    /** 앱 언어의 형식(1.9.0 까지): `Mon, Nov 16` · `11월 16일 월요일` */
+    /** 앱 언어의 형식(문자열 `home_date_fmt`): `Mon, Nov 16` · `11월 16일 월요일` · `11月16日 星期一` */
     APP("app"),
     /** `Mon, 16.11.2026` · `월, 16.11.2026` */
     DMY("dmy"),
@@ -26,25 +27,23 @@ enum class DateStyle(val key: String) {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: APP
 
         /** 고르기 메뉴에 보이는 형식(앱 언어가 영어면 [DAY_MONTH] 까지) */
-        fun choices(english: Boolean) = if (english) entries else entries - DAY_MONTH
+        fun choices(language: AppLanguage) = if (language == AppLanguage.ENGLISH) entries else entries - DAY_MONTH
     }
 }
 
 object HomeDate {
-    /** 앱 언어의 요일·달 이름 */
-    private fun appLocale(english: Boolean): Locale = if (english) Locale.US else Locale.KOREA
-
     /**
-     * [style] 로 [date] 를 쓴다. [english] 는 앱 언어, [device] 는 안드로이드의 언어·지역(앱 언어로 덮어쓰지 않은 것, 기본은 시스템 설정).
-     * 영어만 있는 형식을 한국어 화면에서 쓰면 [DateStyle.APP] 으로.
+     * [style] 로 [date] 를 쓴다. 앱 언어는 [context](화면·뷰의 것)에서, [device] 는 안드로이드의 언어·지역(앱 언어로 덮어쓰지 않은 것, 기본은 시스템 설정).
+     * 영어만 있는 형식을 다른 언어 화면에서 쓰면 [DateStyle.APP] 으로.
      */
-    fun format(style: DateStyle, english: Boolean, date: Date, device: Locale = deviceLocale()): String = formatter(style, english, device).format(date)
+    fun format(style: DateStyle, context: Context, date: Date, device: Locale = deviceLocale()): String = formatter(style, context, device).format(date)
 
     /** [format] 의 형식기(같은 형식이면 다시 만들지 않도록 부르는 쪽이 들고 있는다) */
-    fun formatter(style: DateStyle, english: Boolean, device: Locale = deviceLocale()): SimpleDateFormat {
-        val app = appLocale(english)
-        return when (if (style == DateStyle.DAY_MONTH && !english) DateStyle.APP else style) {
-            DateStyle.APP -> if (english) SimpleDateFormat("EEE, MMM d", app) else SimpleDateFormat("M월 d일 EEEE", app)
+    fun formatter(style: DateStyle, context: Context, device: Locale = deviceLocale()): SimpleDateFormat {
+        val language = AppLanguage.shown(context)
+        val app = language.locale
+        return when (if (style in DateStyle.choices(language)) style else DateStyle.APP) {
+            DateStyle.APP -> SimpleDateFormat(context.getString(R.string.home_date_fmt), app)
             DateStyle.DMY -> SimpleDateFormat("EEE, dd.MM.yyyy", app)
             DateStyle.DMY_FULL -> SimpleDateFormat("EEEE, dd.MM.yyyy", app)
             DateStyle.DEVICE -> SimpleDateFormat(DateFormat.getBestDateTimePattern(device, "EEEddMMyyyy"), device)

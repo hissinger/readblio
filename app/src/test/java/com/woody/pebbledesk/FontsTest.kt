@@ -42,10 +42,10 @@ class FontsTest {
             Triple(0x0409, 2, "Regular"),
         )))
         assertEquals("ttf", FontNames.kind(f))
-        assertEquals(listOf("나눔명조"), FontNames.read(f, korean = true))
-        assertEquals(listOf("Nanum Myeongjo"), FontNames.read(f, korean = false))
+        assertEquals(listOf("나눔명조"), FontNames.read(f, AppLanguage.KOREAN))
+        assertEquals(listOf("Nanum Myeongjo"), FontNames.read(f, AppLanguage.ENGLISH))
         val bold = file(sfnt(listOf(Triple(0x0409, 16, "Pen"), Triple(0x0409, 1, "Pen Bold"), Triple(0x0409, 17, "Bold"))))
-        assertEquals(listOf("Pen Bold"), FontNames.read(bold, korean = true))
+        assertEquals(listOf("Pen Bold"), FontNames.read(bold, AppLanguage.KOREAN))
     }
 
     @Test fun `윈도 이름이 없으면 맥 이름(한국어는 EUC-KR)`() {
@@ -69,14 +69,14 @@ class FontsTest {
             writeInt(0x6E616D65); writeInt(0); writeInt(28); writeInt(name.size); write(name)
         }
         val f = file(out.toByteArray())
-        assertEquals(listOf("궁서체"), FontNames.read(f, korean = true))
-        assertEquals(listOf("GungSeo"), FontNames.read(f, korean = false))
+        assertEquals(listOf("궁서체"), FontNames.read(f, AppLanguage.KOREAN))
+        assertEquals(listOf("GungSeo"), FontNames.read(f, AppLanguage.ENGLISH))
     }
 
     @Test fun `OTF 는 otf, 글꼴이 아닌 파일은 null`() {
         assertEquals("otf", FontNames.kind(file(sfnt(listOf(Triple(0x0409, 1, "A")), version = 0x4F54544F))))
         assertNull(FontNames.kind(file("PK\u0003\u0004 not a font".toByteArray())))
-        assertEquals(emptyList<String>(), FontNames.read(file("PK\u0003\u0004 not a font".toByteArray()), true))
+        assertEquals(emptyList<String>(), FontNames.read(file("PK\u0003\u0004 not a font".toByteArray()), AppLanguage.KOREAN))
     }
 
     @Test fun `TTC 는 안의 글꼴마다 이름`() {
@@ -96,7 +96,7 @@ class FontsTest {
         }
         val f = file(out.toByteArray())
         assertEquals("ttc", FontNames.kind(f))
-        assertEquals(listOf("Serif", "Serif Bold"), FontNames.read(f, true))
+        assertEquals(listOf("Serif", "Serif Bold"), FontNames.read(f, AppLanguage.KOREAN))
     }
 
     @Test fun `위젯 글꼴은 저장 글자로 읽고 쓴다, 없으면 앱 글꼴`() {

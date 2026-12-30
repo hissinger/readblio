@@ -219,7 +219,7 @@ object RecapImage {
         val covers = HashMap<String, Bitmap>()
         fun coverBitmap(b: ShelfBook, w: Int): Bitmap = covers.getOrPut("${b.id}@$w") {
             BookShelf.shareCover(ctx, b, w * 2, gray = mono)
-                ?: BlankCover.draw(b.title, b.author, b.app?.let { AppStore.find(ctx, it)?.label }, w * 2)
+                ?: BlankCover.draw(b.title, b.author, b.app?.let { AppStore.find(ctx, it)?.label }, w * 2, HomePrefs.appLanguage(ctx))
         }
 
         /** 표지 색을 볼 작은 그림(24×36)의 픽셀: 막대 색·카드 색 */
