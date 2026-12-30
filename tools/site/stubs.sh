@@ -58,4 +58,10 @@ com.flyersoft.moonreader|com.flyersoft.moonreader.ActivityMain|Moon+ Reader|moon
 org.koreader.launcher|org.koreader.launcher.MainActivity|KOReader|koreader
 com.tencent.weread.eink|com.tencent.weread.LauncherActivity|微信读书|weread
 com.overdrive.mobile.android.libby|com.overdrive.mobile.android.nautilus.ui.Activity_Main|Libby|libby
+com.kobobooks.android|com.kobobooks.android.Main|Kobo Books|kobo
+com.bilingify.readest|com.bilingify.readest.MainActivity|Readest|readest
+com.hoopladigital.android|com.hoopladigital.android.Main|Hoopla|hoopla
+com.bookfusion.android.reader|com.bookfusion.android.reader.Main|BookFusion|bookfusion
+com.foobnix.pdf.reader|com.foobnix.pdf.reader.Main|Librera|librera
+com.rookiestudio.perfectviewer|com.rookiestudio.perfectviewer.Main|Perfect Viewer|perfect-viewer
 APPS

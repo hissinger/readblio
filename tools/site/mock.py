@@ -53,8 +53,8 @@ DONE = [
 
 # 영어 페이지: 같은 모양(id 는 covers.py 의 QUERY_EN 과 같다)
 SHELF_EN = [
-    ("e-oldman", "The Old Man and the Sea", "Ernest Hemingway", LIBBY, 64, 4, 16),
-    ("e-walden", "Walden", "Henry David Thoreau", KINDLE, 31, -1, 9),
+    ("e-oldman", "The Old Man and the Sea", "Ernest Hemingway", KINDLE, 64, -1, 16),
+    ("e-walden", "Walden", "Henry David Thoreau", LIBBY, 31, 4, 9),
     ("e-sidd", "Siddhartha", "Hermann Hesse", KOREADER, 52, -1, 6),
     ("e-prince", "The Little Prince", "Antoine de Saint-Exupéry", MOON, 80, -1, 3),
 ]
@@ -75,7 +75,7 @@ DONE_EN = [
 REVIEW_KO = "두 번째로 읽으니 싱클레어가 훨씬 가깝게 느껴진다.\n밑줄을 긋다 그만두었다. 거의 다 그어서."
 REVIEW_EN = "Second time through, and the last pages hit harder.\nRead them slowly on the bus home."
 
-# 중국어 간체 페이지(id 는 covers.py 의 QUERY_HANS 와 같다). WeRead 는 빌린 책이 아니라 반납일이 없다
+# 중국어 간체 페이지(id 는 covers.py 의 QUERY_HANS 와 같다). 맨 앞 책은 두 중국어 모두 WeRead: WeRead 는 빌린 책이 아니라 반납일이 없다
 SHELF_HANS = [
     ("s-demian", "德米安", "赫尔曼·黑塞", WEREAD, 64, -1, 16),
     ("s-walden", "瓦尔登湖", "亨利·戴维·梭罗", KINDLE, 31, -1, 9),
@@ -98,7 +98,7 @@ DONE_HANS = [
 ]
 # 중국어 번체 페이지(대만에서 쓰는 책 제목·저자 표기, id 는 QUERY_HANT)
 SHELF_HANT = [
-    ("t-demian", "德米安", "赫曼·赫塞", LIBBY, 64, 4, 16),
+    ("t-demian", "德米安", "赫曼·赫塞", WEREAD, 64, -1, 16),
     ("t-walden", "湖濱散記", "亨利·大衛·梭羅", KINDLE, 31, -1, 9),
     ("t-oldman", "老人與海", "海明威", KOREADER, 52, -1, 6),
     ("t-border", "邊城", "沈從文", MOON, 80, -1, 3),
@@ -297,6 +297,14 @@ def main(out):
     if LANG == "ko":
         x("INSERT INTO finish (uid, book_id, day, at, started, stars, text) VALUES (?,?,?,?,NULL,?,?)",
           (uuid.uuid4().hex, "p-sidd", ep(dt.date(year - 2, 3, 21)), ms(dt.date(year - 2, 3, 21)), 8, "처음 읽었을 때"))
+
+    # 마지막 완독과 읽고 있는 책 사이(TODAY 가 10월 6일보다 늦을 때): 어떤 책인지 모르는 시간으로 채워 독서 달력이 비지 않게. 난수는 따로 써 다른 값은 그대로
+    fill = random.Random(11)
+    d = max(dt.date(year, *b[5]) for b in DONE) + dt.timedelta(days=1)
+    while d < TODAY - dt.timedelta(days=17):
+        if fill.random() > 0.15:
+            read(d, SHELF[0][3], "", "", fill.randint(15, 70))
+        d += dt.timedelta(days=1)
 
     # 읽고 있는 책: 맨 앞 책은 매일, 나머지는 번갈아. 마지막 13일은 빠짐없이(연속일)
     for pos, (i, title, author, app, progress, due, since) in enumerate(SHELF):
