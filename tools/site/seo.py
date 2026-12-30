@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """홈페이지의 검색·공유 정보를 채운다: <head> 의 제목·설명·대표 주소·언어판·공유 카드·아이콘, 구조화 데이터(JSON-LD),
-화면에 보이는 '자주 묻는 질문'(같은 글로 FAQPage), 방문 통계(Cloudflare Web Analytics), robots.txt · sitemap.xml · llms.txt.
+화면에 보이는 '자주 묻는 질문'(같은 글로 FAQPage), 위 줄의 언어 고르기, 방문 통계(Cloudflare Web Analytics), robots.txt · sitemap.xml · llms.txt.
 
-    python3 tools/site/seo.py      # site/index.html · site/en/index.html 을 고쳐 쓴다(다시 돌려도 같다)
+    python3 tools/site/seo.py      # site/index.html · site/{en,zh-cn,zh-tw}/index.html 을 고쳐 쓴다(다시 돌려도 같다)
 
+언어를 더하면 PAGES 와 TERMS·BRANDS·KEY_APPS 에 한 줄씩, 그 언어의 index.html, 그림(covers.py·mock.py·load.sh·og.py 의 SITE_LANG).
+중국어는 주소를 zh-cn·zh-tw 로(다른 사이트들이 흔히 쓰는 이름), hreflang·lang 은 지역이 아닌 문자 zh-Hans·zh-Hant 로(번체는 홍콩·마카오도 본다).
 글은 여기서 고친다(홈페이지에서 직접 고치면 다음에 돌릴 때 되돌아간다). 사실(안드로이드 9+ = minSdk 28,
 인터넷은 표지 검색(한국어 제목은 YES24, 그 밖은 Apple Books·Open Library)·책장 · 책 탑 위젯의 책등 받기(위젯을 넣었을 때, 책등을 제목으로 고르면 받지 않음. 제목·저자를 YES24·Open Library 에)·GitHub 새 버전 확인·만화 표지 풀기 도구 받기뿐,
 기록은 기기 안)은 코드와 docs/DEVICES.md 에서 확인한 것. 바뀌면 같이 고친다. 판 번호·날짜는 app/build.gradle.kts 와 그 판의 git 태그에서.
@@ -37,7 +39,7 @@ FIRST = tag_date("1.0.0")
 
 PAGES = {
     "ko": {
-        "file": "site/index.html", "url": BASE, "locale": "ko_KR", "img": "",
+        "lang": "ko", "name": "한국어", "path": "", "locale": "ko_KR", "currency": "KRW",
         "title": "Readblio — 이북리더기 런처",
         # 네이버 서치어드바이저가 80자 안을 권한다
         "desc": "크레마·BOOX·메이북 같은 안드로이드 이북리더기용 무료 런처. "
@@ -66,7 +68,7 @@ PAGES = {
                      "올해 읽은 책과 완독 기록(별점·감상, 다시 읽기 회차)", "스크롤 대신 쪽 넘김, 애니메이션 없음", "흑백·컬러 테마 여섯 가지, 홈 배경 사진, 글자 크기·줄 간격"],
     },
     "en": {
-        "file": "site/en/index.html", "url": BASE + "en/", "locale": "en_US", "img": "en-",
+        "lang": "en", "name": "English", "path": "en/", "locale": "en_US", "currency": "USD",
         "title": "Readblio — E Ink launcher for Android e-readers",
         "desc": "A free, text-first launcher for Android E Ink readers like BOOX, Meebook, iReader, Crema and Bigme. "
                 "Books you open in Kindle, Libby, KOReader and more appear on your home screen, and reading time is kept for every book.",
@@ -94,7 +96,65 @@ PAGES = {
                      "Reading time per book, daily goal and streak", "Books this year with finish history (ratings, notes, re-reads)",
                      "Pages instead of scrolling, no animations", "Black-and-white or six color themes, your own home background picture, adjustable text size and spacing"],
     },
+    "zh-cn": {
+        "lang": "zh-Hans", "name": "简体中文", "path": "zh-cn/", "locale": "zh_CN", "currency": "CNY",
+        "title": "Readblio — Android 电子墨水屏阅读器启动器",
+        "desc": "适用于文石 BOOX、掌阅 iReader、Meebook、Bigme 等安卓电子墨水屏阅读器的免费启动器。"
+                "在微信读书、Kindle、KOReader 等应用中打开的书会自动出现在主屏幕，每本书的阅读时间也会保留下来。",
+        "faq_title": "常见问题", "cta": "下载 APK",
+        "faq": [
+            ("可以在哪些设备上使用？",
+             "可以在 Android 9 及以上版本的电子墨水屏阅读器上使用。"),
+            ("是免费的吗？",
+             "免费，也没有广告。可用于非商业用途（PolyForm Strict 1.0.0）。不得再次分发修改版或 APK 副本。"),
+            ("如何安装？",
+             "从 GitHub Releases 下载 APK，复制到设备后，在文件管理器中点击安装。首次安装需要允许“安装未知应用”。"
+             "然后在 Readblio 的设置 › 应用管理 › 默认主屏幕应用中，将 Readblio 设为主屏幕应用。之后的新版本可在设置 › 关于 › 更新中安装。"),
+            ("为什么需要无障碍权限？",
+             "用于识别您在电子书应用中打开的书。只接收受支持的电子书应用的界面，不会查看其他应用。"
+             "阅读时间则通过 Android 的“使用情况访问权限”统计。"),
+            ("阅读记录保存在哪里？",
+             "只保存在设备上，不会发送到任何地方。联网仅用于以下情况：搜索封面（Apple Books 和 Open Library，韩文书名使用 YES24）；"
+             "为书柜和书堆小部件获取书脊图片（添加小部件后，会将其中所显示书籍的书名和作者发送给 YES24 和 Open Library；书脊设为“书名”时不会获取）；"
+             "检查新版本和下载漫画封面解压工具（均来自 GitHub）。卸载应用后，记录也会一并删除。"),
+            ("和 Pebble Desk 是同一个应用吗？",
+             "是的。1.8.1 及之前的版本名为 Pebble Desk，从 1.9.0 起改名为 Readblio。更新后，记录和设置都会保留。"),
+        ],
+        "features": ["在电子书应用中打开的书自动添加到主屏幕（封面、书名、进度、到期日）", "每本书的阅读时间、每日目标、连续阅读天数",
+                     "今年读的书和读完记录（评分、感想、每次重读的记录）", "用翻页代替滚动，没有动画", "黑白和六种彩色主题、主屏幕背景图片、可调节的字号和行距"],
+    },
+    "zh-tw": {
+        "lang": "zh-Hant", "name": "繁體中文", "path": "zh-tw/", "locale": "zh_TW", "currency": "TWD",
+        "title": "Readblio — Android 電子紙閱讀器啟動器",
+        "desc": "適用於 BOOX、iReader、Meebook、Bigme 等 Android 電子紙閱讀器的免費啟動器。"
+                "在 Kindle、Libby、KOReader 等應用程式中打開的書會自動出現在主畫面，每本書的閱讀時間也會保留下來。",
+        "faq_title": "常見問題", "cta": "下載 APK",
+        "faq": [
+            ("可以在哪些裝置上使用？",
+             "可以在 Android 9 以上版本的電子紙閱讀器上使用。"),
+            ("是免費的嗎？",
+             "免費，也沒有廣告。可用於非商業用途（PolyForm Strict 1.0.0）。不得再次散布修改版或 APK 副本。"),
+            ("如何安裝？",
+             "從 GitHub Releases 下載 APK，複製到裝置後，在檔案管理員中點選安裝。首次安裝需要允許「安裝不明應用程式」。"
+             "接著在 Readblio 的設定 › 應用程式管理 › 預設主畫面應用程式中，將 Readblio 設為主畫面應用程式。之後的新版本可在設定 › 關於 › 更新中安裝。"),
+            ("為什麼需要無障礙權限？",
+             "用於辨識您在電子書應用程式中打開的書。只接收支援的電子書應用程式的畫面，不會查看其他應用程式。"
+             "閱讀時間則透過 Android 的「使用記錄存取權」統計。"),
+            ("閱讀記錄儲存在哪裡？",
+             "只儲存在裝置上，不會傳送到任何地方。連網僅用於以下情況：搜尋封面（Apple Books 和 Open Library，韓文書名使用 YES24）；"
+             "為書櫃和書堆小工具取得書脊圖片（新增小工具後，會將其中所顯示書籍的書名和作者傳送給 YES24 和 Open Library；書脊設為「書名」時不會取得）；"
+             "檢查新版本和下載漫畫封面解壓縮工具（皆來自 GitHub）。解除安裝應用程式後，記錄也會一併刪除。"),
+            ("和 Pebble Desk 是同一個應用程式嗎？",
+             "是的。1.8.1 及更早的版本名為 Pebble Desk，從 1.9.0 起改名為 Readblio。更新後，記錄和設定都會保留。"),
+        ],
+        "features": ["在電子書應用程式中打開的書自動新增到主畫面（封面、書名、進度、到期日）", "每本書的閱讀時間、每日目標、連續閱讀天數",
+                     "今年讀的書和讀完記錄（評分、感想、每次重讀的記錄）", "以翻頁代替捲動，沒有動畫", "黑白和六種彩色主題、主畫面背景圖片、可調整的字級和行距"],
+    },
 }
+for slug, page in PAGES.items():
+    page["file"] = f"site/{page['path']}index.html"
+    page["url"] = BASE + page["path"]
+    page["img"] = "" if slug == "ko" else slug + "-"
 
 # 기기 이름(화면에는 보이지 않는다: llms.txt, keywords 는 used 만). (한글, 영어, 상태)
 # 상태: used = 실제로 쓰고 있는 기기(docs/DEVICES.md·ISSUES.md), android = 그 밖의 안드로이드 기기, no = 안드로이드 앱을 깔 수 없는 기기.
@@ -147,6 +207,8 @@ DEVICES = [
 TERMS = {
     "ko": ["이북리더기 런처", "이북리더 런처", "전자잉크 런처", "eink 런처", "e잉크 런처", "이잉크 런처", "이북리더 홈 앱", "크레마 런처", "독서 기록", "읽은 시간", "전자책 리더기"],
     "en": ["E Ink launcher", "e-reader launcher", "e-ink home screen", "Android e-reader", "reading tracker", "reading log"],
+    "zh-cn": ["电子墨水屏启动器", "墨水屏桌面", "电纸书桌面", "阅读器启动器", "安卓电子书阅读器", "阅读记录", "阅读时间统计", "E Ink launcher"],
+    "zh-tw": ["電子紙啟動器", "電子紙桌面", "電子書閱讀器啟動器", "閱讀器桌面", "Android 電子書閱讀器", "閱讀記錄", "閱讀時間統計", "E Ink launcher"],
 }
 
 # 다른 런처 이름(검색용, '대안·비교'로만 쓴다. 관계가 있는 것처럼 쓰지 않는다): (한글, 영어)
@@ -156,9 +218,11 @@ LAUNCHERS = [("토탈 런처", "Total Launcher"), ("노바 런처", "Nova Launch
              ("이잉크 런처", "E-Ink Launcher"), ("BOOX 런처", "BOOX Launcher"), ("크레마 기본 런처", "Crema Launcher")]
 
 # keywords 에 넣는 기기 회사 이름(우리말로 흔히 부르는 이름 포함: BOOX = 부크·오닉스)
-BRANDS = {"ko": ["크레마", "부크", "오닉스 BOOX", "메이북", "아이리더", "교보 sam", "빅미"], "en": ["Crema", "Onyx BOOX", "Meebook", "iReader", "Bigme"]}
+BRANDS = {"ko": ["크레마", "부크", "오닉스 BOOX", "메이북", "아이리더", "교보 sam", "빅미"], "en": ["Crema", "Onyx BOOX", "Meebook", "iReader", "Bigme"],
+          "zh-cn": ["文石 BOOX", "掌阅 iReader", "博阅 Meebook", "Bigme"], "zh-tw": ["文石 BOOX", "掌閱 iReader", "博閱 Meebook", "Bigme"]}
 # keywords 에 넣는 이북 앱(자동 추가를 지원하는 앱 가운데 많이 쓰는 것. 킨들은 앱만: 킨들 기기는 안드로이드 앱을 깔 수 없다)
-KEY_APPS = {"ko": ["교보도서관", "밀리의서재", "리디", "YES24 전자도서관", "킨들 앱", "KOReader"], "en": ["Kindle app", "Libby", "KOReader", "Moon+ Reader", "Google Play Books", "Wattpad"]}
+KEY_APPS = {"ko": ["교보도서관", "밀리의서재", "리디", "YES24 전자도서관", "킨들 앱", "KOReader"], "en": ["Kindle app", "Libby", "KOReader", "Moon+ Reader", "Google Play Books", "Wattpad"],
+            "zh-cn": ["微信读书", "Kindle", "KOReader", "静读天下", "Readest"], "zh-tw": ["Kindle", "Kobo", "Libby", "KOReader", "Moon+ Reader", "Readest"]}
 
 
 def keywords(lang):
@@ -176,32 +240,65 @@ FAQ_CSS = """  /* 자주 묻는 질문 */
 """
 
 
+LANG_CSS = """  /* 언어 고르기 */
+  nav .lang { position: relative; color: var(--sub); }
+  nav .lang summary { list-style: none; cursor: pointer; white-space: nowrap; }
+  nav .lang summary::-webkit-details-marker { display: none; }
+  nav .lang summary::after { content: " ▾"; font-size: 12px; }
+  nav .lang summary:hover, nav .lang[open] summary, nav .lang [aria-current] { color: var(--ink); }
+  nav .lang div { position: absolute; right: -12px; top: calc(100% + 10px); padding: 6px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  nav .lang div a { display: block; padding: 7px 20px; white-space: nowrap; }
+  nav .lang [aria-current] { font-weight: 600; }
+"""
+
+
+def up(p):
+    """이 페이지에서 홈페이지 맨 위로"""
+    return "../" if p["path"] else ""
+
+
+def lang_menu(p):
+    """위 줄의 언어 고르기(누르면 펼친다, 바깥을 누르면 닫는다). 브라우저 언어로 자동으로 넘기지는 않는다"""
+    here = ' aria-current="page"'
+    items = "\n".join(
+        f'        <a href="{up(p) + q["path"] or "./"}" hreflang="{q["lang"]}" lang="{q["lang"]}"{here if q is p else ""}>{q["name"]}</a>'
+        for q in PAGES.values())
+    return f'''    <details class="lang">
+      <summary aria-label="{p["name"]} · Language">{p["name"]}</summary>
+      <div>
+{items}
+      </div>
+    </details>
+    <script>document.addEventListener("click", (e) => {{ const d = document.querySelector("nav .lang"); if (!d.contains(e.target)) d.open = false; }});</script>
+'''
+
+
 def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 def head(lang, p):
-    other = "en" if lang == "ko" else "ko"
-    o = PAGES[other]
     og = BASE + f"img/og-{lang}.png"
-    icon = ("" if lang == "ko" else "../") + "img/"
+    icon = up(p) + "img/"
+    alternates = "\n".join(f'<link rel="alternate" hreflang="{q["lang"]}" href="{q["url"]}">' for q in PAGES.values())
+    locales = "\n".join(f'<meta property="og:locale:alternate" content="{q["locale"]}">' for q in PAGES.values() if q is not p)
     shots = [BASE + f"img/{p['img']}{d}-{s}.webp" for d in ("pebble", "bar") for s in ("home", "reading", "year")]
     data = {
         "@context": "https://schema.org",
         "@graph": [
-            {"@type": "WebSite", "@id": BASE + "#website", "url": BASE, "name": "Readblio", "alternateName": OLD_NAME, "inLanguage": ["ko", "en"]},
+            {"@type": "WebSite", "@id": BASE + "#website", "url": BASE, "name": "Readblio", "alternateName": OLD_NAME, "inLanguage": [q["lang"] for q in PAGES.values()]},
             {"@type": "SoftwareApplication", "@id": p["url"] + "#app", "name": "Readblio", "alternateName": OLD_NAME, "url": p["url"],
-             "description": p["desc"], "inLanguage": lang,
+             "description": p["desc"], "inLanguage": p["lang"],
              "applicationCategory": "UtilitiesApplication", "applicationSubCategory": "Launcher",
              "softwareVersion": VERSION, "datePublished": FIRST, "dateModified": RELEASED,
              "releaseNotes": f"{REPO}/releases/tag/v{VERSION}",
              "operatingSystem": "Android 9.0 or later",
-             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW" if lang == "ko" else "USD"},
+             "offers": {"@type": "Offer", "price": "0", "priceCurrency": p["currency"]},
              "isAccessibleForFree": True, "downloadUrl": RELEASES, "installUrl": RELEASES, "codeRepository": REPO,
              "license": LICENSE, "image": og, "screenshot": shots, "featureList": p["features"],
              "keywords": keywords(lang),
              "author": {"@type": "Person", "name": "hissinger", "url": "https://github.com/hissinger"}},
-            {"@type": "FAQPage", "@id": p["url"] + "#faq", "inLanguage": lang,
+            {"@type": "FAQPage", "@id": p["url"] + "#faq", "inLanguage": p["lang"],
              "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]},
         ],
     }
@@ -209,8 +306,7 @@ def head(lang, p):
 <meta name="description" content="{esc(p["desc"])}">
 <meta name="keywords" content="{esc(keywords(lang))}">
 <link rel="canonical" href="{p["url"]}">
-<link rel="alternate" hreflang="{lang}" href="{p["url"]}">
-<link rel="alternate" hreflang="{other}" href="{o["url"]}">
+{alternates}
 <link rel="alternate" hreflang="x-default" href="{BASE}">
 <meta name="theme-color" content="#fbfbf9">
 <link rel="icon" href="{icon}icon-32.png" sizes="32x32" type="image/png">
@@ -225,7 +321,7 @@ def head(lang, p):
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="{p["locale"]}">
-<meta property="og:locale:alternate" content="{o["locale"]}">
+{locales}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{esc(p["title"])}">
 <meta name="twitter:description" content="{esc(p["desc"])}">
@@ -256,6 +352,9 @@ for lang, p in PAGES.items():
     a = s.index("\n", a) + 1
     b = s.index("<style>")
     s = s[:a] + head(lang, p) + s[b:]
+    # 언어 고르기(스타일·메뉴)
+    s = re.sub(r"(?:  /\* 언어 고르기 \*/\n)?(?:  nav \.lang[^\n]*\n)+", lambda _: LANG_CSS, s, count=1)
+    s = re.sub(r'    <a class="lang"[^\n]*\n|    <details class="lang">.*?</script>\n', lambda _: lang_menu(p), s, count=1, flags=re.S)
     # 자주 묻는 질문(스타일·구역)과 그 아래 마지막 받기 버튼
     s = re.sub(r"  /\* 자주 묻는 질문 \*/\n(?:  \.faq[^\n]*\n)+\n*", "", s)
     s = s.replace("  footer {", FAQ_CSS + "\n  footer {", 1)
@@ -266,7 +365,7 @@ for lang, p in PAGES.items():
     open(p["file"], "w").write(s)
 
 open("site/robots.txt", "w").write(f"User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n")
-alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{l}" href="{q["url"]}"/>\n' for l, q in PAGES.items()) + \
+alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{q["lang"]}" href="{q["url"]}"/>\n' for q in PAGES.values()) + \
     f'    <xhtml:link rel="alternate" hreflang="x-default" href="{BASE}"/>\n'
 urls = "".join(f"  <url>\n    <loc>{q['url']}</loc>\n    <lastmod>{RELEASED}</lastmod>\n{alts}  </url>\n" for q in PAGES.values())
 open("site/sitemap.xml", "w").write(
@@ -275,6 +374,13 @@ open("site/sitemap.xml", "w").write(
 
 # llms.txt(https://llmstxt.org): AI 검색이 읽는 요약
 en, ko = PAGES["en"], PAGES["ko"]
+
+
+def zh_summary(p):
+    faq = "\n".join(f"- **{q}** {a}" for q, a in p["faq"])
+    return f"## {p['name']}\n\n{p['desc']}\n\n{faq}\n"
+
+
 llms = f"""# Readblio
 
 > {en["desc"]}
@@ -316,10 +422,13 @@ Does not run on (these can't install Android apps, or run Android 8 or older): {
 
 {chr(10).join(f"- **{q}** {a}" for q, a in ko["faq"])}
 
+{chr(10).join(zh_summary(PAGES[k]) for k in ("zh-cn", "zh-tw"))}
 ## Links
 
 - [Homepage (English)]({en["url"]})
 - [홈페이지(한국어)]({ko["url"]})
+- [主页（简体中文）]({PAGES["zh-cn"]["url"]})
+- [首頁（繁體中文）]({PAGES["zh-tw"]["url"]})
 - [Download (GitHub Releases)]({RELEASES})
 - [Source code and README]({REPO})
 - [Troubleshooting (Korean)]({REPO}/blob/main/docs/TROUBLESHOOTING.md)

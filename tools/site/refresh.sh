@@ -5,8 +5,9 @@
 # (root 가 되는 google_apis 에뮬. 끝나면 자동 시간을 켜고 지금 시각으로 돌린다). 그날 이북 앱을 쓴 기록이 있는 에뮬은 피한다:
 # 사용 기록이 mock 의 오늘 읽은 시간을 덮는다(CremaPebble_A11_Millie -read-only 등).
 # 저장소 맨 위에서, site/ 에 홈페이지 저장소(readblio/readblio.github.io)를 받아 두고. 에뮬은 페블(1072×1456)·바형(824×1648, Tango).
-# 순서: 디버그 빌드 설치 → 없는 이북 앱은 빈 앱(stubs.sh) → 표지(covers.py, 저장소 밖 <작업 폴더>) → mock.py → 한국어·영어 × 페블·바형 캡처(shoot.sh)
+# 순서: 디버그 빌드 설치 → 없는 이북 앱은 빈 앱(stubs.sh) → 표지(covers.py, 저장소 밖 <작업 폴더>) → mock.py → 언어마다 × 페블·바형 캡처(shoot.sh)
 #       → site/img/*.webp(images.py) → 공유 그림·README 첫 그림(og.py) → README 홈 그림 → 깐 빈 앱 지우기.
+# 언어는 한국어·영어·중국어 간체·번체 모두. 일부만이면 SITE_LANGS="zh-cn zh-tw"(README 그림은 든 언어만 바뀐다).
 # 에뮬의 Readblio 데이터는 mock 으로 바뀐다. PY 는 Pillow 가 있는 python(기본 python3).
 set -e
 W=${1:?작업 폴더}; PY=${PY:-python3}
@@ -22,33 +23,38 @@ clock() { adb -s $1 shell date $stamp </dev/null >/dev/null; }  # 화면마다 �
 apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
 trap 'set +e  # 정리는 실패가 있어도 끝까지
 for d in $PEBBLE $BAR; do bash tools/site/stubs.sh $d "$W" remove || true; adb -s $d emu power ac on </dev/null >/dev/null; adb -s $d emu power status charging </dev/null >/dev/null
-  adb -s $d shell settings put global auto_time 1 </dev/null; adb -s $d shell date -u $(date -u +%m%d%H%M%Y.%S) </dev/null >/dev/null; adb -s $d unroot </dev/null >/dev/null; done' EXIT
+  adb -s $d shell settings put global airplane_mode_on 0 </dev/null; adb -s $d shell settings put global auto_time 1 </dev/null; adb -s $d shell date -u $(date -u +%m%d%H%M%Y.%S) </dev/null >/dev/null; adb -s $d unroot </dev/null >/dev/null; done' EXIT
 for d in $PEBBLE $BAR; do
   adb -s $d install -r "$apk" </dev/null >/dev/null
   bash tools/site/stubs.sh $d "$W"
   # 상태 줄에 충전 표시(⚡)가 없게
   adb -s $d emu power ac off </dev/null >/dev/null; adb -s $d emu power status not-charging </dev/null >/dev/null
+  # 상태 줄에 모바일 데이터(4G)가 없게: 비행기 모드 값만 바꾼다(앱은 이 값을 읽는다). 와이파이는 그대로이고 블루투스 표시는 함께 사라진다
+  adb -s $d shell settings put global airplane_mode_on 1 </dev/null
   # 시계를 SITE_DATE 로(자동 시간을 끄고)
   adb -s $d root </dev/null >/dev/null; adb -s $d wait-for-device </dev/null
   [ "$(adb -s $d shell id -u </dev/null | tr -d '\r')" = 0 ] || { echo "$d: root 가 안 되는 에뮬이라 시계를 맞출 수 없습니다(google_apis 이미지로)" >&2; exit 1; }
   adb -s $d shell settings put global auto_time 0 </dev/null; clock $d
 done
-for lang in ko en; do
-  export SITE_LANG=$([ $lang = en ] && echo en || echo "")
+langs=${SITE_LANGS:-ko en zh-cn zh-tw}
+for lang in $langs; do
+  export SITE_LANG=$lang
   $PY tools/site/covers.py "$W/covers-$lang"
   rm -rf "$W/mock-$lang"; $PY tools/site/mock.py "$W/mock-$lang" "$W/covers-$lang"
-  clock $PEBBLE; ANDROID_SERIAL=$PEBBLE bash tools/site/shoot.sh "$W/mock-$lang" "$W/shots-$lang" pebble
-  clock $BAR; ANDROID_SERIAL=$BAR bash tools/site/shoot.sh "$W/mock-$lang" "$W/shots-$lang" bar
+  clock $PEBBLE; clock $BAR  # 두 대를 함께 찍는다
+  ANDROID_SERIAL=$PEBBLE bash tools/site/shoot.sh "$W/mock-$lang" "$W/shots-$lang" pebble & p1=$!
+  ANDROID_SERIAL=$BAR bash tools/site/shoot.sh "$W/mock-$lang" "$W/shots-$lang" bar & p2=$!
+  ok=1; wait $p1 || ok=0; wait $p2 || ok=0  # 한 대가 실패해도 다른 대가 끝난 뒤에 정리한다
+  [ $ok = 1 ] || { echo "$lang: 캡처 실패" >&2; exit 1; }
+  $PY tools/site/images.py "$W/shots-$lang" site/img $([ $lang = ko ] || echo $lang-)
 done
 unset SITE_LANG
-$PY tools/site/images.py "$W/shots-ko" site/img
-$PY tools/site/images.py "$W/shots-en" site/img en-
 # 앱 아이콘은 그대로(바꿀 때는 IconDump 로 그린 512px 를 넘긴다)
 cp site/img/icon-512.png "$W/icon-512.png"
 # 지원 앱 아이콘은 그림이 그대로라 og.py 가 다시 저장만 하므로 돌리기 전 것으로 되돌린다(앱을 더할 때는 og.py 를 따로)
 rm -rf "$W/app-icons"; cp -R docs/screenshots/app-icons "$W/app-icons"
-$PY tools/site/og.py "$W/icon-512.png"
+SITE_LANGS=$langs $PY tools/site/og.py "$W/icon-512.png"
 rm -rf docs/screenshots/app-icons; cp -R "$W/app-icons" docs/screenshots/app-icons
 # README 화면 그림의 홈(다른 화면 그림처럼 폭 536px 흑백)
-$PY -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('L'); im.resize((536, round(im.height * 536 / im.width)), Image.LANCZOS).save(sys.argv[2], optimize=True)" "$W/shots-ko/pebble-home.png" docs/screenshots/home.png
+case " $langs " in *" ko "*) $PY -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('L'); im.resize((536, round(im.height * 536 / im.width)), Image.LANCZOS).save(sys.argv[2], optimize=True)" "$W/shots-ko/pebble-home.png" docs/screenshots/home.png ;; esac
 echo "다 됐습니다: site/ 와 docs/screenshots/ 의 바뀐 것을 확인하세요(git status)"

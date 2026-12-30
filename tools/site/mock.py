@@ -4,7 +4,7 @@
     python3 tools/site/mock.py <출력 폴더> [표지 폴더]   # <폴더>/pebble.db, <폴더>/books/<id>.jpg
 
 표지는 [표지 폴더](covers.py 가 받은 실제 표지)에 있으면 그것을, 없으면 글자로 그린다. 날짜는 SEED_TODAY(없으면 오늘) 기준.
-SITE_LANG=en 이면 영어 페이지용(영어판 책, Kindle·Libby·KOReader·Moon+ Reader).
+SITE_LANG=en 이면 영어 페이지용(영어판 책, Kindle·Libby·KOReader·Moon+ Reader), zh-cn·zh-tw 면 중국어 간체·번체 페이지용(중국어판 책, 간체는 Libby 대신 WeRead).
 넣는 법은 tools/site/shoot.sh.
 """
 import datetime as dt
@@ -24,7 +24,8 @@ SANS = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
 
 KYOBO, MILLIE, RIDI, ALADIN = "kr.co.kyobobook.KEL", "kr.co.millie.eink", "com.initialcoms.ridi", "kr.co.aladin.ebook"
 KINDLE, LIBBY, KOREADER, MOON = "com.amazon.kindle", "com.overdrive.mobile.android.libby", "org.koreader.launcher", "com.flyersoft.moonreader"
-EN = os.environ.get("SITE_LANG") == "en"
+WEREAD = "com.tencent.weread.eink"
+LANG = os.environ.get("SITE_LANG") or "ko"
 
 # 읽고 있는 책(맨 앞이 홈의 큰 책): id, 제목, 저자, 앱, 진행률, 반납까지 남은 날(-1 없음), 읽기 시작한 날(며칠 전)
 SHELF = [
@@ -73,8 +74,55 @@ DONE_EN = [
 ]
 REVIEW_KO = "두 번째로 읽으니 싱클레어가 훨씬 가깝게 느껴진다.\n밑줄을 긋다 그만두었다. 거의 다 그어서."
 REVIEW_EN = "Second time through, and the last pages hit harder.\nRead them slowly on the bus home."
-if EN:
-    SHELF, DONE = SHELF_EN, DONE_EN
+
+# 중국어 간체 페이지(id 는 covers.py 의 QUERY_HANS 와 같다). WeRead 는 빌린 책이 아니라 반납일이 없다
+SHELF_HANS = [
+    ("s-demian", "德米安", "赫尔曼·黑塞", WEREAD, 64, -1, 16),
+    ("s-walden", "瓦尔登湖", "亨利·戴维·梭罗", KINDLE, 31, -1, 9),
+    ("s-oldman", "老人与海", "欧内斯特·海明威", KOREADER, 52, -1, 6),
+    ("s-border", "边城", "沈从文", MOON, 80, -1, 3),
+]
+DONE_HANS = [
+    ("s-prince", "小王子", "圣埃克苏佩里", WEREAD, (1, 2), (1, 9), 10, "长大后重读，狐狸的话听起来不一样了。"),
+    ("s-stranger", "局外人", "阿尔贝·加缪", KINDLE, (1, 11), (1, 30), 8, "“因为太阳”这句话在心里留了很久。"),
+    ("s-meta", "变形记", "弗兰茨·卡夫卡", KOREADER, (2, 1), (2, 12), 7, "篇幅很短，读完后心情却沉重了一整天。"),
+    ("s-farm", "动物农场", "乔治·奥威尔", KINDLE, (2, 14), (3, 6), 8, "越读越笑不出来。"),
+    ("s-gatsby", "了不起的盖茨比", "菲茨杰拉德", WEREAD, (3, 9), (4, 4), 9, "又在绿光那一段画了线。"),
+    ("s-sidd", "悉达多", "赫尔曼·黑塞", KOREADER, (4, 6), (5, 2), 9, "听河水的那一段，读得很慢。"),
+    ("s-pride", "傲慢与偏见", "简·奥斯丁", WEREAD, (5, 5), (6, 14), 8, "伊丽莎白的口才真让人痛快。"),
+    ("s-hulan", "呼兰河传", "萧红", MOON, (6, 17), (7, 11), 9, ""),
+    ("s-camel", "骆驼祥子", "老舍", WEREAD, (7, 14), (7, 26), 8, "三起三落，看得人心疼。"),
+    ("s-call", "呐喊", "鲁迅", MOON, (7, 28), (8, 8), 9, "每次读《故乡》都有新的感受。"),
+    ("s-1984", "一九八四", "乔治·奥威尔", KINDLE, (8, 11), (9, 15), 9, "用一个星期读完了后半本。"),
+    ("s-wheel", "在轮下", "赫尔曼·黑塞", WEREAD, (9, 18), (10, 3), 8, "最喜欢汉斯钓鱼的那个夏天。"),
+]
+# 중국어 번체 페이지(대만에서 쓰는 책 제목·저자 표기, id 는 QUERY_HANT)
+SHELF_HANT = [
+    ("t-demian", "德米安", "赫曼·赫塞", LIBBY, 64, 4, 16),
+    ("t-walden", "湖濱散記", "亨利·大衛·梭羅", KINDLE, 31, -1, 9),
+    ("t-oldman", "老人與海", "海明威", KOREADER, 52, -1, 6),
+    ("t-border", "邊城", "沈從文", MOON, 80, -1, 3),
+]
+DONE_HANT = [
+    ("t-prince", "小王子", "聖修伯里", KINDLE, (1, 2), (1, 9), 10, "長大後重讀，狐狸的話聽起來不一樣了。"),
+    ("t-stranger", "異鄉人", "卡繆", LIBBY, (1, 11), (1, 30), 8, "「因為太陽」這句話在心裡留了很久。"),
+    ("t-meta", "變形記", "卡夫卡", KOREADER, (2, 1), (2, 12), 7, "篇幅很短，讀完後心情卻沉重了一整天。"),
+    ("t-farm", "動物農莊", "喬治·歐威爾", LIBBY, (2, 14), (3, 6), 8, "越讀越笑不出來。"),
+    ("t-gatsby", "大亨小傳", "費茲傑羅", KINDLE, (3, 9), (4, 4), 9, "又在綠光那一段畫了線。"),
+    ("t-sidd", "流浪者之歌", "赫曼·赫塞", KOREADER, (4, 6), (5, 2), 9, "聽河水的那一段，讀得很慢。"),
+    ("t-pride", "傲慢與偏見", "珍·奧斯汀", KINDLE, (5, 5), (6, 14), 8, "伊莉莎白的口才真讓人痛快。"),
+    ("t-werther", "少年維特的煩惱", "歌德", LIBBY, (6, 17), (7, 11), 6, ""),
+    ("t-hulan", "呼蘭河傳", "蕭紅", MOON, (7, 14), (7, 26), 9, "火燒雲那一段真美。"),
+    ("t-call", "吶喊", "魯迅", MOON, (7, 28), (8, 8), 8, "每次讀〈故鄉〉都有新的感受。"),
+    ("t-1984", "一九八四", "喬治·歐威爾", KINDLE, (8, 11), (9, 12), 9, "用一個星期讀完了後半本。"),
+    ("t-jane", "簡愛", "夏綠蒂·勃朗特", LIBBY, (9, 14), (10, 3), 8, "她從不低頭，真好。"),
+]
+REVIEW_HANS = "第二次读，觉得辛克莱离我近了许多。\n本想画线，后来停了，因为几乎每句都想画。"
+REVIEW_HANT = "第二次讀，覺得辛克萊離我近了許多。\n本來想畫線，後來停了，因為幾乎每句都想畫。"
+SHELF, DONE, REVIEW = {
+    "ko": (SHELF, DONE, REVIEW_KO), "en": (SHELF_EN, DONE_EN, REVIEW_EN),
+    "zh-cn": (SHELF_HANS, DONE_HANS, REVIEW_HANS), "zh-tw": (SHELF_HANT, DONE_HANT, REVIEW_HANT),
+}[LANG]
 
 # 표지 모양: (바탕, 글자색, 무늬, 글꼴)
 STYLE = {
@@ -246,7 +294,7 @@ def main(out):
           (uuid.uuid4().hex, i, ep(end), ms(end, 22), stars, text or None))
         cover(i, title, author, os.path.join(out, "books", f"{i}.jpg"))
     # 싯다르타는 재작년에도 한 번
-    if not EN:
+    if LANG == "ko":
         x("INSERT INTO finish (uid, book_id, day, at, started, stars, text) VALUES (?,?,?,?,NULL,?,?)",
           (uuid.uuid4().hex, "p-sidd", ep(dt.date(year - 2, 3, 21)), ms(dt.date(year - 2, 3, 21)), 8, "처음 읽었을 때"))
 
@@ -273,7 +321,7 @@ def main(out):
 
     x("INSERT INTO book_open VALUES (?,?,?,?)", (ms(TODAY, 8), a0, t0, b0))
     # 맨 앞 책에 지금 회차의 별점·감상(완독 메뉴를 열면 채워져 뜬다, 홈페이지 별점·감상 화면)
-    x("INSERT INTO review VALUES (?,?,?,?)", (b0, 9, REVIEW_EN if EN else REVIEW_KO, ms(TODAY)))
+    x("INSERT INTO review VALUES (?,?,?,?)", (b0, 9, REVIEW, ms(TODAY)))
     x("INSERT INTO reading_meta VALUES ('through', ?)", ((TODAY - dt.timedelta(days=1)).isoformat(),))
     x("INSERT INTO reading_meta VALUES ('since', ?)", (dt.date(year - 1, 12, 1).isoformat(),))
     con.commit()
