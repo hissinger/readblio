@@ -65,7 +65,7 @@ PAGES = {
              "네. 1.8.1 까지의 이름이 Pebble Desk 이고, 1.9.0 부터 Readblio 입니다. 업데이트해도 기록과 설정은 그대로 남습니다."),
         ],
         "features": ["이북 앱에서 편 책을 홈 화면에 자동으로 추가(표지·제목·진행률·반납일)", "책마다 읽은 시간, 하루 목표, 연속일",
-                     "올해 읽은 책과 완독 기록(별점·감상, 다시 읽기 회차)", "스크롤 대신 쪽 넘김, 애니메이션 없음", "흑백·컬러 테마 여섯 가지, 홈 배경 사진, 글자 크기·줄 간격"],
+                     "올해 읽은 책과 완독 기록(별점·감상, 다시 읽기 회차)", "스크롤 대신 쪽 넘김, 애니메이션 없음", "위젯으로 꾸미는 홈 화면(책장, 독서 달력, 문구, 사진)", "흑백·컬러 테마 여섯 가지, 홈 배경 사진, 글자 크기·줄 간격"],
     },
     "en": {
         "lang": "en", "name": "English", "path": "en/", "locale": "en_US", "currency": "USD",
@@ -94,12 +94,12 @@ PAGES = {
         ],
         "features": ["Books you open in reading apps are added to the home screen automatically (cover, title, progress, due date)",
                      "Reading time per book, daily goal and streak", "Books this year with finish history (ratings, notes, re-reads)",
-                     "Pages instead of scrolling, no animations", "Black-and-white or six color themes, your own home background picture, adjustable text size and spacing"],
+                     "Pages instead of scrolling, no animations", "Home screen widgets you place and size yourself (bookcase, reading calendar, quote, photo)", "Black-and-white or six color themes, your own home background picture, adjustable text size and spacing"],
     },
     "zh-cn": {
         "lang": "zh-Hans", "name": "简体中文", "path": "zh-cn/", "locale": "zh_CN", "currency": "CNY",
-        "title": "Readblio — Android 电子墨水屏阅读器启动器",
-        "desc": "适用于文石 BOOX、掌阅 iReader、Meebook、Bigme 等安卓电子墨水屏阅读器的免费启动器。"
+        "title": "Readblio — 墨水屏阅读器桌面 | Android 启动器",
+        "desc": "适用于文石 BOOX、掌阅 iReader、Meebook、Bigme 等安卓电子墨水屏阅读器的免费墨水屏桌面（启动器）。"
                 "在微信读书、Kindle、KOReader 等应用中打开的书会自动出现在主屏幕，每本书的阅读时间也会保留下来。",
         "faq_title": "常见问题", "cta": "下载 APK",
         "faq": [
@@ -121,12 +121,12 @@ PAGES = {
              "是的。1.8.1 及之前的版本名为 Pebble Desk，从 1.9.0 起改名为 Readblio。更新后，记录和设置都会保留。"),
         ],
         "features": ["在电子书应用中打开的书自动添加到主屏幕（封面、书名、进度、到期日）", "每本书的阅读时间、每日目标、连续阅读天数",
-                     "今年读的书和读完记录（评分、感想、每次重读的记录）", "用翻页代替滚动，没有动画", "黑白和六种彩色主题、主屏幕背景图片、可调节的字号和行距"],
+                     "今年读的书和读完记录（评分、感想、每次重读的记录）", "用翻页代替滚动，没有动画", "可自由布置的主屏幕小部件（书架、阅读日历、句子、照片）", "黑白和六种彩色主题、主屏幕背景图片、可调节的字号和行距"],
     },
     "zh-tw": {
         "lang": "zh-Hant", "name": "繁體中文", "path": "zh-tw/", "locale": "zh_TW", "currency": "TWD",
-        "title": "Readblio — Android 電子紙閱讀器啟動器",
-        "desc": "適用於 BOOX、iReader、Meebook、Bigme 等 Android 電子紙閱讀器的免費啟動器。"
+        "title": "Readblio — 電子紙閱讀器桌面 | Android 啟動器",
+        "desc": "適用於 BOOX、iReader、Meebook、Bigme 等 Android 電子紙閱讀器的免費桌面啟動器。"
                 "在 Kindle、Libby、KOReader 等應用程式中打開的書會自動出現在主畫面，每本書的閱讀時間也會保留下來。",
         "faq_title": "常見問題", "cta": "下載 APK",
         "faq": [
@@ -148,7 +148,7 @@ PAGES = {
              "是的。1.8.1 及更早的版本名為 Pebble Desk，從 1.9.0 起改名為 Readblio。更新後，記錄和設定都會保留。"),
         ],
         "features": ["在電子書應用程式中打開的書自動新增到主畫面（封面、書名、進度、到期日）", "每本書的閱讀時間、每日目標、連續閱讀天數",
-                     "今年讀的書和讀完記錄（評分、感想、每次重讀的記錄）", "以翻頁代替捲動，沒有動畫", "黑白和六種彩色主題、主畫面背景圖片、可調整的字級和行距"],
+                     "今年讀的書和讀完記錄（評分、感想、每次重讀的記錄）", "以翻頁代替捲動，沒有動畫", "可自由布置的主畫面小工具（書架、閱讀日曆、句子、照片）", "黑白和六種彩色主題、主畫面背景圖片、可調整的字級和行距"],
     },
 }
 for slug, page in PAGES.items():
@@ -307,7 +307,7 @@ def head(lang, p):
 <meta name="keywords" content="{esc(keywords(lang))}">
 <link rel="canonical" href="{p["url"]}">
 {alternates}
-<link rel="alternate" hreflang="x-default" href="{BASE}">
+<link rel="alternate" hreflang="x-default" href="{PAGES["en"]["url"]}">
 <meta name="theme-color" content="#fbfbf9">
 <link rel="icon" href="{icon}icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="{icon}icon-192.png" sizes="192x192" type="image/png">
@@ -366,7 +366,7 @@ for lang, p in PAGES.items():
 
 open("site/robots.txt", "w").write(f"User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n")
 alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{q["lang"]}" href="{q["url"]}"/>\n' for q in PAGES.values()) + \
-    f'    <xhtml:link rel="alternate" hreflang="x-default" href="{BASE}"/>\n'
+    f'    <xhtml:link rel="alternate" hreflang="x-default" href="{PAGES["en"]["url"]}"/>\n'
 urls = "".join(f"  <url>\n    <loc>{q['url']}</loc>\n    <lastmod>{RELEASED}</lastmod>\n{alts}  </url>\n" for q in PAGES.values())
 open("site/sitemap.xml", "w").write(
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
