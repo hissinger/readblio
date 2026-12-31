@@ -23,7 +23,10 @@ import org.robolectric.shadows.ShadowAccessibilityNodeInfo
 import org.robolectric.annotation.RealObject
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Implementation
+import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Hoopla 5.1.1(2026-12-29 에뮬의 요소 이름·자리): 빌린 책 줄·홈 칸·상세·쪽 읽기와, 무엇으로 편 책을 정하는지([HooplaReader]) */
 @RunWith(RobolectricTestRunner::class)
@@ -68,8 +71,9 @@ class HooplaTest {
 
     private fun screen(vararg kids: AccessibilityNodeInfo) = node(null, kids = kids)
 
-    private fun detail(title: String) = screen(node(null, "eBook"), node(null, desc = title, cls = "android.widget.ImageView", at = Rect(338, 234, 735, 819)),
-        node("title_detail_title", title), node(null, "Transportation, Culture, & Resistance"), node("artist_link_button", "Adonia E. Lugo, PhD"), node("action_button"))
+    private fun detail(title: String, vararg lending: String, kind: String = "eBook") = screen(node(null, kind), node(null, desc = title, cls = "android.widget.ImageView", at = Rect(338, 234, 735, 819)),
+        node("title_detail_title", title), node(null, "Transportation, Culture, & Resistance"), node("artist_link_button", "Adonia E. Lugo, PhD"),
+        node("lending_message", kids = lending.map { node(null, it) }.toTypedArray()), node("action_button"))
 
     private inner class Ctx(var t: Long = 1_000_000L) : AppContext {
         val lines = mutableListOf<Pair<Long, String>>()
@@ -120,6 +124,42 @@ class HooplaTest {
         assertEquals("Bicycle/Race" to "Adonia E. Lugo, PhD", d.title to d.author)
         assertEquals(Rect(338, 234, 735, 819), d.thumb)
         assertNull(Hoopla.detail(screen(card("Bicycle/Race", true))))
+    }
+
+    @Test fun `상세의 반납일은 연도 없는 날짜를 기기 언어로`() {
+        val today = LocalDate.of(2026, 12, 31)
+        fun due(text: String, vararg tags: String = arrayOf("en-US")) = Hoopla.detailDueOf(text, today, tags.map(Locale::forLanguageTag)).let { if (it < 0) null else LocalDate.ofEpochDay(it).toString() }
+        assertEquals("2027-01-02", due("Returns Jan 2"))
+        assertEquals("2026-12-31", due("Returns Dec 31"))
+        assertEquals("2027-01-21", due("Returns Jan 21"))
+        for ((tag, form) in mapOf("es" to "Devoluciones %s", "fr" to "Retour le %s", "ms" to "Pemulangan %s", "ta" to "%s அன்று திருப்பித் தரப்படுகிறது", "zh-CN" to "归还时间：%s", "ko-KR" to "Returns %s", "ar" to "Returns %s")) {
+            val shown = SimpleDateFormat("MMM d", Locale.forLanguageTag(tag)).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse("2027-01-12")!!)
+            assertEquals(tag, "2027-01-12", due(form.format(shown), tag))
+        }
+        // 첫 언어를 Hoopla 가 쓰지 않아 다음 언어로 적었다
+        assertEquals("2027-01-02", due("Returns Jan 2", "ko-KR", "en-US"))
+        for (t in listOf("Returns in 5 hours.", "Returns in 1 minute.", "Devolución en 5 horas.", "Retour dans 3 minutes.", "Pemulangan dalam 3 jam.", "3 மணிகளில் திருப்பித் தருகிறது.", "3 小时后归还.")) assertEquals(t, "2026-12-31", due(t))
+        // 반납이 아닌 날짜, 지난 날
+        for (t in listOf("Expected Jan 5", "Last borrowed Jan 5", "Borrowed", "Returning", "Returns Dec 30", "Returns")) assertNull(t, due(t))
+    }
+
+    @Test fun `상세를 보거나 거기서 열면 그 책의 반납일`() {
+        val day = LocalDate.now().plusDays(2)
+        val text = "Returns " + day.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+        val shown = detail("Bicycle/Race", "Borrowed", "•", text)
+        assertEquals(day.toEpochDay(), Hoopla.detail(shown)!!.due)
+        val cell = Hoopla.shelfCells(shown).single()
+        assertEquals(Triple("Bicycle/Race", day.toEpochDay(), null), Triple(cell.title, cell.due, cell.thumb))
+        val ctx = Ctx(); val a = Hoopla.newAdapter()
+        ctx.show(a, shown); ctx.open(a)
+        assertEquals(day.toEpochDay(), ctx.seen.single().due)
+        // 빌리지 않은 책의 상세
+        assertEquals(-1L, Hoopla.detail(detail("Bicycle/Race"))!!.due)
+        assertEquals(emptyList<Cell>(), Hoopla.shelfCells(detail("Bicycle/Race", "Expected Jan 5")))
+        // 같은 제목의 오디오북 상세는 반납일도 표지도 읽지 않는다
+        val audio = detail("Bicycle/Race", "Borrowed", "•", text, kind = "Audiobook")
+        assertEquals(-1L to null, Hoopla.detail(audio)!!.let { it.due to it.thumb })
+        assertEquals(emptyList<Cell>(), Hoopla.shelfCells(audio))
     }
 
     @Test fun `쪽을 진행률로`() {
@@ -273,7 +313,7 @@ class HooplaTest {
     }
 
     @Test fun `그림책의 정사각 표지도 자른다, 위로 밀려 잘린 것은 빼고`() {
-        fun cover(at: Rect) = Hoopla.detail(screen(node(null, desc = "Summer Games", cls = "android.widget.ImageView", at = at), node("title_detail_title", "Summer Games")))!!.thumb
+        fun cover(at: Rect) = Hoopla.detail(screen(node(null, "eBook"), node(null, desc = "Summer Games", cls = "android.widget.ImageView", at = at), node("title_detail_title", "Summer Games")))!!.thumb
         assertEquals(Rect(289, 234, 784, 729), cover(Rect(289, 234, 784, 729)))
         assertNull(cover(Rect(289, 0, 784, 450)))
     }

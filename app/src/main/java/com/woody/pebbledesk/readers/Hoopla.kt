@@ -3,6 +3,7 @@ package com.woody.pebbledesk.readers
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Resources
 import android.graphics.Rect
 import android.net.Uri
 import android.view.accessibility.AccessibilityNodeInfo
@@ -11,7 +12,11 @@ import com.woody.pebbledesk.ShelfBook
 import com.woody.pebbledesk.Storage
 import com.woody.pebbledesk.WatchCore
 import com.woody.pebbledesk.hasTitle
+import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
 
 /**
  * Hoopla(`com.hoopladigital.android`, 미국·캐나다 공공도서관 대출. 5.1.1, 2026-12-29 에뮬에서 확인): 서재·홈·책 상세는 `MainActivity` 안의 Compose 라
@@ -23,7 +28,7 @@ import java.time.LocalDate
  * - My Hoopla › Borrows 의 빌린 책 줄 `myhoopla_borrowed_row_<순서>`: 제목 `title`·저자 `subtitle`·반납 `action_text`(`Returns in 4 days`)·표지 위 읽기 단추(설명 `Read`).
  *   줄을 누르면 책 상세, 단추를 누르면 바로 읽는 화면. 표지는 단추가 겹쳐 있어 자르지 않는다. 돌려준 책 줄(`myhoopla_returned_row_`)은 읽지 않는다.
  * - 홈 `Recently Borrowed` 등의 칸 `thumbnail`: 빌린 책이면 표지가 읽기 단추(`card_play_button_<번호>`, 안의 설명 `Read`)다. 제목 `title`, 그 아래 이름 없는 글자가 저자(만화는 `Issues 1-9`. 화면 아래에 걸리면 안 보인다).
- * - 책 상세: 제목 `title_detail_title`·저자 `artist_link_button`·표지(설명이 제목과 같은 그림)·`Read` 단추 `action_button`. [detail]
+ * - 책 상세: 제목 `title_detail_title`·저자 `artist_link_button`·표지(설명이 제목과 같은 그림)·대출 안내 `lending_message`(빌린 책이면 `Borrowed • Returns Jan 2`, [detailDueOf])·`Read` 단추 `action_button`. [detail]
  * - 진행률: 흐르는 글의 읽는 화면은 메뉴가 없어도 아래 왼쪽에 `Page 1 of 197`(`reader_book_location`), 메뉴에는 `book_location`.
  *   만화는 그림의 설명 `Comic page 1 of 285`(`comic_image`)와 메뉴의 `1/285`(`pagination`).
  * - 고정 쪽 전자책(그림책, 2026-12-29 한 권으로 확인): 열면 메뉴가 떠 있고 제목(`secondary_title`, 넓은 화면은 `compat_toolbar` 안 글자)과 `1 of 34`(`pagination`, 가로는 두 쪽씩 `1 of 18`)가
@@ -111,9 +116,9 @@ object Hoopla : ReaderApp(
     /** 상세의 표지는 넘기는 화면 안에 있어, 찍은 뒤에도 같은 자리에 있을 때만 자른다 */
     override val recheckCovers get() = true
 
-    /** 빌린 책 가운데 글로 읽는 것(읽기 단추가 있는 칸): My Hoopla 의 줄은 반납일(저자 자리는 권호일 수 있어 쓰지 않는다), 홈의 칸은 저자. 표지는 없다 */
+    /** 빌린 책 가운데 글로 읽는 것(읽기 단추가 있는 칸): My Hoopla 의 줄은 반납일(저자 자리는 권호일 수 있어 쓰지 않는다), 홈의 칸은 저자. 표지는 없다. 책 상세를 보고 있으면 그 책의 반납일(표지는 [DetailReader] 가 자른다) */
     override fun shelfCells(root: AccessibilityNodeInfo): List<Cell> = cells(root).filter { it.reads && it.cell.title.isNotEmpty() && (it.told || it.cell.due >= 0) }
-        .map { if (it.told) it.cell else it.cell.copy(author = "") }
+        .map { if (it.told) it.cell else it.cell.copy(author = "") } + listOfNotNull(detail(root)?.takeIf { it.due >= 0 }?.copy(thumb = null))
 
     /** 내용 바뀜 알림의 요소 [source] 가 읽는 책의 칸(My Hoopla 의 빌린 책 줄·홈의 칸)이면 그 칸 */
     internal fun slotOf(source: AccessibilityNodeInfo): Slot? =
@@ -129,6 +134,27 @@ object Hoopla : ReaderApp(
         DAYS.find(text)?.let { return today + it.groupValues[1].toLong() }
         return if (HOURS.containsMatchIn(text)) today else dueDate(text)
     }
+
+    /**
+     * 책 상세의 반납 `Returns Jan 2` → 그날, 하루가 안 남았으면 `Returns in 5 hours.` → 오늘. 반납이 아니면 -1. 같은 자리에 예약한 책의 `Expected Jan 5` 도 나오므로
+     * 반납 문구와 통째로 같을 때만 읽는다. 날짜는 Hoopla 가 기기 언어의 `MMM d`(연도 없음)로 적으므로(5.1.1 앱 코드), 오늘부터의 날을 같은 꼴로 만들어 맞춰 본다
+     */
+    internal fun detailDueOf(text: String, today: LocalDate = LocalDate.now(), locales: List<Locale> = deviceLocales()): Long {
+        if (RETURNS_SOON.matches(text)) return today.toEpochDay()
+        val shown = RETURNS_ON.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.get(1) } ?: return -1
+        val zone = ZoneId.systemDefault()
+        for (locale in locales) {
+            val format = SimpleDateFormat("MMM d", locale)
+            for (i in 0..MAX_LOAN_DAYS) {
+                val day = today.plusDays(i)
+                // 자정이 없는 날(서머타임)에도 그날이게 낮으로
+                if (plain(format.format(Date.from(day.atTime(12, 0).atZone(zone).toInstant()))) == shown) return day.toEpochDay()
+            }
+        }
+        return -1
+    }
+
+    private fun deviceLocales(): List<Locale> = Resources.getSystem().configuration.locales.let { l -> List(l.size()) { l[it] } }
 
     /**
      * 칸 하나: 읽기 단추가 있는가와 책 번호(홈의 칸의 단추 이름 `card_play_button_<번호>` 에만 있다. My Hoopla 의 줄은 null).
@@ -214,7 +240,7 @@ object Hoopla : ReaderApp(
 
     private fun withIssue(title: String, issue: String?) = if (issue == null) title else "$title: $issue"
 
-    /** 책 상세. 표지는 설명이 제목과 같은 그림, 제목 바로 다음 글자가 부제(만화는 권호) */
+    /** 책 상세. 표지·반납일은 전자책·만화만. 표지는 설명이 제목과 같은 그림, 제목 바로 다음 글자가 부제(만화는 권호) */
     fun detail(root: AccessibilityNodeInfo): Cell? = detailSlot(root)?.cell
 
     internal fun detailSlot(root: AccessibilityNodeInfo): Slot? {
@@ -222,8 +248,9 @@ object Hoopla : ReaderApp(
         var title: String? = null
         var author: String? = null
         var under: String? = null
+        var due = -1L
         val images = mutableListOf<Pair<String, Rect>>()
-        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+        fun walk(n: AccessibilityNodeInfo, depth: Int, lending: Boolean) {
             if (n.isWebView()) return
             // 종류는 제목 앞에 이름 없는 글자로 있다
             if (title == null && comic == null) comic = n.text?.let(::plain)?.let(::comicKind)
@@ -233,14 +260,18 @@ object Hoopla : ReaderApp(
                 "artist_link_button" -> if (author == null) author = n.text?.let(::plain)
             }
             if (n.className?.endsWith("ImageView") == true) n.contentDescription?.let { images += plain(it) to n.bounds() }
-            if (depth < DEEP_WALK_DEPTH) for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+            val inLending = lending || n.viewIdResourceName == "lending_message"
+            if (inLending && due < 0) n.text?.let { due = detailDueOf(plain(it)) }
+            if (depth < DEEP_WALK_DEPTH) for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1, inLending) }
         }
-        walk(root, 0)
+        walk(root, 0, lending = false)
         val name = title ?: return null
-        val cover = images.firstOrNull { it.first == name }?.second?.takeIf(::usableCover)
+        // 같은 제목의 오디오북·영화의 표지·반납일이 읽는 책에 붙지 않게, 전자책·만화의 상세만
+        val readable = comic != null
+        val cover = images.firstOrNull { it.first == name }?.second?.takeIf { readable && usableCover(it) }
         // 전자책의 부제는 `Issues and Debates` 처럼 시작해도 권호가 아니다
         val issue = if (comic == false) null else under?.let(::issueOf)
-        val cell = Cell(withIssue(name, issue), author.orEmpty(), -1, -1, cover, Rect())
+        val cell = Cell(withIssue(name, issue), author.orEmpty(), -1, if (readable) due else -1, cover, Rect())
         return Slot(cell, reads = false, number = null, name, issue ?: author.orEmpty(), told = true, comic = if (issue != null) true else comic)
     }
 
@@ -299,6 +330,12 @@ object Hoopla : ReaderApp(
     private val PAGE_ZH = Regex("""第\s*(\d+)\s*页，共\s*(\d+)\s*页""")
     private val DAYS = Regex("""(\d+)\s*(?:days?|días?|jours?|hari|நாள|天)""", RegexOption.IGNORE_CASE)
     private val HOURS = Regex("""\d+\s*(?:hours?|minutes?|horas?|minutos?|heures?|jam|minit|மணி|நிமிட|小时|分钟)""", RegexOption.IGNORE_CASE)
+    /** 상세의 반납 문구(언어마다, `title_details_status_returns_on`) */
+    private val RETURNS_ON = listOf("Returns (.+)", "Devoluciones (.+)", "Retour le (.+)", "Pemulangan (.+)", "(.+) அன்று திருப்பித் தரப்படுகிறது", "归还时间：(.+)").map(::Regex)
+    /** 상세의 하루가 안 남은 반납(`title_details_status_returns_in_hours`·`_minutes`) */
+    private val RETURNS_SOON = Regex("""(?:(?:Returns in|Devolución en|Retour dans|Pemulangan dalam) \d+ (?:hours?|minutes?|horas?|minutos?|heures?|jam|minit)|\d+ (?:மணி|நிமிட)\S* திருப்பித் தருகிறது|\d+ (?:小时|分钟)后归还)\.?""")
+    /** 상세의 반납일을 찾아보는 날수(대출은 길어야 몇 주) */
+    private const val MAX_LOAN_DAYS = 90L
     private val EBOOK = setOf("ebook", "libro electrónico", "livre électronique", "e-buku", "மின்னூல்", "电子书")
     private val COMIC = setOf("comic", "cómic", "bande dessinée", "komik", "படக்கதை", "漫画")
     private const val COMIC_MARK = "c"
