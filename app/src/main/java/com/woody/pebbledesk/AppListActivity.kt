@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -156,17 +160,17 @@ class AppListActivity : EinkActivity() {
                             app.key in favs -> text("★", 18f)
                             else -> null
                         }
-                        appRow(app, app.label, Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons, right = mark).apply {
+                        appRow(app, listLabel(app), Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons, right = mark).apply {
                             setOnClickListener { AppStore.launch(this@AppListActivity, app) }
                             setOnLongClickListener { showAppMenu(app) { refresh() }; true }
                         }
                     }
-                    Mode.ADD_FAVORITE -> appRow(app, app.label, Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons).apply {
+                    Mode.ADD_FAVORITE -> appRow(app, listLabel(app), Ui.ROW_ICON_DP, Ui.ROW_SP, showIcon = icons).apply {
                         setOnClickListener { prefs.favorites = prefs.favorites + app.key; finish() }
                     }
                     Mode.PICK_READER -> {
                         val current = app.key == default
-                        appRow(app, app.label, Ui.ROW_ICON_DP, Ui.ROW_SP, if (current) Ui.heavy else Ui.regular,
+                        appRow(app, listLabel(app), Ui.ROW_ICON_DP, Ui.ROW_SP, if (current) Ui.heavy else Ui.regular,
                             showIcon = icons, right = if (current) text("✓", 24f, Ui.bold) else null).apply {
                             setOnClickListener {
                                 val id = bookId ?: BookShelf.list(this@AppListActivity).firstOrNull()?.id
@@ -181,7 +185,7 @@ class AppListActivity : EinkActivity() {
                             setPadding(dp(16), dp(14), 0, dp(14))
                             setOnClickListener { prefs.unhide(app.key); refresh() }
                         }
-                        appRow(app, app.label, Ui.ROW_ICON_DP, Ui.ROW_SP, color = Ui.GRAY, showIcon = icons, right = show)
+                        appRow(app, listLabel(app), Ui.ROW_ICON_DP, Ui.ROW_SP, color = Ui.GRAY, showIcon = icons, right = show)
                     }
                 }
             }
@@ -190,6 +194,15 @@ class AppListActivity : EinkActivity() {
             shown.indexOfFirst { it.key == default }.takeIf { it >= 0 }?.let { rows.reveal(it) }
         }
         firstRefresh = false
+    }
+
+    /** 목록의 앱 이름. BOOX 런처 안의 화면은 안드로이드 `설정` 등과 이름이 겹치고 아이콘도 모두 같을 수 있어 뒤에 작은 회색 `BOOX` 를 붙인다. */
+    private fun listLabel(app: AppEntry): CharSequence {
+        if (app.pkg != Device.BOOX_LAUNCHER) return app.label
+        return SpannableStringBuilder(app.label).append("  BOOX").apply {
+            setSpan(RelativeSizeSpan(BOOX_TAG_RATIO), app.label.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(Ui.GRAY), app.label.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     /** 오른쪽 색인: 있는 첫 글자만, 지금 페이지의 글자는 진하게. 누르면 그 글자가 있는 페이지로. */
@@ -231,6 +244,8 @@ class AppListActivity : EinkActivity() {
         private const val EXTRA_BOOK = "book"
         /** 색인 글자 칸 높이(낮은 화면에서는 줄인다, [IndexColumn]) */
         private const val INDEX_CELL_DP = 48
+        /** 이름 뒤 `BOOX` 의 크기(이름 글자에 대한 비율) */
+        private const val BOOX_TAG_RATIO = 0.65f
 
         fun intent(context: Context, mode: Mode, bookId: String? = null): Intent =
             Intent(context, AppListActivity::class.java).putExtra(EXTRA_MODE, mode.name).putExtra(EXTRA_BOOK, bookId)
