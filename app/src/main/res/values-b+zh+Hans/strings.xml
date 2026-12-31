@@ -752,7 +752,7 @@
     <string name="guide_n_hoopla_cover">经由书籍详情打开时添加</string>
     <string name="guide_n_hoopla_title">书名超出屏幕被截断的书，若用封面上的 ▶ 打开，可能不会添加</string>
     <string name="guide_n_hoopla_author">按期号（Issues）划分的漫画不会添加</string>
-    <string name="guide_n_hoopla_due">该书显示在 My Hoopla 的 Borrows 中时添加</string>
+    <string name="guide_n_hoopla_due">该书显示在 My Hoopla 的 Borrows 中，或打开书籍详情时添加</string>
     <string name="guide_note_hoopla">请尽量不要用封面上的 ▶ 打开，而是用书籍详情中的 Read 打开。用 ▶ 打开时，有时无法得知是哪本书。没有网络时也无法识别。请在联网状态下打开书籍后再断开。</string>
     <string name="guide_weread">微信读书</string>
     <string name="guide_t_weread_open">请从“书架”点击打开书籍。从首页（发现）打开时，需在菜单中打开一次“目录”才会添加。</string>

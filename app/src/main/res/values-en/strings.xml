@@ -752,7 +752,7 @@
     <string name="guide_n_hoopla_cover">Added when you open the book from its details page</string>
     <string name="guide_n_hoopla_title">May not be added if you tap ▶ on a cover whose title is cut off by the edge of the screen</string>
     <string name="guide_n_hoopla_author">Not added for comics listed by issue number</string>
-    <string name="guide_n_hoopla_due">Added when the book is visible in Borrows on My Hoopla</string>
+    <string name="guide_n_hoopla_due">Added when the book is visible in Borrows on My Hoopla or you open its details page</string>
     <string name="guide_note_hoopla">Open books with Read on the details page rather than ▶ on the cover whenever you can. With ▶, the book can’t always be identified. Without an internet connection, the book can’t be identified. Open it while connected, then disconnect.</string>
     <string name="guide_weread">WeRead (微信读书)</string>
     <string name="guide_t_weread_open">Open books from your shelf (书架). Books opened from the first screen (发现) come in only after you open \'目录\' (contents) in the menu once.</string>

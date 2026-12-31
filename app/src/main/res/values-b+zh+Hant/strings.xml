@@ -752,7 +752,7 @@
     <string name="guide_n_hoopla_cover">經由書籍詳細資料打開時新增</string>
     <string name="guide_n_hoopla_title">書名超出螢幕被截斷的書，若用封面上的 ▶ 打開，可能不會新增</string>
     <string name="guide_n_hoopla_author">依期號（Issues）劃分的漫畫不會新增</string>
-    <string name="guide_n_hoopla_due">該書顯示在 My Hoopla 的 Borrows 中時新增</string>
+    <string name="guide_n_hoopla_due">該書顯示在 My Hoopla 的 Borrows 中，或打開書籍詳細資料時新增</string>
     <string name="guide_note_hoopla">請盡量不要用封面上的 ▶ 打開，而是用書籍詳細資料中的 Read 打開。用 ▶ 打開時，有時無法得知是哪本書。沒有網路時也無法辨識。請在連上網路的狀態下打開書籍後再中斷連線。</string>
     <string name="guide_weread">WeRead（微信讀書）</string>
     <string name="guide_t_weread_open">請從「书架」（書架）點選打開書籍。從首頁（发现）打開時，需在選單中打開一次「目录」（目錄）才會新增。</string>
