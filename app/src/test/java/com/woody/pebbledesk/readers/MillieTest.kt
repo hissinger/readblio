@@ -19,12 +19,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * 밀리 e-ink 책장의 시리즈 칸(여러 권을 묶은 칸, 칸 제목은 시리즈 이름): 누르면 권 목록 `BookShelfSeriesActivity` 가 뜨고,
+ * 밀리 e-ink([Millie]). 읽는 화면 아래 줄의 진행률과, 책장의 시리즈 칸(여러 권을 묶은 칸, 칸 제목은 시리즈 이름): 누르면 권 목록 `BookShelfSeriesActivity` 가 뜨고,
  * 거기서 누른 권이 편 책이다. 권 목록이 서재가 아니면 누른 권을 놓쳐 시리즈 이름으로 책이 들어갔다(2026-12-03 페블, `죽은 남편이 돌아왔다 2`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [Yes24ViewerTest.Nodes::class])
-class MillieSeriesTest {
+class MillieTest {
     private val pkg = Millie.pkg
     private val detail = "kr.co.millie.eink.bookshelf.BookShelfDetailActivity"
     private val series = "kr.co.millie.eink.bookshelf.BookShelfSeriesActivity"
@@ -80,7 +80,7 @@ class MillieSeriesTest {
         override val lastOpenedAt: Long? = null
         override val root: AccessibilityNodeInfo? get() = windowsNow.active
         override fun windows() = windowsNow
-        override val prefs: SharedPreferences get() = context.getSharedPreferences("millie_series_test", Context.MODE_PRIVATE)
+        override val prefs: SharedPreferences get() = context.getSharedPreferences("millie_test", Context.MODE_PRIVATE)
         override fun log(kind: WatchLog.Kind, arg: String, detail: String) {}
         override fun noWindow() {}
         override val canShoot = false
@@ -111,5 +111,31 @@ class MillieSeriesTest {
         ctx.t += 1_000
         show(ctx, a, viewer, series, seal(node("android.widget.FrameLayout", Rect(0, 0, 1072, 1456)), 2))
         assertEquals(listOf("죽은 남편이 돌아왔다 2"), ctx.opened)
+    }
+
+    /** 읽는 화면의 아래 줄(왼쪽·오른쪽)에서 읽은 진행률 */
+    private fun progress(left: String?, right: String?, loading: Boolean = false): Int {
+        val kids = listOfNotNull(
+            node("android.widget.TextView", Rect(20, 1400, 500, 1440), "tv_viewer_add_on_left", left),
+            node("android.widget.TextView", Rect(520, 1400, 1050, 1440), "tv_viewer_add_on_right", right),
+            if (loading) node("android.widget.TextView", Rect(300, 700, 800, 760), "epub_loading_message", "도서를 불러오고 있습니다.") else null,
+        )
+        val w = seal(node("android.widget.FrameLayout", Rect(0, 0, 1072, 1456), null, null, *kids.toTypedArray()), 2)
+        return Millie.readViewer(AppWindows(w, listOf(w))).progress
+    }
+
+    @Test fun `진행률은 오른쪽, 없으면 왼쪽에서 읽는다`() {
+        assertEquals(54, progress("1장", "54%"))
+        assertEquals(54, progress("54%", null))
+        assertEquals(54, progress("54%", "1장"))
+        assertEquals(25, progress("85 / 340", null))
+        assertEquals(0, progress("0%", null))
+    }
+
+    @Test fun `왼쪽의 장 제목과 불러오는 동안의 0% 는 진행률이 아니다`() {
+        assertEquals(-1, progress("상위 1%의 비밀", null))
+        assertEquals(-1, progress("상위 1%의 비밀", "0%", loading = true))
+        assertEquals(-1, progress("0%", null, loading = true))
+        assertEquals(-1, progress("12", null))
     }
 }
