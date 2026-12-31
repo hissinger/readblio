@@ -102,7 +102,7 @@ object AppStore {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val found = pm.queryIntentActivities(intent, MATCH_ALL_BOOT_STATES)
         val frozen = if (Device.hasBooxLauncher(context)) frozenActivities(pm, intent) else emptyList()
-        return (found + frozen)
+        val apps = (found + frozen)
             .filter { it.activityInfo.packageName != context.packageName }
             .map {
                 AppEntry(
@@ -110,8 +110,20 @@ object AppStore {
                     it.loadLabel(pm).toString().trim(),
                 )
             }
+        return (apps + booxScreens(pm))
             .distinctBy { it.key }
             .sortedWith { a, b -> collator.compare(a.label, b.label) }
+    }
+
+    /**
+     * BOOX 런처 안의 화면 가운데 자기 이름이 있는 것 전부(라이브러리·저장공간·서점·설정 등). 따로 깔린 앱이 아니라 실행 화면 조회에는 나오지 않는다.
+     * 다른 앱이 열 수 있는지는 가리지 않는다(열리지 않는 것은 눌러도 아무 일이 없다. 필요 없으면 사용자가 숨긴다). BOOX 가 아니면 빈 목록.
+     */
+    private fun booxScreens(pm: PackageManager): List<AppEntry> {
+        val flags = PackageManager.GET_ACTIVITIES or MATCH_ALL_BOOT_STATES
+        val screens = runCatching { pm.getPackageInfo(Device.BOOX_LAUNCHER, flags).activities }.getOrNull() ?: return emptyList()
+        return screens.filter { it.labelRes != 0 || it.nonLocalizedLabel != null }
+            .map { AppEntry(ComponentName(it.packageName, it.name), it.loadLabel(pm).toString().trim()) }
     }
 
     /**
@@ -153,13 +165,14 @@ object AppStore {
     /**
      * 저장해 둔 앱 키를 지금 목록에 맞춘다. 앱을 업데이트하는 동안에는 잠깐 목록에서 빠지므로,
      * 패키지가 정말 지워졌을 때만 null(빼기), 실행 화면 이름만 바뀌었으면 같은 패키지의 새 화면 키를 돌려준다.
+     * BOOX 런처는 항목이 여럿이라([booxScreens]) 목록에 다른 화면이 있는데 그 화면만 없으면 없어진 것으로 보고 뺀다(다른 화면으로 바꾸지 않는다).
      */
     private fun keyFixer(apps: List<AppEntry>, isInstalled: (String) -> Boolean): (String) -> String? {
         val keys = apps.map { it.key }.toSet()
         return fix@{ key ->
             if (key in keys) return@fix key
             val pkg = key.substringBefore('/')
-            apps.firstOrNull { it.pkg == pkg }?.let { return@fix it.key }
+            apps.firstOrNull { it.pkg == pkg }?.let { return@fix if (pkg == Device.BOOX_LAUNCHER) null else it.key }
             if (isInstalled(pkg)) key else null
         }
     }

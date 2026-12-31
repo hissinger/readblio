@@ -175,7 +175,7 @@ object Device {
     /** 연결은 한 줄로 차례대로 잡는다(겹친 요청이 순서를 바꿔 새 연결을 덮지 않게). [booxLink] 도 여기서만 만진다. */
     private val booxLinker = Executors.newSingleThreadExecutor()
     private var booxLink: ContentProviderClient? = null
-    private const val BOOX_LAUNCHER = "com.onyx"
+    const val BOOX_LAUNCHER = "com.onyx"
     private const val BOOX_PROVIDER = "com.onyx.system.database.ContentProvider"
     private val GOOGLE_PLAY = setOf("com.android.vending", "com.google.android.gms", "com.google.android.gsf")
 
