@@ -149,6 +149,28 @@ object Device {
     }
 
     /**
+     * BOOX 런처 안의 화면 [screen] 을 여는 인텐트(차례로 보낸다). 보통 앱처럼 열면 되는 화면(서점 등)이나 BOOX 가 아니면 null.
+     * 라이브러리·저장공간·설정은 인텐트의 액션으로 보일 내용을 정하고, 라이브러리·저장공간은 모르는 액션(MAIN)이면 바로 닫힌다.
+     * 노트 화면은 다른 앱에 닫혀 있어 BOOX 첫 화면에 노트를 열어 달라고 한다. 첫 화면은 앞에 올 때마다 처음 뜰 때 받은 인텐트를 다시 읽으므로,
+     * 요청 없이 먼저 띄우고 요청을 이어 보낸다(요청으로 띄우면 노트에서 뒤로 갈 때마다 노트가 다시 열린다).
+     * 자세한 것은 docs/DEVICES.md › 실행 화면이 없는 BOOX 기본 앱.
+     */
+    fun booxScreenIntents(screen: ComponentName): List<Intent>? {
+        if (screen.packageName != BOOX_LAUNCHER) return null
+        val action = when (screen.className) {
+            "com.onyx.common.library.ui.LibraryActivity" -> "com.onyx.action.LIBRARY"
+            "com.onyx.common.storage.ui.StorageContainerActivity" -> "com.onyx.action.STORAGE"
+            "com.onyx.common.setting.ui.SettingsActivity", "com.onyx.tablet.settings.SettingsActivity" -> "com.onyx.action.SETTING"
+            "com.onyx.common.note.ui.NoteActivity" -> {
+                val main = Intent("com.onyx.intent.action.MAIN_ACTIVITY").setPackage(BOOX_LAUNCHER)
+                return listOf(main, Intent(main).putExtra("json", """{"action":"OPEN_NOTE"}"""))
+            }
+            else -> return null
+        }
+        return listOf(Intent(action).setComponent(screen))
+    }
+
+    /**
      * BOOX 런처를 띄워 둔다. 얼린 앱 열기 방송은 런처가 떠 있을 때만 받는데(실행 중에 등록하는 받는 곳),
      * 런처는 부팅 때 스스로 뜨지 않아 Readblio 가 기본 홈이면 꺼져 있을 수 있다.
      * 런처의 공개 데이터 창구에 연결만 해 두면(읽고 쓰지 않음) 안드로이드가 런처 프로세스를 띄우고 이 앱만큼 살려 둔다.
