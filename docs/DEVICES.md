@@ -580,7 +580,7 @@ jadx --no-res -d src/framework fs/system/system/framework/framework.jar
 - 두 펌웨어의 런처에서 다른 앱에 열려 있는 것(exported, 권한 없음): `LibraryActivity`·`StorageContainerActivity`·`ShopContainerActivity`·`SettingsActivity`. 노트 `NoteActivity`·도움말·화면 보호 `ScreenMainActivity` 는 닫혀 있다. Note Air5 C 4.3.1 도 같고, 첫 화면만 `TabletMainActivity`, 설정은 `com.onyx.tablet.settings.SettingsActivity` 다.
 - **화면마다 여는 법이 다르다**(2027-01-01, r/OnyxBooxC69·Onyx_Boox 글의 댓글 '라이브러리·노트가 안 열린다', Go6·Note Air5 C 런처 코드로 확인): 라이브러리·저장공간은 인텐트 액션의 끝 낱말(`com.onyx.action.LIBRARY`·`STORAGE`)로 보일 내용을 정하고(`ContainerActivity.loadRootFragmentByAction` → `FunctionBarFactory`), 모르는 액션이면 바로 닫힌다. 1.9.16 은 모두 `ACTION_MAIN` 으로 열어 라이브러리·저장공간이 열리지 않았다. 설정은 `com.onyx.action.SETTING` 으로 연다. 서점은 액션을 보지 않는다.
 - 노트 화면 `NoteActivity` 는 닫혀 있어, 열려 있는 첫 화면에 `com.onyx.intent.action.MAIN_ACTIVITY` + extra `json` = `{"action":"OPEN_NOTE"}` 를 보낸다(BOOX 런처의 `TabIntentHelper.startActivity` 와 같다). 첫 화면이 노트로 넘겨 준다. 첫 화면은 `onResume` 마다 처음 뜰 때 받은 인텐트를 다시 읽고 노트 요청은 지우지 않아서, 요청으로 띄우면 노트에서 뒤로 갈 때마다 노트가 다시 열린다. 그래서 요청 없이 먼저 띄우고 요청을 이어 보낸다(`onNewIntent` 로 온 것은 저장하지 않는다). 필기 앱 `com.onyx.android.note`(knote2)에는 노트 목록을 여는 열린 화면이 없다.
-- Readblio 는 `Device.booxScreenIntents` 로 이 넷만 따로 연다. 실기기 **(미확인)**.
+- Readblio 는 `Device.booxScreenIntents` 로 이 넷만 따로 연다. 실기기 **(미확인)**. 같은 액션 · `json` 을 쓰는 다른 사람의 바로가기 앱 [n4ru/boox-shortcuts](https://github.com/n4ru/boox-shortcuts) 은 README 에 Note Mini C · Go Color 7 Gen II(4.3.1), Tab X(4.2), Go 6 Gen II(4.2.2)에서 라이브러리 · 노트가 열렸다고 적었다(2027-01-01). 거기는 노트 요청을 하나만 보내고, Readblio 처럼 첫 화면을 먼저 띄우는 것은 실기기에서 확인되지 않았다.
 - 런처 56372(2026-04)는 액티비티 85개 중 이름이 있는 것이 18개다. 이름은 기기 언어로 나온다.
 
 ### 앱 얼리기 (2026-10-10 댓글: 자주 쓰는 앱·책의 앱이 사라진다, Leaf2·Poke6)
