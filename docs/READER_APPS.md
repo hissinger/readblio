@@ -1360,3 +1360,59 @@ Bilingify 의 오픈소스 리더(https://github.com/readest/readest, Tauri). �
 - 글로벌판은 읽던 작품의 상세를 열면 머리가 보이기 전에 회차 목록까지 밀려 있다. 요소로는 잠깐 있어 처음 보는 창은 내용이 바뀔 때마다 읽고, 끝내 못 읽으면 앞서 본 상세의 작품이 아니라 책 모름으로 둔다. 위 탭 줄을 끌어 내리면 머리(표지)가 펴진다.
 - 국내판 공개 검색 `https://comic.naver.com/api/search/all?keyword=<제목>`(robots.txt 가 막지 않는다): `searchWebtoonResult`·`searchBestChallengeResult`·`searchChallengeResult` 의 `searchViewList[]` 에 `titleId`·`titleName`·`webtoonLevelCode`·`displayAuthor`·`thumbnailUrl`. 글로벌판 웹 검색은 robots.txt 가 막아 쓰지 않는다.
 - **미확인**: 실기기, 로그인한 계정, 유료 화, 컷툰, 임시저장·Downloads 에서 열기, 도전만화.
+
+### Legimi `legimi.android.main` (2027-01-02, 갤럭시 A23(안드로이드 14), 3.31.0, 무료 전자책 두 권, **보류**, hissinger/readblio#42)
+
+폴란드 전자책 구독 앱(.NET MAUI). 시험한 에뮬레이터에서는 실행을 막아 실기기가 필요하다. 아래에서 (코드)는 APK 의 .NET 코드에서 읽은 것이고 시험한 것이 아니다.
+
+- **보류한 까닭**: 평소처럼 읽기만 해서는(읽다가 바로 홈으로 나가는 것까지) 어떤 책인지 알 수 없다. 찾은 방법은 모두 사용자가 따로 기억해서 할 일이 있어 쓰지 않는다(2027-01-02 사용자 결정).
+- **다시 볼 때**: Legimi 가 아래 셋 가운데 하나라도 해 주면. 그러면 평소처럼 책을 열어 읽기만 해도 될 것으로 보인다(Legimi 가 바뀌기 전에는 시험할 수 없다).
+
+| Legimi 가 해 줄 것 | 책 | 저자 | 표지 |
+|---|---|---|---|
+| 1. 읽는 화면의 창 제목을 `제목 – 저자` 로(아마 가장 간단, Google Play 북도 창 제목으로 책을 안다) | 어디서 열어도 | 창 제목에 넣으면 | 없음. 제목이 보이는 화면(책장 목록 보기·첫 탭)에서 같은 제목의 칸을 잘라 올 수 있고, 격자 보기에서는 안 된다 |
+| 2. 책을 열 때 제목·저자·표지 그림·진행률을 담은 브로드캐스트 인텐트 | 어디서 열어도 | 있음 | 원본 |
+| 3. 책장·첫 탭에서 누른 책의 누름 알림에 제목·저자 | 거기서 눌러 연 책만 | 있음 | 누른 칸에서 잘라 올 수 있다 |
+
+- 특정 책을 열어 주기만 하는 인텐트로는 모자란다: Legimi 안에서 연 책은 여전히 모른다.
+- 진행률은 지금도 읽는 화면에 보인다. 표지가 없어도 책과 읽은 시간은 적을 수 있고, 표지는 사용자가 `인터넷에서 표지 찾기` 로 넣을 수 있다.
+- **책을 알 수 없는 까닭**
+  - 책을 눌러도 누름 알림이 없다(아래 탭 단추는 온다).
+  - 읽는 화면 `legimi.activities.ViewerActivity`: 화면·메뉴·창 제목(`Legimi e-books`)·알림·숨은 요소 어디에도 제목이 없다. 메뉴 없이 위치 `BookPositionLabel`(`7%`·`Strona 2 z 8`)과 장의 남은 쪽 `LeftTextLabel` 만 보이고, 두 책이 똑같이 `3%`·`17 stron do końca rozdziału` 여서 위치로도 가를 수 없다.
+  - 목록 칸에 책 번호가 없다: 고유번호(`uniqueId`)·extras·상태·설명이 모두 비어 있고 칸 번호(`CollectionItemInfo`)는 자리의 번호다. 책 id 는 앱 안에서만 쓴다.
+- **되지만 따로 할 일이 있는 방법**
+
+| 방법 | 사용자가 할 일 |
+|---|---|
+| 첫 탭 `Moje Legimi` 의 `Ostatnio czytane`(최근 읽은 책) 맨 앞 | 읽은 뒤 그 탭에 들르기 |
+| 목차(제목은 `GoBackButton` 옆의 이름 없는 글자) | 책을 열 때마다 목차 열기 |
+| 책장 `Półka` 의 맨 위 | 정렬을 `Ostatnio otwarte` 로, 보기를 목록으로 바꾸기. 처음 정렬(`Ostatnio dodane`)이면 **다른 책이 들어온다**. 지금 정렬은 책장 화면에서 읽을 수 없다 |
+
+- **첫 탭**: 어디에서 열었든 마지막으로 연 책이 맨 앞이다. 두 책을 번갈아 첫 탭에서 연 다섯 번, 책장에서 열고 첫 탭에 들른 네 번 모두 맞았고 옛 순서는 보이지 않았다.
+  - 목록 `LastReadList` 안의 칸 번호 0 만 본다(`Title`·`Author`). 아래 추천 줄도 `Title` 이름을 쓴다. 추천 줄을 옆으로 밀면 보이는 첫 칸이 2번으로 나와 밀린 것을 가를 수 있다.
+  - 다 내려받았고 한 번이라도 연 책을 마지막으로 연 순서(`LastAccess`)로 12권까지, 탭을 열 때마다 새로 읽는다(코드). 오디오북도 섞이고, 짝인 전자책이 있으면 그 전자책으로 보인다(코드).
+  - 전자책을 열면 재생 중이던 오디오가 꺼진다(무료 샘플로 확인, 코드도 같다). 재생은 사용 기록에 포그라운드 서비스 `legimi.player.AudioService` 의 시작·끝으로 남는다.
+  - **미확인**: 처음 여는 책, 읽다가 홈으로 나간 뒤 나중에 들르기, 무료 미리 보기, 다른 기기에서 읽고 동기화.
+- **책장**: 처음 보기는 격자(표지뿐, 제목 없음), 목록 보기에만 `Title`·`Author`. 표지 위에 ⋮ 단추·형식 딱지·진행률 막대가 겹친다.
+- **홈에서 열기**: 특정 책을 여는 공개된 길을 찾지 못했다(`ViewerActivity`·`MainActivity` 는 내보내지 않는다). `SplashActivity` 를 앞 화면을 비우고 열면 첫 탭이 뜬다.
+- **읽은 시간만 세기**: 읽는 화면이 따로 된 액티비티라 될 것으로 보인다(만들지도 시험하지도 않았다).
+- **쓰지 않는 것**: Legimi 화면을 대신 조작하기(목차 열기·덮개로 가로채기), 책 본문을 읽어 알아보기(웹 화면 본문이 요소로 읽히지만 쓰지 않는다, 모두 사용자 결정). 투명 덮개로 누른 자리 얻기는 다른 앱 위의 누름이 0,0 으로 와서 안 된다(안드로이드 11·14). 누른 줄의 강조는 책이 열리기 전에 사라지고 때를 알 알림이 없다. `AudioService`(MediaBrowserService)는 연결을 거절한다.
+- **미확인**: BOOX 등 전자잉크 기기, 구독 책, 반납일(`RentalStatus` 요소가 있으나 화면에서 보지 못했다).
+
+### Empik Go `com.empik.empikgo` (2027-01-02, 에뮬레이터 `CremaPebble_A11_Play_Legimi`(안드로이드 11), Play 스토어 3.17.9, 로그인 없이 무료 EPUB 샘플 하나, **보류**(유료 구독 필요), hissinger/readblio#43)
+
+- 책을 읽으려면 유료 구독이 필요하다(7일 무료 체험도 결제 카드를 넣어야 한다). 로그인하지 않으면 서재가 비어 있어 서재에서 여는 것은 보지 못했다.
+- **Legimi 보다 쉬워 보인다**: 읽는 화면 메뉴에 제목이 있고 누름 알림이 온다(상세의 샘플 읽기, 아래 작은 재생 막대).
+- 읽는 화면은 EPUB `EbookActivity`·PDF `PdfReaderActivity`, 오디오북은 `AudioBookPlayerActivity` 로 나뉜다.
+  - 메뉴 없이: `percentCounterTextView` `Przeczytane 7%`·`pagesCounterTextView` `Strona 7/91`.
+  - 메뉴: 책 제목 `ebookToolbarTitleTextView`, 장 제목은 따로 `readerBottomBarChapterTitle`.
+- 책 상세: `productDetailsTitleTextView`·`productDetailsAuthorsTextView`(`Prus Bolesław` 처럼 성이 앞)·종류 `lightBookCoverBookType`(`e-book`), 표지 위쪽에 종류 딱지가 겹친다.
+- 아래 탭 위의 작은 막대에 마지막으로 연 책 `miniPlayerTitleTextView` 와 남은 쪽.
+- **미확인**(구독 필요): 서재 칸(배치 파일에는 `libraryItemTitleTextView`·`libraryItemAuthorTextView`·`libraryItemCoverView`)과 누름 알림, PDF 화면(`pdfReaderTooolbarTitle`·`pdfReaderBottomBarProgressionText`), 제목·저자가 같은 다른 판, `empikgo://` 링크로 열기, 이용 기한 `productDetailsLicenseEndDateText`, 전자잉크 기기.
+
+### Storytel `grit.storytel.app` (2027-01-02, 에뮬레이터 `CremaPebble_A11_Play_Legimi`(안드로이드 11), Play 스토어 26.51, 로그인 화면까지만, **보류**(유료 구독 필요), hissinger/readblio#44)
+
+- 첫 화면이 계정 만들기·로그인뿐이고 읽으려면 유료 구독이 필요하다(무료 체험도 결제 수단을 넣어야 한다, 싱가포르 사이트 기준). 서재·상세·읽는 화면은 보지 못했고 아래는 APK 에서 본 것이다.
+- 액티비티가 `grit.storytel.app.MainActivity` 하나라 이름으로 읽는 화면을 가를 수 없다. 전자책과 오디오북이 한 화면을 쓰는 것으로 보여(`frag_audio_and_epub`·`fragment_container_view_epub`) 읽기와 듣기도 갈라야 한다.
+- `MainActivity` 가 책 상세 웹 링크(`/…/books/…`)를 받는다(열어 보지 않았다).
+- **미확인**(구독 필요): 읽는 화면 가르기, 메뉴 안팎의 제목·진행률, 서재·상세의 칸과 누름 알림, 홈에서 링크로 열기, 전자잉크 기기.
