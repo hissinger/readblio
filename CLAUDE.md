@@ -4,6 +4,7 @@
 1.8.1 까지의 이름은 Pebble Desk(저장소 `hissinger/pebble-desk`), 1.9.0 부터 Readblio(저장소 `hissinger/readblio`, 홈페이지 `readblio.com`(2026-11-28 Cloudflare 에서 산 도메인, DNS 도 Cloudflare. GitHub Pages `readblio/readblio.github.io` 의 사용자 지정 도메인이고 `readblio.github.io` 는 GitHub 가 넘겨 준다)). 패키지·클래스·테마 이름(`PebbleDeskApp`·`Theme.PebbleDesk`)·서명 키 폴더 이름은 바꾸지 않는다(패키지를 바꾸면 덮어 설치가 안 된다). 옛 앱은 `hissinger/pebble-desk` 가 GitHub 에서 새 저장소로 넘겨 주는 주소로 업데이트를 받으므로 **그 이름의 저장소를 다시 만들지 않는다**.
 화면 규격·동작의 기준은 **DESIGN.md**다. 코드를 바꾸면 DESIGN.md도 같이 맞춘다.
 이북 앱(교보도서관·밀리의서재 등)에서 알아낼 수 있는 것과 없는 것은 **docs/READER_APPS.md** 에 정리했다.
+이북 앱 개발자에게 부탁할 연동 방식 두 가지(화면 읽기 · 인텐트, 인텐트는 초안이고 구현 전)는 **docs/APP_INTEGRATION.md**(합니다체)와 영어판 **docs/APP_INTEGRATION.en.md** 에 정리했다. 하나를 고치면 다른 하나도 같이 고친다.
 다른 기기(메이북 등) 호환 조사와 펌웨어 받기·풀기 방법은 **docs/DEVICES.md** 에 정리했다. 새 기기를 조사하면 거기에 더한다.
 앱 글은 네 언어(`values` 한국어·`values-en`·`values-b+zh+Hans`·`values-b+zh+Hant`)다. 글을 더하거나 고치면 네 파일을 같이 고친다(기본이 한국어라 빠지면 그 자리에 한국어가 나온다, `TranslationsTest` 가 막는다). 번체는 간체를 글자만 바꾸지 않고 대만 용어로. 언어로 갈리는 코드는 `AppLanguage` 로만('영어인가' 로 가르지 않는다), 언어를 더하면 문자열 파일·`AppLanguage` 한 줄과 `from`·`TranslationsTest.FOLDERS`.
 README 는 영어(`README.md`)와 한국어(`README.ko.md`) 두 벌이다. 하나를 고치면 다른 하나도 같이 고친다.
