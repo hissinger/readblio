@@ -185,13 +185,13 @@ object AppStore {
 
     fun launch(context: Context, app: AppEntry) {
         if (Device.hasBooxLauncher(context) && Device.isFrozen(context.packageManager, app.pkg)) return openFrozen(context, app)
-        val intent = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(app.component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val intents = Device.booxScreenIntents(app.component)
+            ?: listOf(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component))
+        intents.forEach { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) }
         try {
             // 전자잉크라 화면 전환 애니메이션을 쓰지 않는다.
-            context.startActivity(intent, ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle())
+            val options = ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+            intents.forEach { context.startActivity(it, options) }
         } catch (_: Exception) {
             // 지워졌거나 열 수 없는 앱. 다음에 홈으로 돌아올 때 목록에서 빠진다.
         }
