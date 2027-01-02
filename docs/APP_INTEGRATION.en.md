@@ -79,7 +79,7 @@ Send a broadcast when a book is opened, when it is closed, and when progress cha
 | `progress` | Float | | Progress, 0–100 |
 | `chapter` | String | | Current chapter, e.g. `Chapter 112` |
 | `open_uri` | String | | A link that opens this book directly |
-| Cover | `ClipData` | | A `content://` URI with read permission |
+| Cover | `ClipData` | | A `content://` URI. Grant read permission separately with `grantUriPermission` |
 
 ```kotlin
 val state = Intent("org.example.reading.STATE")
@@ -96,11 +96,11 @@ val state = Intent("org.example.reading.STATE")
 
 // Cover: the provider serving it needs grantUriPermissions="true"
 state.clipData = ClipData.newRawUri("cover", coverUri)
-state.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
 // Find the receiving apps and address each one
 // (manifest receivers don't get broadcasts that name no app)
 packageManager.queryBroadcastReceivers(state, 0).forEach {
+    grantUriPermission(it.activityInfo.packageName, coverUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     sendBroadcast(Intent(state).setClassName(it.activityInfo.packageName, it.activityInfo.name))
 }
 ```
@@ -115,14 +115,19 @@ packageManager.queryBroadcastReceivers(state, 0).forEach {
 ### Rules
 
 - Send the **full state every time**. If one broadcast is missed, the next one corrects it.
-- Don't put the cover image itself in the intent, because intents have a size limit. Read permission lasts only while the receiving app is handling the broadcast, so it must copy the cover before it finishes.
+- Don't put the cover image itself in the intent, because intents have a size limit. The receiving app copies the cover right away, while handling the broadcast.
+- Grant read permission for the cover to each receiving app with `grantUriPermission`. Adding only `FLAG_GRANT_READ_URI_PERMISSION` to the intent does not grant anything for broadcasts. The permission lasts until you revoke it (`revokeUriPermission`) or the device restarts. If you revoke it, leave the receiving app time to copy the cover.
 - The action name won't contain `readblio`, so that other launchers and reading trackers can use it too.
 - Readblio will ask the user once before accepting a new app, and will open book links only in the app named in `package`.
 
 ### Limitations
 
-- Broadcasts can be missed if Readblio has been force-stopped or frozen by the device (BOOX).
+- Broadcasts can be missed if the device has frozen Readblio (BOOX; not tested). If Readblio has been force-stopped, broadcasts still arrive when you name the receiver as in the example (`setClassName`), but not when you name only the package (`setPackage`).
 - `package` is filled in by the sender, so it could be false. On Android 14 and later it can be verified if the sender uses `BroadcastOptions.setShareIdentityEnabled(true)`. Verifying it on earlier versions would mean including a `PendingIntent` and checking which app created it (`getCreatorPackage()`), which this draft leaves out.
+
+### What has been tested
+
+On 2 January 2027 we tested the example above with a small sender app and receiver app on Android 11, 14 and 16 emulators. The broadcast and a 2 MB cover arrived on all three. We checked the contents of every field and opening the book link on 11 and 14. It has not been tested with a real reading app or on an e-ink device.
 
 ### Still to decide
 

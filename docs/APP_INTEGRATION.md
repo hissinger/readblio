@@ -79,7 +79,7 @@ Modifier.semantics { paneTitle = book.title }     // Compose
 | `progress` | Float | | 진행률 0~100 |
 | `chapter` | String | | 읽는 화, `112화` |
 | `open_uri` | String | | 그 책을 바로 여는 링크 |
-| 표지 | `ClipData` | | `content://` 주소와 읽기 권한 |
+| 표지 | `ClipData` | | `content://` 주소. 읽기 권한은 `grantUriPermission` 으로 따로 줌 |
 
 ```kotlin
 val state = Intent("org.example.reading.STATE")
@@ -96,10 +96,10 @@ val state = Intent("org.example.reading.STATE")
 
 // 표지: 내주는 Provider 는 grantUriPermissions="true"
 state.clipData = ClipData.newRawUri("cover", coverUri)
-state.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
 // 받는 앱을 찾아 하나씩 지정해 보냄(지정하지 않으면 매니페스트 수신기에 오지 않음)
 packageManager.queryBroadcastReceivers(state, 0).forEach {
+    grantUriPermission(it.activityInfo.packageName, coverUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     sendBroadcast(Intent(state).setClassName(it.activityInfo.packageName, it.activityInfo.name))
 }
 ```
@@ -114,14 +114,19 @@ packageManager.queryBroadcastReceivers(state, 0).forEach {
 ### 규칙
 
 - **매번 전체 상태**를 담습니다. 하나를 놓쳐도 다음 알림으로 맞춰집니다.
-- 표지 그림을 인텐트에 직접 넣지 않습니다(크기 제한). 읽기 권한은 받는 앱이 알림을 처리하는 동안만 있으므로, 받는 앱은 그 안에 복사합니다.
+- 표지 그림을 인텐트에 직접 넣지 않습니다(크기 제한). 받는 앱은 알림을 처리하는 동안 바로 복사합니다.
+- 표지 읽기 권한은 받는 앱마다 `grantUriPermission` 으로 줍니다. 인텐트에 `FLAG_GRANT_READ_URI_PERMISSION` 만 붙이면 브로드캐스트에서는 권한이 생기지 않습니다. 준 권한은 거두거나(`revokeUriPermission`) 기기를 다시 켤 때까지 남습니다. 거둔다면 받는 앱이 복사할 시간을 둡니다.
 - 액션 이름에 `readblio` 를 넣지 않습니다. 다른 런처나 기록 앱도 받을 수 있게 합니다.
 - Readblio 는 처음 보는 앱을 사용자에게 한 번 확인받고, 책 링크는 `package` 로 적힌 앱으로만 엽니다.
 
 ### 한계
 
-- Readblio 가 강제 종료됐거나 기기가 얼려 두었으면(BOOX) 알림을 놓칠 수 있습니다.
+- 기기가 Readblio 를 얼려 두었으면(BOOX) 알림을 놓칠 수 있습니다(시험하지 않음). 강제 종료된 상태에서는 예제처럼 수신기를 지정하면(`setClassName`) 오고, 패키지만 지정하면(`setPackage`) 오지 않습니다.
 - `package` 는 보내는 쪽이 적은 값이라 거짓일 수 있습니다. 안드로이드 14 부터는 보내는 앱이 `BroadcastOptions.setShareIdentityEnabled(true)` 로 보내면 확인할 수 있습니다. 그 전 판까지 확인하려면 `PendingIntent` 를 함께 담아 그것을 만든 앱(`getCreatorPackage()`)을 봐야 하는데, 이 초안에는 넣지 않았습니다.
+
+### 시험한 것
+
+2027-01-02, 보내는 앱과 받는 앱을 만들어 안드로이드 11·14·16 에뮬레이터에서 위 예제를 시험했습니다. 세 판 모두 알림과 2MB 표지가 전달됐고, 항목의 내용과 책 링크 열기는 11·14 에서 확인했습니다. 실제 이북 앱과 전자잉크 기기에서는 시험하지 않았습니다.
 
 ### 정할 것
 
